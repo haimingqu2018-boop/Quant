@@ -458,6 +458,57 @@ def test_target_below_one_lot_is_recorded_not_silently_skipped():
     assert note["symbol"] == "A" and "不足一手" in note["reason"]
 
 
+def test_held_position_whose_target_is_below_one_lot_keeps_one_lot():
+    """评审 A2 的 2.1：目标金额买不起一手时，已有的持仓留一手，不是全部卖掉。"""
+    from quant.backtest.account import Position
+
+    market = make_market({"A": flat_bars(100.0)})
+    simulator = Simulator(market, make_universe("A"), make_costs(), Scripted({}))
+    # 现金 15000 + 一手 10000 元（占 40%），目标 25%：6187 元买不起一手。留着这一手，不动
+    account = Account(cash=15000.0, units=25000.0, positions={"A": Position(100, 100, 10000.0)})
+    orders, notes = simulator.make_orders(account, {"A": 0.25}, D[0], 25000.0)
+    assert orders == [] and "持仓保留 100 份" in notes[0]["reason"]
+    # 持有三手时减到一手
+    account = Account(cash=5000.0, units=35000.0, positions={"A": Position(300, 300, 30000.0)})
+    orders, notes = simulator.make_orders(account, {"A": 0.25}, D[0], 35000.0)
+    assert [(o.side, o.quantity, o.close_position) for o in orders] == [("sell", 200, False)]
+    # 目标权重为 0 才是清仓
+    orders, _ = simulator.make_orders(account, {}, D[0], 35000.0)
+    assert [(o.side, o.quantity, o.close_position) for o in orders] == [("sell", 300, True)]
+
+
+def test_buy_orders_are_whole_lots_even_when_the_position_has_an_odd_remainder():
+    """评审 A2 的 2.2：合并后持仓带零头，加仓的买单仍然是整手。"""
+    from quant.backtest.account import Position
+
+    market = make_market({"A": flat_bars(2.0)})
+    simulator = Simulator(market, make_universe("A"), make_costs(), Scripted({}))
+    account = Account(cash=20000.0, units=24988.0, positions={"A": Position(2494, 2494, 4988.0)})
+    # 可投资 24988 × 0.99 ÷ 2 = 12369 → 目标 12300 份，差 9806 份，下单 9800 份
+    orders, _ = simulator.make_orders(account, {"A": 1.0}, D[0], 24988.0)
+    assert [(o.side, o.quantity) for o in orders] == [("buy", 9800)]
+
+
+def test_cannot_afford_one_lot_counts_the_commission():
+    """评审 A2 的 2.3：现金 1011 元，一手 1008 元加 5 元佣金是 1013 元，买不起。"""
+    from quant.backtest.account import Order
+
+    market = make_market({"A": flat_bars(10.08)})
+    simulator = Simulator(market, make_universe("A"), make_costs(), Scripted({}))
+
+    def left_after_pruning(cash: float) -> tuple[list[int], list[dict]]:
+        account = Account(cash=cash, units=30000.0)
+        account.pending = [Order("A", "buy", 1000, "2026-01-02", False, 10.0)]
+        rejected: list[dict] = []
+        simulator._prune_buys(account, D[0], rejected)
+        return [o.quantity for o in account.pending], rejected
+
+    # 剩余 1000 份值 10080 元，远超总资产的 5%，所以只看买不买得起
+    pending, rejected = left_after_pruning(1011.0)
+    assert pending == [] and rejected[0]["reason"] == "现金不够一手且没有待成交的卖单，放弃"
+    assert left_after_pruning(1013.0) == ([1000], [])
+
+
 def test_held_symbol_without_a_bar_on_signal_day_keeps_its_pending_exit():
     a = make_bars(
         {d: (2.0, 2.0) for i, d in enumerate(D[:8]) if i not in (3, 4)}

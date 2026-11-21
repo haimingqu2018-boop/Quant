@@ -213,9 +213,13 @@ def smoothed_choice(table: pd.DataFrame, metric: str = "sharpe") -> dict:
 
 
 def acceptance(
-    protocol: Protocol, design: dict, validation: dict, refs: dict[str, pd.Series]
+    protocol: Protocol,
+    design: dict,
+    validation: dict,
+    refs: dict[str, pd.Series],
+    label: str = "验证期",
 ) -> list[dict]:
-    """逐条检查验证期的通过标准，返回每条的结论和用到的数字。"""
+    """逐条检查通过标准，返回每条的结论和用到的数字。validation 是被检验的那一段（验证期或封存期）的指标。"""
     names = list(refs)
     equal, hold = metrics.summarize(refs[names[0]]), metrics.summarize(refs[names[1]])
     floor = protocol.min_sharpe_ratio_vs_design * design["sharpe"]
@@ -231,9 +235,9 @@ def acceptance(
             "detail": f"策略 {validation['max_drawdown']:.2%}，沪深300ETF {hold['max_drawdown']:.2%}",
         },
         {
-            "rule": f"验证期夏普不低于设计期的 {protocol.min_sharpe_ratio_vs_design:.0%}",
+            "rule": f"{label}夏普不低于设计期的 {protocol.min_sharpe_ratio_vs_design:.0%}",
             "passed": validation["sharpe"] >= floor,
-            "detail": f"验证期 {validation['sharpe']:.2f}，设计期 {design['sharpe']:.2f}，门槛 {floor:.2f}",
+            "detail": f"{label} {validation['sharpe']:.2f}，设计期 {design['sharpe']:.2f}，门槛 {floor:.2f}",
         },
     ]
 

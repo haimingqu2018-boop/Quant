@@ -64,7 +64,9 @@ class DayRecord:
     fills: list[Fill] = field(default_factory=list)
     rejected: list[dict] = field(default_factory=list)  # 没能成交的委托及原因
     events: list[dict] = field(default_factory=list)  # 分红、拆分、资金进出
-    orders: list[Order] = field(default_factory=list)  # 当日生成、下一个交易日执行的委托
+    orders: list[Order] = field(
+        default_factory=list
+    )  # 信号日当天生成的委托；非信号日为空，顺延的委托看账户状态里的 pending
     signal: dict | None = None  # 信号日的目标权重
     stale: list[str] = field(default_factory=list)  # 当天没有行情、按上一个收盘价估值的持仓
     fingerprint: str = ""
@@ -436,7 +438,11 @@ class Simulator:
                 price = self.market.last_close(order.symbol, day) or order.reference_price
                 remaining_value = order.quantity * price
                 too_small = remaining_value < self.config.min_carry_fraction * equity
-                unaffordable = not sells_waiting and account.cash < lot * price
+                # 「买不起」与成交时用同一个条件：一手的金额加上佣金超过现金
+                one_lot = rules.affordable_quantity(
+                    account.cash, price, lot, lot, instrument.kind, self.costs
+                )
+                unaffordable = not sells_waiting and one_lot == 0
                 if too_small or unaffordable:
                     why = (
                         "剩余金额太小，放弃"
@@ -515,16 +521,18 @@ class Simulator:
             if held > 0 and abs(held * bar.close / equity - weight) < self.config.rebalance_band:
                 continue
             target = rules.floor_to_lot(investable * weight / bar.close, lot)
-            if target == 0 and held == 0:
+            if target == 0:
+                # 目标金额买不起一手。没有持仓：不买。已经持有：留一手（不足一手的零头原样留着），
+                # 这是离目标最近的持仓；全部卖掉反而离目标更远
+                keep = min(held, lot)
+                state = "留作现金" if held == 0 else f"持仓保留 {keep} 份"
                 notes.append({"symbol": symbol, "side": rules.BUY, "quantity": 0,
                               "reason": f"目标金额 {investable * weight:,.0f} 元不足一手"
-                                        f"（{lot} 份 × {bar.close}），留作现金"})  # fmt: skip
-                continue
-            delta = target - held
-            if delta > 0:
-                orders.append(Order(symbol, rules.BUY, delta, created, False, bar.close))
-            elif delta < 0:
-                quantity = rules.floor_to_lot(-delta, lot)
-                if quantity > 0:
-                    orders.append(Order(symbol, rules.SELL, quantity, created, False, bar.close))
+                                        f"（{lot} 份 × {bar.close}），{state}"})  # fmt: skip
+                target = keep
+            # 买卖都按整手下单。持仓带着折算留下的零头时，差额不是整手，零头部分不下单
+            quantity = rules.floor_to_lot(abs(target - held), lot)
+            if quantity > 0:
+                side = rules.BUY if target > held else rules.SELL
+                orders.append(Order(symbol, side, quantity, created, False, bar.close))
         return orders, notes

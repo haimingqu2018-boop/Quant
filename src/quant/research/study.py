@@ -173,21 +173,28 @@ def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
         ("每周，不要求动量为正", {**chosen, "min_momentum": -1.0}, costs, cash),
     ])  # fmt: skip
 
-    # 4. 封存期
-    holdout_html, holdout_summary = "", None
+    # 4. 封存期。判断标准与验证期是同一套三条，在解除封存之前就写定（config/research.toml）
+    holdout_html, holdout_summary, holdout_checks = "", None, None
     if unseal_holdout:
         holdout_result, holdout_summary = rp.run_trial(
             market, universe, costs, protocol, chosen, *holdout,
             label="封存期：选定参数", unseal=True, note=note,
         )  # fmt: skip
         refs = rp.benchmarks(market, universe, *holdout)
+        holdout_checks = rp.acceptance(protocol, design_row, holdout_summary, refs, "封存期")
         rows = [["轮动策略（含全部费用）", *_metric_cells(holdout_summary)]]
         rows += [[name, *_series_cells(nav)] for name, nav in refs.items()]
         navs = {"轮动策略": holdout_result.nav, **refs}
+        mark = {True: '<span class="pass">通过</span>', False: '<span class="fail">未通过</span>'}
         holdout_html = (
             "<h2>五、封存期</h2>"
             f'<p class="muted">{holdout[0]:%Y-%m-%d} 至 {holdout[1]:%Y-%m-%d}。'
-            "这段数据在参数选定之前没有被任何回测用过。</p>"
+            "这段数据在参数选定之前没有被任何回测用过。判断标准与验证期相同，在解除封存之前写定。</p>"
+            + h.table(
+                ["封存期标准", "结论", "依据"],
+                [[c["rule"], (mark[bool(c["passed"])], None), c["detail"]] for c in holdout_checks],
+                css="text",
+            )
             + h.table(["", *METRIC_HEADERS], rows, color_columns=(1,))
             + h.line_chart(navs, title="封存期净值")
             + _yearly_html(navs)
@@ -303,6 +310,7 @@ def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
                 "research_period": {k: full_summary.get(k) for k in rp.KEY_METRICS},
                 "holdout": {k: holdout_summary.get(k) for k in rp.KEY_METRICS}
                 if holdout_summary else None,
+                "holdout_acceptance": holdout_checks,
                 "code": rp.code_version(),
             },
             ensure_ascii=False, indent=2,

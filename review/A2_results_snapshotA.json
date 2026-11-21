@@ -1,0 +1,8869 @@
+{
+ "note": "引擎快照 A：2026-11-22 00:43 之前的 src/quant/backtest/{simulator,account,rules}.py（simulator.py 464 行、account.py 216 行、rules.py 122 行）。各部分的完成时间：real 00:42:28，grid 00:36:40，targeted+fuzz 00:45:35（00:42:48 启动，引擎模块在 00:43:30 之前已载入）。",
+ "real": {
+  "lookback=20,top_k=2": {
+   "stepwise_equals_run_backtest": true,
+   "engine": {
+    "counts": {
+     "buy:开盘价高于限价（笔次）": 1,
+     "buy:收盘后仍顺延（笔次）": 7,
+     "buy:放弃-剩余金额太小": 77,
+     "buy:放弃-现金不够一手且没有卖单": 1,
+     "event:dividend": 5,
+     "event:dividend_received": 4,
+     "event:split": 1,
+     "sell:开盘价低于限价（笔次）": 8,
+     "sell:当日没有行情（笔次）": 1,
+     "信号日目标不足一手": 4
+    },
+    "fills": 713,
+    "final_nav": 3.681643
+   },
+   "V0": {
+    "compare": {
+     "days_mine": 2434,
+     "days_engine": 2434,
+     "diff_days": {
+      "cash": 0,
+      "receivable": 0,
+      "equity": 0,
+      "nav": 0,
+      "positions": 0,
+      "sellable": 0,
+      "orders": 0
+     },
+     "max_abs_diff": {
+      "cash": 0.0,
+      "receivable": 0.0,
+      "equity": 0.0,
+      "nav": 8.881784197001252e-16
+     },
+     "first_diff": {},
+     "examples": {},
+     "fills": {
+      "mine": 713,
+      "engine": 713,
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0,
+      "only_mine_examples": [],
+      "only_engine_examples": [],
+      "mismatched_examples": []
+     },
+     "fills_identical": true,
+     "account_identical": true,
+     "orders_identical": true,
+     "identical": true
+    },
+    "stats": {
+     "days": 2434,
+     "fills": 713,
+     "final_nav": 3.681643,
+     "deferred_order_days": {
+      "buy:above_price_band": 1,
+      "sell:below_price_band": 8,
+      "sell:no_bar": 1
+     },
+     "deferred_orders": {
+      "buy:above_price_band": 1,
+      "sell:below_price_band": 6,
+      "sell:no_bar": 1
+     },
+     "abandoned": {
+      "no_cash_no_sells": 1,
+      "small_remainder": 77
+     },
+     "events": {
+      "abandoned": 78,
+      "buy_carried": 7,
+      "deferred": 10,
+      "dividend_paid": 5,
+      "dividend_receivable": 5,
+      "odd_lot_sell": 1,
+      "split_position": 1,
+      "target_below_one_lot": 4
+     }
+    }
+   },
+   "events_V0": [
+    {
+     "date": "2015-01-20",
+     "kind": "dividend_receivable",
+     "symbol": "510300.SH",
+     "amount": "147.00",
+     "shares": 4200,
+     "ex_date": "2015-01-20",
+     "per_share": "0.035",
+     "delayed": false
+    },
+    {
+     "date": "2015-01-20",
+     "kind": "dividend_receivable",
+     "symbol": "510880.SH",
+     "amount": "432.00",
+     "shares": 5400,
+     "ex_date": "2015-01-20",
+     "per_share": "0.08",
+     "delayed": false
+    },
+    {
+     "date": "2015-01-29",
+     "kind": "dividend_paid",
+     "symbol": "510300.SH",
+     "amount": "147.00"
+    },
+    {
+     "date": "2015-01-29",
+     "kind": "dividend_paid",
+     "symbol": "510880.SH",
+     "amount": "432.00"
+    },
+    {
+     "date": "2015-04-15",
+     "kind": "split_position",
+     "symbol": "510500.SH",
+     "before": 8600,
+     "after": 2410,
+     "ratio": "0.2803248167037964",
+     "ex_date": "2015-04-15",
+     "delayed": false
+    },
+    {
+     "date": "2015-04-20",
+     "kind": "odd_lot_sell",
+     "symbol": "510500.SH",
+     "qty": 2410
+    },
+    {
+     "date": "2015-08-24",
+     "kind": "deferred",
+     "symbol": "510500.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 2900,
+     "open": "7.4",
+     "limit": "7.544"
+    },
+    {
+     "date": "2015-08-24",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 15100,
+     "open": "1.405",
+     "limit": "1.457"
+    },
+    {
+     "date": "2015-08-25",
+     "kind": "deferred",
+     "symbol": "510500.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 2900,
+     "open": "6.571",
+     "limit": "6.789"
+    },
+    {
+     "date": "2015-08-25",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 15100,
+     "open": "1.339",
+     "limit": "1.348"
+    },
+    {
+     "date": "2016-08-01",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "buy",
+     "reason": "above_price_band",
+     "qty": 12500,
+     "open": "1.742",
+     "limit": "1.698"
+    },
+    {
+     "date": "2018-01-23",
+     "kind": "dividend_receivable",
+     "symbol": "510880.SH",
+     "amount": "817.50",
+     "shares": 7500,
+     "ex_date": "2018-01-23",
+     "per_share": "0.109",
+     "delayed": false
+    },
+    {
+     "date": "2018-02-01",
+     "kind": "dividend_paid",
+     "symbol": "510880.SH",
+     "amount": "817.50"
+    },
+    {
+     "date": "2018-06-19",
+     "kind": "deferred",
+     "symbol": "159920.SZ",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 13100,
+     "open": "1.55",
+     "limit": "1.551"
+    },
+    {
+     "date": "2019-05-06",
+     "kind": "deferred",
+     "symbol": "510300.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 6700,
+     "open": "3.778",
+     "limit": "3.818"
+    },
+    {
+     "date": "2020-03-23",
+     "kind": "deferred",
+     "symbol": "510500.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 4600,
+     "open": "5.5",
+     "limit": "5.536"
+    },
+    {
+     "date": "2020-03-23",
+     "kind": "deferred",
+     "symbol": "512100.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 35500,
+     "open": "0.72",
+     "limit": "0.725"
+    },
+    {
+     "date": "2021-01-18",
+     "kind": "dividend_receivable",
+     "symbol": "510300.SH",
+     "amount": "446.40",
+     "shares": 6200,
+     "ex_date": "2021-01-18",
+     "per_share": "0.072",
+     "delayed": false
+    },
+    {
+     "date": "2021-01-27",
+     "kind": "dividend_paid",
+     "symbol": "510300.SH",
+     "amount": "446.40"
+    },
+    {
+     "date": "2021-02-08",
+     "kind": "deferred",
+     "symbol": "159915.SZ",
+     "side": "sell",
+     "reason": "no_bar",
+     "qty": 11800
+    },
+    {
+     "date": "2022-01-17",
+     "kind": "dividend_receivable",
+     "symbol": "510880.SH",
+     "amount": "1100.80",
+     "shares": 12800,
+     "ex_date": "2022-01-17",
+     "per_share": "0.086",
+     "delayed": false
+    },
+    {
+     "date": "2022-01-26",
+     "kind": "dividend_paid",
+     "symbol": "510880.SH",
+     "amount": "1100.80"
+    }
+   ],
+   "abandoned_no_cash_V0": [
+    {
+     "date": "2021-08-23",
+     "kind": "abandoned",
+     "symbol": "511010.SH",
+     "reason": "no_cash_no_sells",
+     "qty": 100,
+     "close": "125.092"
+    }
+   ],
+   "t1_locked_days_V0": {
+    "159915.SZ:2015-01-19之前": 4,
+    "159915.SZ:2015-01-19起": 36,
+    "159920.SZ:2015-01-19之前": 2,
+    "510300.SH:2015-01-19之前": 3,
+    "510300.SH:2015-01-19起": 30,
+    "510500.SH:2015-01-19之前": 4,
+    "510500.SH:2015-01-19起": 31,
+    "510880.SH:2015-01-19之前": 3,
+    "510880.SH:2015-01-19起": 32,
+    "512100.SH:2015-01-19起": 30,
+    "513100.SH:2015-01-19之前": 5,
+    "588000.SH:2015-01-19起": 11
+   },
+   "t0_symbol_buys_V0": {
+    "159920.SZ:2015-01-19之前": 2,
+    "159920.SZ:2015-01-19起": 39,
+    "511010.SH:2015-01-19之前": 1,
+    "511010.SH:2015-01-19起": 34,
+    "513100.SH:2015-01-19之前": 5,
+    "513100.SH:2015-01-19起": 45,
+    "518880.SH:2015-01-19之前": 5,
+    "518880.SH:2015-01-19起": 41
+   },
+   "ENGINE": {
+    "compare": {
+     "days_mine": 2434,
+     "days_engine": 2434,
+     "diff_days": {
+      "cash": 0,
+      "receivable": 0,
+      "equity": 0,
+      "nav": 0,
+      "positions": 0,
+      "sellable": 0,
+      "orders": 0
+     },
+     "max_abs_diff": {
+      "cash": 0.0,
+      "receivable": 0.0,
+      "equity": 0.0,
+      "nav": 8.881784197001252e-16
+     },
+     "first_diff": {},
+     "examples": {},
+     "fills": {
+      "mine": 713,
+      "engine": 713,
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0,
+      "only_mine_examples": [],
+      "only_engine_examples": [],
+      "mismatched_examples": []
+     },
+     "fills_identical": true,
+     "account_identical": true,
+     "orders_identical": true,
+     "identical": true
+    },
+    "stats": {
+     "days": 2434,
+     "fills": 713,
+     "final_nav": 3.681643,
+     "deferred_order_days": {
+      "buy:above_price_band": 1,
+      "sell:below_price_band": 8,
+      "sell:no_bar": 1
+     },
+     "deferred_orders": {
+      "buy:above_price_band": 1,
+      "sell:below_price_band": 6,
+      "sell:no_bar": 1
+     },
+     "abandoned": {
+      "no_cash_no_sells": 1,
+      "small_remainder": 77
+     },
+     "events": {
+      "abandoned": 78,
+      "buy_carried": 7,
+      "deferred": 10,
+      "dividend_paid": 5,
+      "dividend_receivable": 5,
+      "odd_lot_sell": 1,
+      "split_position": 1,
+      "target_below_one_lot": 4
+     }
+    }
+   },
+   "mutants": {
+    "分红第6个交易日到账": {
+     "detected": true,
+     "diff_days": {
+      "cash": 4,
+      "receivable": 4
+     },
+     "first_diff": {
+      "cash": "2015-01-28",
+      "receivable": "2015-01-28"
+     },
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    },
+    "放弃条件用开盘价": {
+     "detected": false,
+     "diff_days": {},
+     "first_diff": {},
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    },
+    "放弃条件用上一日收盘后的总资产": {
+     "detected": false,
+     "diff_days": {},
+     "first_diff": {},
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    },
+    "跨境ETF一直按当天可卖": {
+     "detected": true,
+     "diff_days": {
+      "sellable": 7
+     },
+     "first_diff": {
+      "sellable": "2014-01-06"
+     },
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    }
+   },
+   "days_with_pending_but_empty_record_orders": {
+    "count": 7,
+    "examples": [
+     "2015-08-24",
+     "2015-08-25",
+     "2016-08-01",
+     "2018-06-19",
+     "2019-05-06"
+    ]
+   }
+  },
+  "lookback=60,top_k=1": {
+   "stepwise_equals_run_backtest": true,
+   "engine": {
+    "counts": {
+     "buy:开盘价高于限价（笔次）": 5,
+     "buy:收盘后仍顺延（笔次）": 16,
+     "buy:放弃-剩余金额太小": 15,
+     "buy:放弃-现金不够一手且没有卖单": 1,
+     "event:dividend": 2,
+     "event:dividend_received": 2,
+     "event:split": 2,
+     "sell:只成交一部分，其余顺延（笔次）": 2,
+     "sell:开盘价低于限价（笔次）": 10,
+     "信号日持仓没有行情": 1
+    },
+    "fills": 309,
+    "final_nav": 0.746367
+   },
+   "V0": {
+    "compare": {
+     "days_mine": 2434,
+     "days_engine": 2434,
+     "diff_days": {
+      "cash": 0,
+      "receivable": 0,
+      "equity": 0,
+      "nav": 0,
+      "positions": 0,
+      "sellable": 0,
+      "orders": 0
+     },
+     "max_abs_diff": {
+      "cash": 0.0,
+      "receivable": 0.0,
+      "equity": 0.0,
+      "nav": 4.440892098500626e-16
+     },
+     "first_diff": {},
+     "examples": {},
+     "fills": {
+      "mine": 309,
+      "engine": 309,
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0,
+      "only_mine_examples": [],
+      "only_engine_examples": [],
+      "mismatched_examples": []
+     },
+     "fills_identical": true,
+     "account_identical": true,
+     "orders_identical": true,
+     "identical": true
+    },
+    "stats": {
+     "days": 2434,
+     "fills": 309,
+     "final_nav": 0.746367,
+     "deferred_order_days": {
+      "buy:above_price_band": 5,
+      "sell:below_price_band": 10
+     },
+     "deferred_orders": {
+      "buy:above_price_band": 5,
+      "sell:below_price_band": 5
+     },
+     "abandoned": {
+      "no_cash_no_sells": 1,
+      "small_remainder": 15
+     },
+     "events": {
+      "abandoned": 16,
+      "buy_carried": 16,
+      "deferred": 15,
+      "dividend_paid": 2,
+      "dividend_receivable": 2,
+      "frozen_holding": 1,
+      "odd_lot_sell": 1,
+      "sell_carried": 2,
+      "sell_price_clamped": 1,
+      "split_position": 2
+     }
+    }
+   },
+   "events_V0": [
+    {
+     "date": "2014-06-30",
+     "kind": "sell_carried",
+     "symbol": "159920.SZ",
+     "remaining": 5000,
+     "filled": 11900,
+     "clear": true
+    },
+    {
+     "date": "2014-07-01",
+     "kind": "sell_carried",
+     "symbol": "159920.SZ",
+     "remaining": 700,
+     "filled": 4300,
+     "clear": true
+    },
+    {
+     "date": "2015-01-20",
+     "kind": "dividend_receivable",
+     "symbol": "510300.SH",
+     "amount": "269.50",
+     "shares": 7700,
+     "ex_date": "2015-01-20",
+     "per_share": "0.035",
+     "delayed": false
+    },
+    {
+     "date": "2015-01-29",
+     "kind": "dividend_paid",
+     "symbol": "510300.SH",
+     "amount": "269.50"
+    },
+    {
+     "date": "2015-07-06",
+     "kind": "deferred",
+     "symbol": "159915.SZ",
+     "side": "buy",
+     "reason": "above_price_band",
+     "qty": 13400,
+     "open": "2.7",
+     "limit": "2.506"
+    },
+    {
+     "date": "2015-07-27",
+     "kind": "deferred",
+     "symbol": "159915.SZ",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 15000,
+     "open": "2.67",
+     "limit": "2.685"
+    },
+    {
+     "date": "2015-07-28",
+     "kind": "deferred",
+     "symbol": "159915.SZ",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 15000,
+     "open": "2.38",
+     "limit": "2.417"
+    },
+    {
+     "date": "2015-08-24",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 25000,
+     "open": "1.405",
+     "limit": "1.457"
+    },
+    {
+     "date": "2015-08-25",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 25000,
+     "open": "1.339",
+     "limit": "1.348"
+    },
+    {
+     "date": "2015-10-09",
+     "kind": "dividend_receivable",
+     "symbol": "511010.SH",
+     "amount": "300.00",
+     "shares": 300,
+     "ex_date": "2015-10-09",
+     "per_share": "1.0",
+     "delayed": false
+    },
+    {
+     "date": "2015-10-20",
+     "kind": "dividend_paid",
+     "symbol": "511010.SH",
+     "amount": "300.00"
+    },
+    {
+     "date": "2016-01-11",
+     "kind": "deferred",
+     "symbol": "159915.SZ",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 14100,
+     "open": "2.067",
+     "limit": "2.083"
+    },
+    {
+     "date": "2016-01-18",
+     "kind": "sell_price_clamped",
+     "symbol": "513100.SH",
+     "price": "1.450"
+    },
+    {
+     "date": "2016-08-01",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "buy",
+     "reason": "above_price_band",
+     "qty": 17800,
+     "open": "1.742",
+     "limit": "1.698"
+    },
+    {
+     "date": "2017-10-09",
+     "kind": "deferred",
+     "symbol": "159920.SZ",
+     "side": "buy",
+     "reason": "above_price_band",
+     "qty": 22700,
+     "open": "1.53",
+     "limit": "1.513"
+    },
+    {
+     "date": "2018-02-05",
+     "kind": "deferred",
+     "symbol": "159920.SZ",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 19700,
+     "open": "1.63",
+     "limit": "1.637"
+    },
+    {
+     "date": "2018-02-06",
+     "kind": "deferred",
+     "symbol": "159920.SZ",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 19700,
+     "open": "1.594",
+     "limit": "1.612"
+    },
+    {
+     "date": "2019-06-10",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "buy",
+     "reason": "above_price_band",
+     "qty": 8600,
+     "open": "2.663",
+     "limit": "2.637"
+    },
+    {
+     "date": "2020-02-24",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 7600,
+     "open": "3.626",
+     "limit": "3.645"
+    },
+    {
+     "date": "2020-02-25",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 7600,
+     "open": "3.485",
+     "limit": "3.487"
+    },
+    {
+     "date": "2020-02-26",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 7600,
+     "open": "3.537",
+     "limit": "3.612"
+    },
+    {
+     "date": "2022-01-14",
+     "kind": "split_position",
+     "symbol": "513100.SH",
+     "before": 3600,
+     "after": 18000,
+     "ratio": "5.0",
+     "ex_date": "2022-01-14",
+     "delayed": false
+    },
+    {
+     "date": "2022-09-02",
+     "kind": "frozen_holding",
+     "symbol": "512100.SH",
+     "kept": 0
+    },
+    {
+     "date": "2022-09-05",
+     "kind": "split_position",
+     "symbol": "512100.SH",
+     "before": 13800,
+     "after": 5044,
+     "ratio": "0.3655500113964081",
+     "ex_date": "2022-09-05",
+     "delayed": false
+    },
+    {
+     "date": "2022-09-13",
+     "kind": "odd_lot_sell",
+     "symbol": "512100.SH",
+     "qty": 5044
+    },
+    {
+     "date": "2022-09-13",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "buy",
+     "reason": "above_price_band",
+     "qty": 16000,
+     "open": "0.894",
+     "limit": "0.890"
+    }
+   ],
+   "abandoned_no_cash_V0": [
+    {
+     "date": "2015-07-29",
+     "kind": "abandoned",
+     "symbol": "513100.SH",
+     "reason": "no_cash_no_sells",
+     "qty": 2500,
+     "close": "1.499"
+    }
+   ],
+   "t1_locked_days_V0": {
+    "159915.SZ:2015-01-19之前": 2,
+    "159915.SZ:2015-01-19起": 26,
+    "159920.SZ:2015-01-19之前": 2,
+    "510300.SH:2015-01-19之前": 1,
+    "510300.SH:2015-01-19起": 8,
+    "510500.SH:2015-01-19之前": 2,
+    "510500.SH:2015-01-19起": 4,
+    "510880.SH:2015-01-19之前": 1,
+    "510880.SH:2015-01-19起": 18,
+    "512100.SH:2015-01-19起": 9,
+    "513100.SH:2015-01-19之前": 4,
+    "588000.SH:2015-01-19起": 4
+   },
+   "t0_symbol_buys_V0": {
+    "159920.SZ:2015-01-19之前": 2,
+    "159920.SZ:2015-01-19起": 14,
+    "511010.SH:2015-01-19起": 7,
+    "513100.SH:2015-01-19之前": 4,
+    "513100.SH:2015-01-19起": 29,
+    "518880.SH:2015-01-19之前": 2,
+    "518880.SH:2015-01-19起": 23
+   },
+   "ENGINE": {
+    "compare": {
+     "days_mine": 2434,
+     "days_engine": 2434,
+     "diff_days": {
+      "cash": 0,
+      "receivable": 0,
+      "equity": 0,
+      "nav": 0,
+      "positions": 0,
+      "sellable": 0,
+      "orders": 0
+     },
+     "max_abs_diff": {
+      "cash": 0.0,
+      "receivable": 0.0,
+      "equity": 0.0,
+      "nav": 4.440892098500626e-16
+     },
+     "first_diff": {},
+     "examples": {},
+     "fills": {
+      "mine": 309,
+      "engine": 309,
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0,
+      "only_mine_examples": [],
+      "only_engine_examples": [],
+      "mismatched_examples": []
+     },
+     "fills_identical": true,
+     "account_identical": true,
+     "orders_identical": true,
+     "identical": true
+    },
+    "stats": {
+     "days": 2434,
+     "fills": 309,
+     "final_nav": 0.746367,
+     "deferred_order_days": {
+      "buy:above_price_band": 5,
+      "sell:below_price_band": 10
+     },
+     "deferred_orders": {
+      "buy:above_price_band": 5,
+      "sell:below_price_band": 5
+     },
+     "abandoned": {
+      "no_cash_no_sells": 1,
+      "small_remainder": 15
+     },
+     "events": {
+      "abandoned": 16,
+      "buy_carried": 16,
+      "deferred": 15,
+      "dividend_paid": 2,
+      "dividend_receivable": 2,
+      "frozen_holding": 1,
+      "odd_lot_sell": 1,
+      "sell_carried": 2,
+      "sell_price_clamped": 1,
+      "split_position": 2
+     }
+    }
+   },
+   "mutants": {
+    "分红第6个交易日到账": {
+     "detected": true,
+     "diff_days": {
+      "cash": 2,
+      "receivable": 2
+     },
+     "first_diff": {
+      "cash": "2015-01-28",
+      "receivable": "2015-01-28"
+     },
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    },
+    "放弃条件用开盘价": {
+     "detected": false,
+     "diff_days": {},
+     "first_diff": {},
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    },
+    "放弃条件用上一日收盘后的总资产": {
+     "detected": false,
+     "diff_days": {},
+     "first_diff": {},
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    },
+    "跨境ETF一直按当天可卖": {
+     "detected": true,
+     "diff_days": {
+      "sellable": 6
+     },
+     "first_diff": {
+      "sellable": "2014-01-06"
+     },
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    }
+   },
+   "days_with_pending_but_empty_record_orders": {
+    "count": 17,
+    "examples": [
+     "2014-06-30",
+     "2014-07-01",
+     "2015-07-06",
+     "2015-07-27",
+     "2015-07-28"
+    ]
+   }
+  },
+  "lookback=120,top_k=2": {
+   "stepwise_equals_run_backtest": true,
+   "engine": {
+    "counts": {
+     "buy:开盘价高于限价（笔次）": 1,
+     "buy:收盘后仍顺延（笔次）": 7,
+     "buy:放弃-剩余金额太小": 56,
+     "buy:放弃-现金不够一手且没有卖单": 6,
+     "event:dividend": 5,
+     "event:dividend_received": 4,
+     "event:split": 1,
+     "sell:只成交一部分，其余顺延（笔次）": 1,
+     "sell:开盘价低于限价（笔次）": 7,
+     "信号日目标不足一手": 50
+    },
+    "fills": 352,
+    "final_nav": 1.36153
+   },
+   "V0": {
+    "compare": {
+     "days_mine": 2434,
+     "days_engine": 2434,
+     "diff_days": {
+      "cash": 0,
+      "receivable": 0,
+      "equity": 0,
+      "nav": 0,
+      "positions": 0,
+      "sellable": 0,
+      "orders": 0
+     },
+     "max_abs_diff": {
+      "cash": 0.0,
+      "receivable": 0.0,
+      "equity": 0.0,
+      "nav": 4.440892098500626e-16
+     },
+     "first_diff": {},
+     "examples": {},
+     "fills": {
+      "mine": 352,
+      "engine": 352,
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0,
+      "only_mine_examples": [],
+      "only_engine_examples": [],
+      "mismatched_examples": []
+     },
+     "fills_identical": true,
+     "account_identical": true,
+     "orders_identical": true,
+     "identical": true
+    },
+    "stats": {
+     "days": 2434,
+     "fills": 352,
+     "final_nav": 1.36153,
+     "deferred_order_days": {
+      "buy:above_price_band": 1,
+      "sell:below_price_band": 7
+     },
+     "deferred_orders": {
+      "buy:above_price_band": 1,
+      "sell:below_price_band": 6
+     },
+     "abandoned": {
+      "no_cash_no_sells": 6,
+      "small_remainder": 56
+     },
+     "events": {
+      "abandoned": 62,
+      "buy_carried": 7,
+      "deferred": 8,
+      "dividend_paid": 5,
+      "dividend_receivable": 5,
+      "sell_carried": 1,
+      "sell_price_clamped": 3,
+      "split_position": 1,
+      "target_below_one_lot": 50
+     }
+    }
+   },
+   "events_V0": [
+    {
+     "date": "2014-07-14",
+     "kind": "sell_carried",
+     "symbol": "159920.SZ",
+     "remaining": 3300,
+     "filled": 4600,
+     "clear": true
+    },
+    {
+     "date": "2014-12-08",
+     "kind": "sell_price_clamped",
+     "symbol": "510500.SH",
+     "price": "1.469"
+    },
+    {
+     "date": "2015-01-20",
+     "kind": "dividend_receivable",
+     "symbol": "510300.SH",
+     "amount": "115.50",
+     "shares": 3300,
+     "ex_date": "2015-01-20",
+     "per_share": "0.035",
+     "delayed": false
+    },
+    {
+     "date": "2015-01-20",
+     "kind": "dividend_receivable",
+     "symbol": "510880.SH",
+     "amount": "376.00",
+     "shares": 4700,
+     "ex_date": "2015-01-20",
+     "per_share": "0.08",
+     "delayed": false
+    },
+    {
+     "date": "2015-01-29",
+     "kind": "dividend_paid",
+     "symbol": "510300.SH",
+     "amount": "115.50"
+    },
+    {
+     "date": "2015-01-29",
+     "kind": "dividend_paid",
+     "symbol": "510880.SH",
+     "amount": "376.00"
+    },
+    {
+     "date": "2015-08-31",
+     "kind": "deferred",
+     "symbol": "159915.SZ",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 5800,
+     "open": "1.901",
+     "limit": "1.902"
+    },
+    {
+     "date": "2016-01-11",
+     "kind": "deferred",
+     "symbol": "159915.SZ",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 4400,
+     "open": "2.067",
+     "limit": "2.083"
+    },
+    {
+     "date": "2016-01-11",
+     "kind": "deferred",
+     "symbol": "510500.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 1400,
+     "open": "6.575",
+     "limit": "6.618"
+    },
+    {
+     "date": "2016-01-18",
+     "kind": "sell_price_clamped",
+     "symbol": "513100.SH",
+     "price": "1.450"
+    },
+    {
+     "date": "2017-01-23",
+     "kind": "deferred",
+     "symbol": "510880.SH",
+     "side": "buy",
+     "reason": "above_price_band",
+     "qty": 3700,
+     "open": "2.73",
+     "limit": "2.706"
+    },
+    {
+     "date": "2018-01-23",
+     "kind": "dividend_receivable",
+     "symbol": "510300.SH",
+     "amount": "128.80",
+     "shares": 2800,
+     "ex_date": "2018-01-23",
+     "per_share": "0.046",
+     "delayed": false
+    },
+    {
+     "date": "2018-02-01",
+     "kind": "dividend_paid",
+     "symbol": "510300.SH",
+     "amount": "128.80"
+    },
+    {
+     "date": "2018-02-05",
+     "kind": "deferred",
+     "symbol": "159920.SZ",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 7400,
+     "open": "1.63",
+     "limit": "1.637"
+    },
+    {
+     "date": "2018-02-06",
+     "kind": "deferred",
+     "symbol": "159920.SZ",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 7400,
+     "open": "1.594",
+     "limit": "1.612"
+    },
+    {
+     "date": "2018-06-22",
+     "kind": "dividend_receivable",
+     "symbol": "159920.SZ",
+     "amount": "532.00",
+     "shares": 7000,
+     "ex_date": "2018-06-22",
+     "per_share": "0.076",
+     "delayed": false
+    },
+    {
+     "date": "2018-07-03",
+     "kind": "dividend_paid",
+     "symbol": "159920.SZ",
+     "amount": "532.00"
+    },
+    {
+     "date": "2018-10-08",
+     "kind": "sell_price_clamped",
+     "symbol": "159920.SZ",
+     "price": "1.450"
+    },
+    {
+     "date": "2018-12-10",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 4400,
+     "open": "2.368",
+     "limit": "2.391"
+    },
+    {
+     "date": "2021-01-18",
+     "kind": "dividend_receivable",
+     "symbol": "510300.SH",
+     "amount": "187.20",
+     "shares": 2600,
+     "ex_date": "2021-01-18",
+     "per_share": "0.072",
+     "delayed": false
+    },
+    {
+     "date": "2021-01-27",
+     "kind": "dividend_paid",
+     "symbol": "510300.SH",
+     "amount": "187.20"
+    },
+    {
+     "date": "2022-01-14",
+     "kind": "split_position",
+     "symbol": "513100.SH",
+     "before": 2800,
+     "after": 14000,
+     "ratio": "5.0",
+     "ex_date": "2022-01-14",
+     "delayed": false
+    },
+    {
+     "date": "2022-08-29",
+     "kind": "deferred",
+     "symbol": "513100.SH",
+     "side": "sell",
+     "reason": "below_price_band",
+     "qty": 14100,
+     "open": "0.872",
+     "limit": "0.897"
+    }
+   ],
+   "abandoned_no_cash_V0": [
+    {
+     "date": "2018-06-25",
+     "kind": "abandoned",
+     "symbol": "511010.SH",
+     "reason": "no_cash_no_sells",
+     "qty": 100,
+     "close": "112.562"
+    },
+    {
+     "date": "2018-07-02",
+     "kind": "abandoned",
+     "symbol": "511010.SH",
+     "reason": "no_cash_no_sells",
+     "qty": 100,
+     "close": "112.842"
+    },
+    {
+     "date": "2018-07-09",
+     "kind": "abandoned",
+     "symbol": "511010.SH",
+     "reason": "no_cash_no_sells",
+     "qty": 100,
+     "close": "112.935"
+    },
+    {
+     "date": "2018-07-16",
+     "kind": "abandoned",
+     "symbol": "511010.SH",
+     "reason": "no_cash_no_sells",
+     "qty": 100,
+     "close": "113.097"
+    },
+    {
+     "date": "2018-07-23",
+     "kind": "abandoned",
+     "symbol": "511010.SH",
+     "reason": "no_cash_no_sells",
+     "qty": 100,
+     "close": "113.459"
+    },
+    {
+     "date": "2018-07-30",
+     "kind": "abandoned",
+     "symbol": "511010.SH",
+     "reason": "no_cash_no_sells",
+     "qty": 100,
+     "close": "113.31"
+    }
+   ],
+   "t1_locked_days_V0": {
+    "159915.SZ:2015-01-19之前": 5,
+    "159915.SZ:2015-01-19起": 12,
+    "159920.SZ:2015-01-19之前": 3,
+    "510300.SH:2015-01-19之前": 1,
+    "510300.SH:2015-01-19起": 9,
+    "510500.SH:2015-01-19之前": 5,
+    "510500.SH:2015-01-19起": 12,
+    "510880.SH:2015-01-19之前": 5,
+    "510880.SH:2015-01-19起": 26,
+    "512100.SH:2015-01-19起": 10,
+    "513100.SH:2015-01-19之前": 4,
+    "588000.SH:2015-01-19起": 5
+   },
+   "t0_symbol_buys_V0": {
+    "159920.SZ:2015-01-19之前": 3,
+    "159920.SZ:2015-01-19起": 19,
+    "511010.SH:2015-01-19起": 12,
+    "513100.SH:2015-01-19之前": 4,
+    "513100.SH:2015-01-19起": 29,
+    "518880.SH:2015-01-19之前": 3,
+    "518880.SH:2015-01-19起": 18
+   },
+   "ENGINE": {
+    "compare": {
+     "days_mine": 2434,
+     "days_engine": 2434,
+     "diff_days": {
+      "cash": 0,
+      "receivable": 0,
+      "equity": 0,
+      "nav": 0,
+      "positions": 0,
+      "sellable": 0,
+      "orders": 0
+     },
+     "max_abs_diff": {
+      "cash": 0.0,
+      "receivable": 0.0,
+      "equity": 0.0,
+      "nav": 4.440892098500626e-16
+     },
+     "first_diff": {},
+     "examples": {},
+     "fills": {
+      "mine": 352,
+      "engine": 352,
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0,
+      "only_mine_examples": [],
+      "only_engine_examples": [],
+      "mismatched_examples": []
+     },
+     "fills_identical": true,
+     "account_identical": true,
+     "orders_identical": true,
+     "identical": true
+    },
+    "stats": {
+     "days": 2434,
+     "fills": 352,
+     "final_nav": 1.36153,
+     "deferred_order_days": {
+      "buy:above_price_band": 1,
+      "sell:below_price_band": 7
+     },
+     "deferred_orders": {
+      "buy:above_price_band": 1,
+      "sell:below_price_band": 6
+     },
+     "abandoned": {
+      "no_cash_no_sells": 6,
+      "small_remainder": 56
+     },
+     "events": {
+      "abandoned": 62,
+      "buy_carried": 7,
+      "deferred": 8,
+      "dividend_paid": 5,
+      "dividend_receivable": 5,
+      "sell_carried": 1,
+      "sell_price_clamped": 3,
+      "split_position": 1,
+      "target_below_one_lot": 50
+     }
+    }
+   },
+   "mutants": {
+    "分红第6个交易日到账": {
+     "detected": true,
+     "diff_days": {
+      "cash": 4,
+      "receivable": 4
+     },
+     "first_diff": {
+      "cash": "2015-01-28",
+      "receivable": "2015-01-28"
+     },
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    },
+    "放弃条件用开盘价": {
+     "detected": false,
+     "diff_days": {},
+     "first_diff": {},
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    },
+    "放弃条件用上一日收盘后的总资产": {
+     "detected": false,
+     "diff_days": {},
+     "first_diff": {},
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    },
+    "跨境ETF一直按当天可卖": {
+     "detected": true,
+     "diff_days": {
+      "sellable": 7
+     },
+     "first_diff": {
+      "sellable": "2014-01-13"
+     },
+     "fills": {
+      "only_mine": 0,
+      "only_engine": 0,
+      "mismatched": 0
+     }
+    }
+   },
+   "days_with_pending_but_empty_record_orders": {
+    "count": 8,
+    "examples": [
+     "2014-07-14",
+     "2015-08-31",
+     "2016-01-11",
+     "2017-01-23",
+     "2018-02-05"
+    ]
+   }
+  }
+ },
+ "grid": {
+  "lookback=10,top_k=1": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 616,
+     "engine": 616,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 616,
+     "engine": 616,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   }
+  },
+  "lookback=20,top_k=1": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 423,
+     "engine": 423,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {
+     "split_order": 1
+    },
+    "trigger_event_list": [
+     {
+      "date": "2015-04-15",
+      "kind": "split_order",
+      "symbol": "510500.SH",
+      "side": "buy",
+      "before": 19300,
+      "after": 5400,
+      "clear": false
+     }
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 423,
+     "engine": 423,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {
+     "split_order": 1
+    },
+    "trigger_event_list": [
+     {
+      "date": "2015-04-15",
+      "kind": "split_order",
+      "symbol": "510500.SH",
+      "side": "buy",
+      "before": 19300,
+      "after": 5400,
+      "clear": false
+     }
+    ]
+   }
+  },
+  "lookback=40,top_k=1": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 380,
+     "engine": 380,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 380,
+     "engine": 380,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   }
+  },
+  "lookback=90,top_k=1": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 303,
+     "engine": 303,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 303,
+     "engine": 303,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   }
+  },
+  "lookback=120,top_k=1": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 235,
+     "engine": 235,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 235,
+     "engine": 235,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   }
+  },
+  "lookback=180,top_k=1": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 212,
+     "engine": 212,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 212,
+     "engine": 212,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   }
+  },
+  "lookback=10,top_k=2": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 1024,
+     "engine": 1024,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 1024,
+     "engine": 1024,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   }
+  },
+  "lookback=40,top_k=2": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 577,
+     "engine": 577,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 577,
+     "engine": 577,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   }
+  },
+  "lookback=60,top_k=2": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 469,
+     "engine": 469,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 469,
+     "engine": 469,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   }
+  },
+  "lookback=90,top_k=2": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 441,
+     "engine": 441,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 441,
+     "engine": 441,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   }
+  },
+  "lookback=180,top_k=2": {
+   "V0": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 298,
+     "engine": 298,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "fills_identical": true,
+    "account_identical": true,
+    "orders_identical": true,
+    "diff_days": {},
+    "first_diff": {},
+    "examples": {},
+    "fills": {
+     "mine": 298,
+     "engine": 298,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "trigger_events": {},
+    "trigger_event_list": []
+   }
+  }
+ },
+ "fuzz": {
+  "scenarios": 600,
+  "engine_errors": [],
+  "engine_fills_total": 17666,
+  "readings": {
+   "V0": {
+    "identical": 445,
+    "differing": 155,
+    "differing_by_kind": {
+     "只有挂单不同": 76,
+     "成交或账户不同": 79
+    },
+    "differing_seeds": [
+     1,
+     12,
+     15,
+     17,
+     19,
+     23,
+     25,
+     26,
+     33,
+     39,
+     45,
+     51,
+     58,
+     61,
+     64,
+     65,
+     75,
+     76,
+     80,
+     82,
+     84,
+     92,
+     93,
+     104,
+     109,
+     110,
+     112,
+     118,
+     121,
+     124,
+     132,
+     133,
+     135,
+     138,
+     141,
+     143,
+     144,
+     145,
+     146,
+     147
+    ],
+    "differing_seeds_account": [
+     12,
+     15,
+     39,
+     64,
+     76,
+     80,
+     82,
+     84,
+     92,
+     93,
+     104,
+     110,
+     121,
+     124,
+     132,
+     143,
+     145,
+     146,
+     147,
+     153,
+     156,
+     170,
+     171,
+     175,
+     177,
+     187,
+     195,
+     201,
+     204,
+     206,
+     208,
+     222,
+     226,
+     230,
+     247,
+     255,
+     259,
+     260,
+     266,
+     267
+    ],
+    "fills_total": 17592,
+    "coverage": {
+     "abandoned:no_cash_no_sells": 988,
+     "abandoned:small_remainder": 629,
+     "buy_carried": 4295,
+     "buy_diff_not_whole_lot": 112,
+     "buy_price_clamped": 61,
+     "buy_volume_capped": 1204,
+     "deferred:buy:above_price_band": 1070,
+     "deferred:buy:limit_up": 325,
+     "deferred:buy:no_bar": 735,
+     "deferred:sell:below_price_band": 739,
+     "deferred:sell:limit_down": 215,
+     "deferred:sell:no_bar": 551,
+     "dividend_paid": 723,
+     "dividend_receivable": 372,
+     "dividend_receivable:除权日无行情": 438,
+     "frozen_holding": 971,
+     "frozen_holding:带旧委托": 152,
+     "odd_lot_sell": 319,
+     "orders_replaced": 479,
+     "sell_carried": 863,
+     "sell_price_clamped": 36,
+     "split_order": 216,
+     "split_position": 287,
+     "split_position:除权日无行情": 373,
+     "target_below_one_lot": 1893,
+     "target_below_one_lot_held": 179,
+     "同一天两个以上事件生效（证券×天）": 295,
+     "当天可卖品种的买入:159920.SZ:2015-01-19之前": 475,
+     "当天可卖品种的买入:159920.SZ:2015-01-19起": 937,
+     "当天可卖品种的买入:511010.SH:2015-01-19之前": 484,
+     "当天可卖品种的买入:511010.SH:2015-01-19起": 888,
+     "当天可卖品种的买入:513100.SH:2015-01-19之前": 478,
+     "当天可卖品种的买入:513100.SH:2015-01-19起": 912,
+     "当天可卖品种的买入:518880.SH:2015-01-19之前": 496,
+     "当天可卖品种的买入:518880.SH:2015-01-19起": 948,
+     "收盘时有当天买入不可卖的份额:159915.SZ:2015-01-19之前": 486,
+     "收盘时有当天买入不可卖的份额:159915.SZ:2015-01-19起": 884,
+     "收盘时有当天买入不可卖的份额:159920.SZ:2015-01-19之前": 475,
+     "收盘时有当天买入不可卖的份额:510300.SH:2015-01-19之前": 507,
+     "收盘时有当天买入不可卖的份额:510300.SH:2015-01-19起": 899,
+     "收盘时有当天买入不可卖的份额:510500.SH:2015-01-19之前": 466,
+     "收盘时有当天买入不可卖的份额:510500.SH:2015-01-19起": 1010,
+     "收盘时有当天买入不可卖的份额:513100.SH:2015-01-19之前": 478
+    },
+    "differing_examples": [
+     {
+      "seed": 1,
+      "first_diff": {
+       "orders": "2015-04-01"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-04-01",
+         "mine": [
+          [
+           "510300.SH",
+           "buy",
+           200,
+           false
+          ],
+          [
+           "510500.SH",
+           "sell",
+           18300,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "510300.SH",
+           "buy",
+           243,
+           false
+          ],
+          [
+           "510500.SH",
+           "sell",
+           18300,
+           true
+          ]
+         ]
+        },
+        {
+         "date": "2015-04-02",
+         "mine": [
+          [
+           "510300.SH",
+           "buy",
+           200,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "510300.SH",
+           "buy",
+           243,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 11,
+       "engine": 11,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 12,
+      "first_diff": {
+       "orders": "2015-01-19",
+       "cash": "2015-01-20",
+       "equity": "2015-01-20",
+       "nav": "2015-01-20",
+       "positions": "2015-01-20",
+       "sellable": "2015-01-20",
+       "receivable": "2015-03-09"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2015-01-20",
+         "mine": 51.95,
+         "engine": 6283.35
+        },
+        {
+         "date": "2015-01-21",
+         "mine": 51.95,
+         "engine": 6283.35
+        }
+       ],
+       "receivable": [
+        {
+         "date": "2015-03-09",
+         "mine": 220.4,
+         "engine": 235.6
+        },
+        {
+         "date": "2015-03-10",
+         "mine": 220.4,
+         "engine": 235.6
+        }
+       ],
+       "equity": [
+        {
+         "date": "2015-01-20",
+         "mine": 18658.65,
+         "engine": 18482.45
+        },
+        {
+         "date": "2015-01-21",
+         "mine": 18551.85,
+         "engine": 18316.15
+        }
+       ],
+       "nav": [
+        {
+         "date": "2015-01-20",
+         "mine": 0.9329325,
+         "engine": 0.9241225000000001
+        },
+        {
+         "date": "2015-01-21",
+         "mine": 0.9275925,
+         "engine": 0.9158075000000001
+        }
+       ],
+       "positions": [
+        {
+         "date": "2015-01-20",
+         "mine": {
+          "159920.SZ": 2300,
+          "511010.SH": 100,
+          "518880.SH": 900
+         },
+         "engine": {
+          "159920.SZ": 2300,
+          "518880.SH": 6600
+         }
+        },
+        {
+         "date": "2015-01-21",
+         "mine": {
+          "159920.SZ": 2300,
+          "511010.SH": 100,
+          "518880.SH": 900
+         },
+         "engine": {
+          "159920.SZ": 2300,
+          "518880.SH": 6600
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2015-01-20",
+         "mine": {
+          "159920.SZ": 2300,
+          "511010.SH": 100,
+          "518880.SH": 900
+         },
+         "engine": {
+          "159920.SZ": 2300,
+          "518880.SH": 6600
+         }
+        },
+        {
+         "date": "2015-01-21",
+         "mine": {
+          "159920.SZ": 2300,
+          "511010.SH": 100,
+          "518880.SH": 900
+         },
+         "engine": {
+          "159920.SZ": 2300,
+          "518880.SH": 6600
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2015-01-19",
+         "mine": [
+          [
+           "159920.SZ",
+           "buy",
+           2300,
+           false
+          ],
+          [
+           "518880.SH",
+           "buy",
+           6600,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159920.SZ",
+           "buy",
+           2300,
+           false
+          ],
+          [
+           "511010.SH",
+           "sell",
+           100,
+           false
+          ],
+          [
+           "518880.SH",
+           "buy",
+           6600,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2015-01-21",
+         "mine": [
+          [
+           "518880.SH",
+           "buy",
+           5600,
+           false
+          ]
+         ],
+         "engine": []
+        }
+       ]
+      },
+      "fills": {
+       "mine": 34,
+       "engine": 34,
+       "only_mine": 2,
+       "only_engine": 2,
+       "mismatched": 14,
+       "only_mine_examples": [
+        [
+         "2015-01-30",
+         "159920.SZ",
+         "buy"
+        ],
+        [
+         "2015-01-30",
+         "511010.SH",
+         "sell"
+        ]
+       ],
+       "only_engine_examples": [
+        [
+         "2015-01-20",
+         "511010.SH",
+         "sell"
+        ],
+        [
+         "2015-01-30",
+         "159920.SZ",
+         "sell"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2015-01-20",
+          "518880.SH",
+          "buy"
+         ],
+         "quantity": [
+          900,
+          6600
+         ],
+         "amount": [
+          828.9,
+          6078.6
+         ]
+        },
+        {
+         "fill": [
+          "2015-01-26",
+          "159920.SZ",
+          "buy"
+         ],
+         "quantity": [
+          300,
+          4500
+         ],
+         "amount": [
+          789.3,
+          11839.5
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "seed": 15,
+      "first_diff": {
+       "orders": "2014-11-10",
+       "cash": "2014-11-12",
+       "equity": "2014-11-12",
+       "nav": "2014-11-12",
+       "positions": "2014-11-12",
+       "sellable": "2014-11-12"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-11-12",
+         "mine": 6869.7,
+         "engine": 20380.1
+        },
+        {
+         "date": "2014-11-13",
+         "mine": 6869.7,
+         "engine": 20380.1
+        }
+       ],
+       "equity": [
+        {
+         "date": "2014-11-12",
+         "mine": 30343.7,
+         "engine": 30412.7
+        },
+        {
+         "date": "2014-11-13",
+         "mine": 30986.1,
+         "engine": 30281.6
+        }
+       ],
+       "nav": [
+        {
+         "date": "2014-11-12",
+         "mine": 1.0114566666666667,
+         "engine": 1.0137566666666666
+        },
+        {
+         "date": "2014-11-13",
+         "mine": 1.03287,
+         "engine": 1.0093866666666667
+        }
+       ],
+       "positions": [
+        {
+         "date": "2014-11-12",
+         "mine": {
+          "159920.SZ": 100,
+          "511010.SH": 6900
+         },
+         "engine": {
+          "511010.SH": 6900
+         }
+        },
+        {
+         "date": "2014-11-13",
+         "mine": {
+          "159920.SZ": 100,
+          "511010.SH": 6900
+         },
+         "engine": {
+          "511010.SH": 6900
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2014-11-12",
+         "mine": {
+          "159920.SZ": 100,
+          "511010.SH": 6900
+         },
+         "engine": {
+          "511010.SH": 6900
+         }
+        },
+        {
+         "date": "2014-11-13",
+         "mine": {
+          "159920.SZ": 100,
+          "511010.SH": 6900
+         },
+         "engine": {
+          "511010.SH": 6900
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2014-11-10",
+         "mine": [],
+         "engine": [
+          [
+           "159920.SZ",
+           "sell",
+           100,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2014-11-11",
+         "mine": [],
+         "engine": [
+          [
+           "159920.SZ",
+           "sell",
+           100,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 8,
+       "engine": 10,
+       "only_mine": 0,
+       "only_engine": 2,
+       "mismatched": 3,
+       "only_mine_examples": [],
+       "only_engine_examples": [
+        [
+         "2014-11-12",
+         "159920.SZ",
+         "sell"
+        ],
+        [
+         "2014-12-30",
+         "510300.SH",
+         "buy"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2014-12-01",
+          "159920.SZ",
+          "buy"
+         ],
+         "quantity": [
+          100,
+          200
+         ],
+         "amount": [
+          12227.1,
+          24454.2
+         ],
+         "fee": [
+          5.0,
+          6.11
+         ]
+        },
+        {
+         "fill": [
+          "2014-12-10",
+          "511010.SH",
+          "buy"
+         ],
+         "quantity": [
+          4100,
+          4900
+         ],
+         "amount": [
+          6617.4,
+          7908.6
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "seed": 17,
+      "first_diff": {
+       "orders": "2015-03-20"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-03-20",
+         "mine": [
+          [
+           "511010.SH",
+           "sell",
+           1937,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "511010.SH",
+           "sell",
+           5300,
+           true
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 49,
+       "engine": 49,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     }
+    ]
+   },
+   "ENGINE": {
+    "identical": 600,
+    "differing": 0,
+    "differing_by_kind": {},
+    "differing_seeds": [],
+    "differing_seeds_account": [],
+    "fills_total": 17666,
+    "coverage": {
+     "abandoned:no_cash_no_sells": 892,
+     "abandoned:small_remainder": 701,
+     "buy_carried": 4373,
+     "buy_diff_not_whole_lot": 116,
+     "buy_price_clamped": 62,
+     "buy_volume_capped": 1206,
+     "deferred:buy:above_price_band": 1070,
+     "deferred:buy:limit_up": 326,
+     "deferred:buy:no_bar": 742,
+     "deferred:sell:below_price_band": 750,
+     "deferred:sell:limit_down": 216,
+     "deferred:sell:no_bar": 553,
+     "dividend_paid": 715,
+     "dividend_receivable": 369,
+     "dividend_receivable:除权日无行情": 430,
+     "frozen_holding": 962,
+     "frozen_holding:带旧委托": 153,
+     "odd_lot_sell": 312,
+     "one_lot_fee_boundary": 28,
+     "orders_replaced": 493,
+     "sell_carried": 864,
+     "sell_price_clamped": 37,
+     "split_order": 218,
+     "split_position": 282,
+     "split_position:除权日无行情": 367,
+     "target_below_one_lot": 1971,
+     "target_below_one_lot_held": 102,
+     "同一天两个以上事件生效（证券×天）": 295,
+     "当天可卖品种的买入:159920.SZ:2015-01-19之前": 478,
+     "当天可卖品种的买入:159920.SZ:2015-01-19起": 937,
+     "当天可卖品种的买入:511010.SH:2015-01-19之前": 484,
+     "当天可卖品种的买入:511010.SH:2015-01-19起": 893,
+     "当天可卖品种的买入:513100.SH:2015-01-19之前": 478,
+     "当天可卖品种的买入:513100.SH:2015-01-19起": 915,
+     "当天可卖品种的买入:518880.SH:2015-01-19之前": 495,
+     "当天可卖品种的买入:518880.SH:2015-01-19起": 951,
+     "收盘时有当天买入不可卖的份额:159915.SZ:2015-01-19之前": 490,
+     "收盘时有当天买入不可卖的份额:159915.SZ:2015-01-19起": 887,
+     "收盘时有当天买入不可卖的份额:159920.SZ:2015-01-19之前": 478,
+     "收盘时有当天买入不可卖的份额:510300.SH:2015-01-19之前": 508,
+     "收盘时有当天买入不可卖的份额:510300.SH:2015-01-19起": 901,
+     "收盘时有当天买入不可卖的份额:510500.SH:2015-01-19之前": 470,
+     "收盘时有当天买入不可卖的份额:510500.SH:2015-01-19起": 1014,
+     "收盘时有当天买入不可卖的份额:513100.SH:2015-01-19之前": 478
+    },
+    "differing_examples": []
+   },
+   "仅「一手含佣金」按V0": {
+    "identical": 589,
+    "differing": 11,
+    "differing_by_kind": {
+     "只有挂单不同": 9,
+     "成交或账户不同": 2
+    },
+    "differing_seeds": [
+     45,
+     51,
+     205,
+     267,
+     324,
+     385,
+     393,
+     498,
+     526,
+     585,
+     599
+    ],
+    "differing_seeds_account": [
+     267,
+     385
+    ],
+    "fills_total": 17664,
+    "coverage": {},
+    "differing_examples": [
+     {
+      "seed": 45,
+      "first_diff": {
+       "orders": "2015-03-31"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-03-31",
+         "mine": [],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           20800,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 35,
+       "engine": 35,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 51,
+      "first_diff": {
+       "orders": "2015-05-04"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-05-04",
+         "mine": [],
+         "engine": [
+          [
+           "510500.SH",
+           "buy",
+           3500,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 48,
+       "engine": 48,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 205,
+      "first_diff": {
+       "orders": "2015-02-10"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-02-10",
+         "mine": [],
+         "engine": [
+          [
+           "511010.SH",
+           "buy",
+           9100,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2015-02-12",
+         "mine": [],
+         "engine": [
+          [
+           "511010.SH",
+           "buy",
+           9200,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 57,
+       "engine": 57,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 267,
+      "first_diff": {
+       "orders": "2014-11-12",
+       "cash": "2014-11-13",
+       "equity": "2014-11-13",
+       "nav": "2014-11-13",
+       "positions": "2014-11-13",
+       "sellable": "2014-11-13"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-11-13",
+         "mine": 403.5,
+         "engine": 27.6
+        },
+        {
+         "date": "2014-11-14",
+         "mine": 403.5,
+         "engine": 27.6
+        }
+       ],
+       "equity": [
+        {
+         "date": "2014-11-13",
+         "mine": 21561.7,
+         "engine": 21557.7
+        },
+        {
+         "date": "2014-11-14",
+         "mine": 21535.9,
+         "engine": 21527.3
+        }
+       ],
+       "nav": [
+        {
+         "date": "2014-11-13",
+         "mine": 1.078085,
+         "engine": 1.077885
+        },
+        {
+         "date": "2014-11-14",
+         "mine": 1.076795,
+         "engine": 1.076365
+        }
+       ],
+       "positions": [
+        {
+         "date": "2014-11-13",
+         "mine": {
+          "510300.SH": 1600,
+          "511010.SH": 900,
+          "518880.SH": 2300
+         },
+         "engine": {
+          "510300.SH": 1600,
+          "511010.SH": 1000,
+          "518880.SH": 2300
+         }
+        },
+        {
+         "date": "2014-11-14",
+         "mine": {
+          "510300.SH": 1600,
+          "511010.SH": 900,
+          "518880.SH": 2300
+         },
+         "engine": {
+          "510300.SH": 1600,
+          "511010.SH": 1000,
+          "518880.SH": 2300
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2014-11-13",
+         "mine": {
+          "510300.SH": 1600,
+          "511010.SH": 900,
+          "518880.SH": 2300
+         },
+         "engine": {
+          "510300.SH": 1600,
+          "511010.SH": 1000,
+          "518880.SH": 2300
+         }
+        },
+        {
+         "date": "2014-11-14",
+         "mine": {
+          "510300.SH": 1600,
+          "511010.SH": 900,
+          "518880.SH": 2300
+         },
+         "engine": {
+          "510300.SH": 1600,
+          "511010.SH": 1000,
+          "518880.SH": 2300
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2014-11-12",
+         "mine": [],
+         "engine": [
+          [
+           "511010.SH",
+           "buy",
+           1000,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2014-11-17",
+         "mine": [
+          [
+           "511010.SH",
+           "buy",
+           1000,
+           false
+          ],
+          [
+           "518880.SH",
+           "sell",
+           2300,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "511010.SH",
+           "buy",
+           900,
+           false
+          ],
+          [
+           "518880.SH",
+           "sell",
+           2300,
+           true
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 19,
+       "engine": 20,
+       "only_mine": 0,
+       "only_engine": 1,
+       "mismatched": 1,
+       "only_mine_examples": [],
+       "only_engine_examples": [
+        [
+         "2014-11-13",
+         "511010.SH",
+         "buy"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2014-11-21",
+          "511010.SH",
+          "buy"
+         ],
+         "quantity": [
+          1000,
+          900
+         ],
+         "amount": [
+          3677.0,
+          3309.3
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "仅「买单下单时取整到整手」按V0": {
+    "identical": 529,
+    "differing": 71,
+    "differing_by_kind": {
+     "只有挂单不同": 70,
+     "成交或账户不同": 1
+    },
+    "differing_seeds": [
+     1,
+     19,
+     23,
+     25,
+     26,
+     33,
+     51,
+     58,
+     61,
+     65,
+     75,
+     84,
+     92,
+     109,
+     112,
+     118,
+     133,
+     135,
+     138,
+     141,
+     157,
+     171,
+     172,
+     176,
+     178,
+     184,
+     192,
+     193,
+     194,
+     224,
+     233,
+     237,
+     248,
+     256,
+     262,
+     263,
+     279,
+     282,
+     290,
+     295
+    ],
+    "differing_seeds_account": [
+     84
+    ],
+    "fills_total": 17665,
+    "coverage": {},
+    "differing_examples": [
+     {
+      "seed": 1,
+      "first_diff": {
+       "orders": "2015-04-01"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-04-01",
+         "mine": [
+          [
+           "510300.SH",
+           "buy",
+           200,
+           false
+          ],
+          [
+           "510500.SH",
+           "sell",
+           18300,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "510300.SH",
+           "buy",
+           243,
+           false
+          ],
+          [
+           "510500.SH",
+           "sell",
+           18300,
+           true
+          ]
+         ]
+        },
+        {
+         "date": "2015-04-02",
+         "mine": [
+          [
+           "510300.SH",
+           "buy",
+           200,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "510300.SH",
+           "buy",
+           243,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 11,
+       "engine": 11,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 19,
+      "first_diff": {
+       "orders": "2015-01-08"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-01-08",
+         "mine": [
+          [
+           "510300.SH",
+           "buy",
+           1200,
+           false
+          ],
+          [
+           "511010.SH",
+           "sell",
+           6500,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "510300.SH",
+           "buy",
+           1283,
+           false
+          ],
+          [
+           "511010.SH",
+           "sell",
+           6500,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2015-01-30",
+         "mine": [
+          [
+           "510300.SH",
+           "buy",
+           4600,
+           false
+          ],
+          [
+           "513100.SH",
+           "buy",
+           6100,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "510300.SH",
+           "buy",
+           4683,
+           false
+          ],
+          [
+           "513100.SH",
+           "buy",
+           6100,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 53,
+       "engine": 53,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 23,
+      "first_diff": {
+       "orders": "2015-03-04"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-03-04",
+         "mine": [
+          [
+           "510500.SH",
+           "sell",
+           2800,
+           true
+          ],
+          [
+           "518880.SH",
+           "buy",
+           800,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "510500.SH",
+           "sell",
+           2800,
+           true
+          ],
+          [
+           "518880.SH",
+           "buy",
+           852,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 24,
+       "engine": 24,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 25,
+      "first_diff": {
+       "orders": "2015-03-13"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-03-13",
+         "mine": [
+          [
+           "510500.SH",
+           "sell",
+           1100,
+           false
+          ],
+          [
+           "518880.SH",
+           "buy",
+           100,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "510500.SH",
+           "sell",
+           1100,
+           false
+          ],
+          [
+           "518880.SH",
+           "buy",
+           160,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2015-03-16",
+         "mine": [
+          [
+           "518880.SH",
+           "buy",
+           100,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "518880.SH",
+           "buy",
+           160,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 44,
+       "engine": 44,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     }
+    ]
+   },
+   "仅「目标不足一手且已持有时不下单」按V0": {
+    "identical": 528,
+    "differing": 72,
+    "differing_by_kind": {
+     "成交或账户不同": 72
+    },
+    "differing_seeds": [
+     12,
+     15,
+     39,
+     64,
+     76,
+     80,
+     82,
+     92,
+     93,
+     104,
+     110,
+     121,
+     124,
+     132,
+     143,
+     145,
+     146,
+     147,
+     153,
+     156,
+     170,
+     171,
+     175,
+     177,
+     187,
+     195,
+     201,
+     204,
+     206,
+     208,
+     222,
+     226,
+     230,
+     247,
+     255,
+     259,
+     260,
+     271,
+     282,
+     285
+    ],
+    "differing_seeds_account": [
+     12,
+     15,
+     39,
+     64,
+     76,
+     80,
+     82,
+     92,
+     93,
+     104,
+     110,
+     121,
+     124,
+     132,
+     143,
+     145,
+     146,
+     147,
+     153,
+     156,
+     170,
+     171,
+     175,
+     177,
+     187,
+     195,
+     201,
+     204,
+     206,
+     208,
+     222,
+     226,
+     230,
+     247,
+     255,
+     259,
+     260,
+     271,
+     282,
+     285
+    ],
+    "fills_total": 17594,
+    "coverage": {},
+    "differing_examples": [
+     {
+      "seed": 12,
+      "first_diff": {
+       "orders": "2015-01-19",
+       "cash": "2015-01-20",
+       "equity": "2015-01-20",
+       "nav": "2015-01-20",
+       "positions": "2015-01-20",
+       "sellable": "2015-01-20",
+       "receivable": "2015-03-09"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2015-01-20",
+         "mine": 51.95,
+         "engine": 6283.35
+        },
+        {
+         "date": "2015-01-21",
+         "mine": 51.95,
+         "engine": 6283.35
+        }
+       ],
+       "receivable": [
+        {
+         "date": "2015-03-09",
+         "mine": 220.4,
+         "engine": 235.6
+        },
+        {
+         "date": "2015-03-10",
+         "mine": 220.4,
+         "engine": 235.6
+        }
+       ],
+       "equity": [
+        {
+         "date": "2015-01-20",
+         "mine": 18658.65,
+         "engine": 18482.45
+        },
+        {
+         "date": "2015-01-21",
+         "mine": 18551.85,
+         "engine": 18316.15
+        }
+       ],
+       "nav": [
+        {
+         "date": "2015-01-20",
+         "mine": 0.9329325,
+         "engine": 0.9241225000000001
+        },
+        {
+         "date": "2015-01-21",
+         "mine": 0.9275925,
+         "engine": 0.9158075000000001
+        }
+       ],
+       "positions": [
+        {
+         "date": "2015-01-20",
+         "mine": {
+          "159920.SZ": 2300,
+          "511010.SH": 100,
+          "518880.SH": 900
+         },
+         "engine": {
+          "159920.SZ": 2300,
+          "518880.SH": 6600
+         }
+        },
+        {
+         "date": "2015-01-21",
+         "mine": {
+          "159920.SZ": 2300,
+          "511010.SH": 100,
+          "518880.SH": 900
+         },
+         "engine": {
+          "159920.SZ": 2300,
+          "518880.SH": 6600
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2015-01-20",
+         "mine": {
+          "159920.SZ": 2300,
+          "511010.SH": 100,
+          "518880.SH": 900
+         },
+         "engine": {
+          "159920.SZ": 2300,
+          "518880.SH": 6600
+         }
+        },
+        {
+         "date": "2015-01-21",
+         "mine": {
+          "159920.SZ": 2300,
+          "511010.SH": 100,
+          "518880.SH": 900
+         },
+         "engine": {
+          "159920.SZ": 2300,
+          "518880.SH": 6600
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2015-01-19",
+         "mine": [
+          [
+           "159920.SZ",
+           "buy",
+           2300,
+           false
+          ],
+          [
+           "518880.SH",
+           "buy",
+           6600,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159920.SZ",
+           "buy",
+           2300,
+           false
+          ],
+          [
+           "511010.SH",
+           "sell",
+           100,
+           false
+          ],
+          [
+           "518880.SH",
+           "buy",
+           6600,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2015-01-21",
+         "mine": [
+          [
+           "518880.SH",
+           "buy",
+           5600,
+           false
+          ]
+         ],
+         "engine": []
+        }
+       ]
+      },
+      "fills": {
+       "mine": 34,
+       "engine": 34,
+       "only_mine": 2,
+       "only_engine": 2,
+       "mismatched": 14,
+       "only_mine_examples": [
+        [
+         "2015-01-30",
+         "159920.SZ",
+         "buy"
+        ],
+        [
+         "2015-01-30",
+         "511010.SH",
+         "sell"
+        ]
+       ],
+       "only_engine_examples": [
+        [
+         "2015-01-20",
+         "511010.SH",
+         "sell"
+        ],
+        [
+         "2015-01-30",
+         "159920.SZ",
+         "sell"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2015-01-20",
+          "518880.SH",
+          "buy"
+         ],
+         "quantity": [
+          900,
+          6600
+         ],
+         "amount": [
+          828.9,
+          6078.6
+         ]
+        },
+        {
+         "fill": [
+          "2015-01-26",
+          "159920.SZ",
+          "buy"
+         ],
+         "quantity": [
+          300,
+          4500
+         ],
+         "amount": [
+          789.3,
+          11839.5
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "seed": 15,
+      "first_diff": {
+       "orders": "2014-11-10",
+       "cash": "2014-11-12",
+       "equity": "2014-11-12",
+       "nav": "2014-11-12",
+       "positions": "2014-11-12",
+       "sellable": "2014-11-12"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-11-12",
+         "mine": 6869.7,
+         "engine": 20380.1
+        },
+        {
+         "date": "2014-11-13",
+         "mine": 6869.7,
+         "engine": 20380.1
+        }
+       ],
+       "equity": [
+        {
+         "date": "2014-11-12",
+         "mine": 30343.7,
+         "engine": 30412.7
+        },
+        {
+         "date": "2014-11-13",
+         "mine": 30986.1,
+         "engine": 30281.6
+        }
+       ],
+       "nav": [
+        {
+         "date": "2014-11-12",
+         "mine": 1.0114566666666667,
+         "engine": 1.0137566666666666
+        },
+        {
+         "date": "2014-11-13",
+         "mine": 1.03287,
+         "engine": 1.0093866666666667
+        }
+       ],
+       "positions": [
+        {
+         "date": "2014-11-12",
+         "mine": {
+          "159920.SZ": 100,
+          "511010.SH": 6900
+         },
+         "engine": {
+          "511010.SH": 6900
+         }
+        },
+        {
+         "date": "2014-11-13",
+         "mine": {
+          "159920.SZ": 100,
+          "511010.SH": 6900
+         },
+         "engine": {
+          "511010.SH": 6900
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2014-11-12",
+         "mine": {
+          "159920.SZ": 100,
+          "511010.SH": 6900
+         },
+         "engine": {
+          "511010.SH": 6900
+         }
+        },
+        {
+         "date": "2014-11-13",
+         "mine": {
+          "159920.SZ": 100,
+          "511010.SH": 6900
+         },
+         "engine": {
+          "511010.SH": 6900
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2014-11-10",
+         "mine": [],
+         "engine": [
+          [
+           "159920.SZ",
+           "sell",
+           100,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2014-11-11",
+         "mine": [],
+         "engine": [
+          [
+           "159920.SZ",
+           "sell",
+           100,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 8,
+       "engine": 10,
+       "only_mine": 0,
+       "only_engine": 2,
+       "mismatched": 3,
+       "only_mine_examples": [],
+       "only_engine_examples": [
+        [
+         "2014-11-12",
+         "159920.SZ",
+         "sell"
+        ],
+        [
+         "2014-12-30",
+         "510300.SH",
+         "buy"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2014-12-01",
+          "159920.SZ",
+          "buy"
+         ],
+         "quantity": [
+          100,
+          200
+         ],
+         "amount": [
+          12227.1,
+          24454.2
+         ],
+         "fee": [
+          5.0,
+          6.11
+         ]
+        },
+        {
+         "fill": [
+          "2014-12-10",
+          "511010.SH",
+          "buy"
+         ],
+         "quantity": [
+          4100,
+          4900
+         ],
+         "amount": [
+          6617.4,
+          7908.6
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "seed": 39,
+      "first_diff": {
+       "orders": "2014-12-19",
+       "cash": "2014-12-23",
+       "equity": "2014-12-23",
+       "nav": "2014-12-23",
+       "positions": "2014-12-23",
+       "sellable": "2014-12-23",
+       "receivable": "2015-01-05"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-12-23",
+         "mine": 223.01,
+         "engine": 11047.09
+        },
+        {
+         "date": "2014-12-24",
+         "mine": 223.01,
+         "engine": 11047.09
+        }
+       ],
+       "receivable": [
+        {
+         "date": "2015-01-05",
+         "mine": 23.4,
+         "engine": 91.8
+        },
+        {
+         "date": "2015-01-06",
+         "mine": 23.4,
+         "engine": 91.8
+        }
+       ],
+       "equity": [
+        {
+         "date": "2014-12-23",
+         "mine": 29402.21,
+         "engine": 29208.29
+        },
+        {
+         "date": "2014-12-24",
+         "mine": 29363.21,
+         "engine": 29103.49
+        }
+       ],
+       "nav": [
+        {
+         "date": "2014-12-23",
+         "mine": 0.9800736666666666,
+         "engine": 0.9736096666666667
+        },
+        {
+         "date": "2014-12-24",
+         "mine": 0.9787736666666667,
+         "engine": 0.9701163333333334
+        }
+       ],
+       "positions": [
+        {
+         "date": "2014-12-23",
+         "mine": {
+          "510300.SH": 200,
+          "513100.SH": 1300
+         },
+         "engine": {
+          "159915.SZ": 100,
+          "513100.SH": 3400
+         }
+        },
+        {
+         "date": "2014-12-24",
+         "mine": {
+          "510300.SH": 200,
+          "513100.SH": 1300
+         },
+         "engine": {
+          "159915.SZ": 100,
+          "513100.SH": 3400
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2014-12-23",
+         "mine": {
+          "510300.SH": 200,
+          "513100.SH": 0
+         },
+         "engine": {
+          "159915.SZ": 0,
+          "513100.SH": 0
+         }
+        },
+        {
+         "date": "2014-12-24",
+         "mine": {
+          "510300.SH": 200,
+          "513100.SH": 1300
+         },
+         "engine": {
+          "159915.SZ": 100,
+          "513100.SH": 3400
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2014-12-19",
+         "mine": [
+          [
+           "159915.SZ",
+           "buy",
+           100,
+           false
+          ],
+          [
+           "513100.SH",
+           "buy",
+           3400,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           100,
+           false
+          ],
+          [
+           "510300.SH",
+           "sell",
+           200,
+           false
+          ],
+          [
+           "513100.SH",
+           "buy",
+           3400,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2014-12-22",
+         "mine": [
+          [
+           "513100.SH",
+           "buy",
+           3400,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           100,
+           false
+          ],
+          [
+           "510300.SH",
+           "sell",
+           200,
+           false
+          ],
+          [
+           "513100.SH",
+           "buy",
+           3400,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 23,
+       "engine": 26,
+       "only_mine": 2,
+       "only_engine": 5,
+       "mismatched": 4,
+       "only_mine_examples": [
+        [
+         "2014-12-30",
+         "510300.SH",
+         "sell"
+        ],
+        [
+         "2015-01-07",
+         "513100.SH",
+         "buy"
+        ]
+       ],
+       "only_engine_examples": [
+        [
+         "2014-12-23",
+         "159915.SZ",
+         "buy"
+        ],
+        [
+         "2014-12-23",
+         "510300.SH",
+         "sell"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2014-12-23",
+          "513100.SH",
+          "buy"
+         ],
+         "quantity": [
+          1300,
+          3400
+         ],
+         "amount": [
+          3777.8,
+          9880.4
+         ]
+        },
+        {
+         "fill": [
+          "2015-01-14",
+          "513100.SH",
+          "sell"
+         ],
+         "quantity": [
+          3300,
+          3400
+         ],
+         "amount": [
+          10639.2,
+          10961.6
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "seed": 64,
+      "first_diff": {
+       "orders": "2015-02-16",
+       "cash": "2015-02-17",
+       "equity": "2015-02-17",
+       "nav": "2015-02-17",
+       "positions": "2015-02-17",
+       "sellable": "2015-02-17"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2015-02-17",
+         "mine": 7663.76,
+         "engine": 18884.66
+        },
+        {
+         "date": "2015-02-25",
+         "mine": 7663.76,
+         "engine": 18884.66
+        }
+       ],
+       "equity": [
+        {
+         "date": "2015-02-17",
+         "mine": 27739.96,
+         "engine": 27648.66
+        },
+        {
+         "date": "2015-02-25",
+         "mine": 27867.16,
+         "engine": 27736.66
+        }
+       ],
+       "nav": [
+        {
+         "date": "2015-02-17",
+         "mine": 0.9246653333333333,
+         "engine": 0.9216219999999999
+        },
+        {
+         "date": "2015-02-25",
+         "mine": 0.9289053333333334,
+         "engine": 0.9245553333333333
+        }
+       ],
+       "positions": [
+        {
+         "date": "2015-02-17",
+         "mine": {
+          "159920.SZ": 4000,
+          "511010.SH": 100
+         },
+         "engine": {
+          "159920.SZ": 4000
+         }
+        },
+        {
+         "date": "2015-02-25",
+         "mine": {
+          "159920.SZ": 4000,
+          "511010.SH": 100
+         },
+         "engine": {
+          "159920.SZ": 4000
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2015-02-17",
+         "mine": {
+          "159920.SZ": 4000,
+          "511010.SH": 100
+         },
+         "engine": {
+          "159920.SZ": 4000
+         }
+        },
+        {
+         "date": "2015-02-25",
+         "mine": {
+          "159920.SZ": 4000,
+          "511010.SH": 100
+         },
+         "engine": {
+          "159920.SZ": 4000
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2015-02-16",
+         "mine": [
+          [
+           "159920.SZ",
+           "buy",
+           4000,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159920.SZ",
+           "buy",
+           4000,
+           false
+          ],
+          [
+           "511010.SH",
+           "sell",
+           100,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 21,
+       "engine": 22,
+       "only_mine": 0,
+       "only_engine": 1,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [
+        [
+         "2015-02-17",
+         "511010.SH",
+         "sell"
+        ]
+       ],
+       "mismatched_examples": []
+      }
+     }
+    ]
+   },
+   "仅「清仓单数量随折算调整」按V0": {
+    "identical": 593,
+    "differing": 7,
+    "differing_by_kind": {
+     "只有挂单不同": 7
+    },
+    "differing_seeds": [
+     17,
+     82,
+     144,
+     266,
+     318,
+     374,
+     547
+    ],
+    "differing_seeds_account": [],
+    "fills_total": 17666,
+    "coverage": {},
+    "differing_examples": [
+     {
+      "seed": 17,
+      "first_diff": {
+       "orders": "2015-03-20"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-03-20",
+         "mine": [
+          [
+           "511010.SH",
+           "sell",
+           1937,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "511010.SH",
+           "sell",
+           5300,
+           true
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 49,
+       "engine": 49,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 82,
+      "first_diff": {
+       "orders": "2015-03-18"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-03-18",
+         "mine": [
+          [
+           "159915.SZ",
+           "buy",
+           100,
+           false
+          ],
+          [
+           "518880.SH",
+           "sell",
+           1200,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           100,
+           false
+          ],
+          [
+           "518880.SH",
+           "sell",
+           2400,
+           true
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 35,
+       "engine": 35,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 144,
+      "first_diff": {
+       "orders": "2015-01-22"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-01-22",
+         "mine": [
+          [
+           "510500.SH",
+           "buy",
+           10000,
+           false
+          ],
+          [
+           "513100.SH",
+           "sell",
+           1681,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "510500.SH",
+           "buy",
+           10000,
+           false
+          ],
+          [
+           "513100.SH",
+           "sell",
+           6000,
+           true
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 70,
+       "engine": 70,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 266,
+      "first_diff": {
+       "orders": "2015-02-12"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-02-12",
+         "mine": [
+          [
+           "159915.SZ",
+           "buy",
+           11300,
+           false
+          ],
+          [
+           "159920.SZ",
+           "sell",
+           253500,
+           true
+          ],
+          [
+           "510300.SH",
+           "buy",
+           7200,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           11300,
+           false
+          ],
+          [
+           "159920.SZ",
+           "sell",
+           50700,
+           true
+          ],
+          [
+           "510300.SH",
+           "buy",
+           7200,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 22,
+       "engine": 22,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     }
+    ]
+   },
+   "仅「多事件参考价逐个套公式」按V0": {
+    "identical": 599,
+    "differing": 1,
+    "differing_by_kind": {
+     "成交或账户不同": 1
+    },
+    "differing_seeds": [
+     266
+    ],
+    "differing_seeds_account": [
+     266
+    ],
+    "fills_total": 17667,
+    "coverage": {},
+    "differing_examples": [
+     {
+      "seed": 266,
+      "first_diff": {
+       "cash": "2015-02-12",
+       "equity": "2015-02-12",
+       "nav": "2015-02-12",
+       "positions": "2015-02-12",
+       "sellable": "2015-02-12",
+       "orders": "2015-02-12"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2015-02-12",
+         "mine": 18652.51,
+         "engine": 2.79
+        },
+        {
+         "date": "2015-02-13",
+         "mine": 18652.51,
+         "engine": 19397.13
+        }
+       ],
+       "equity": [
+        {
+         "date": "2015-02-12",
+         "mine": 80205.51,
+         "engine": 80950.59
+        },
+        {
+         "date": "2015-02-13",
+         "mine": 80292.01,
+         "engine": 81036.63
+        }
+       ],
+       "nav": [
+        {
+         "date": "2015-02-12",
+         "mine": 1.002568875,
+         "engine": 1.011882375
+        },
+        {
+         "date": "2015-02-13",
+         "mine": 1.003650125,
+         "engine": 1.0129578750000001
+        }
+       ],
+       "positions": [
+        {
+         "date": "2015-02-12",
+         "mine": {
+          "159915.SZ": 11900,
+          "510300.SH": 7200
+         },
+         "engine": {
+          "159915.SZ": 600,
+          "159920.SZ": 253500
+         }
+        },
+        {
+         "date": "2015-03-02",
+         "mine": {
+          "159920.SZ": 140200
+         },
+         "engine": {
+          "159920.SZ": 141500
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2015-02-12",
+         "mine": {
+          "159915.SZ": 600,
+          "510300.SH": 0
+         },
+         "engine": {
+          "159915.SZ": 600,
+          "159920.SZ": 253500
+         }
+        },
+        {
+         "date": "2015-02-13",
+         "mine": {
+          "159915.SZ": 11900,
+          "510300.SH": 7200
+         },
+         "engine": {
+          "159915.SZ": 600,
+          "510300.SH": 0
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2015-02-12",
+         "mine": [],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           11300,
+           false
+          ],
+          [
+           "159920.SZ",
+           "sell",
+           50700,
+           true
+          ],
+          [
+           "510300.SH",
+           "buy",
+           7200,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2015-02-27",
+         "mine": [
+          [
+           "159920.SZ",
+           "buy",
+           140200,
+           false
+          ],
+          [
+           "510300.SH",
+           "buy",
+           9000,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159920.SZ",
+           "buy",
+           141500,
+           false
+          ],
+          [
+           "510300.SH",
+           "buy",
+           9000,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 23,
+       "engine": 22,
+       "only_mine": 4,
+       "only_engine": 3,
+       "mismatched": 7,
+       "only_mine_examples": [
+        [
+         "2015-02-12",
+         "159915.SZ",
+         "buy"
+        ],
+        [
+         "2015-02-12",
+         "159920.SZ",
+         "sell"
+        ]
+       ],
+       "only_engine_examples": [
+        [
+         "2015-02-13",
+         "159915.SZ",
+         "buy"
+        ],
+        [
+         "2015-02-13",
+         "159920.SZ",
+         "sell"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2015-03-02",
+          "159920.SZ",
+          "buy"
+         ],
+         "quantity": [
+          140200,
+          141500
+         ],
+         "amount": [
+          40097.2,
+          40469.0
+         ],
+         "fee": [
+          10.02,
+          10.12
+         ]
+        },
+        {
+         "fill": [
+          "2015-03-03",
+          "510300.SH",
+          "buy"
+         ],
+         "quantity": [
+          8600,
+          8700
+         ],
+         "amount": [
+          39706.2,
+          40167.9
+         ],
+         "fee": [
+          9.93,
+          10.04
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "仅「目标数量不加浮点容差」按V0": {
+    "identical": 597,
+    "differing": 3,
+    "differing_by_kind": {
+     "成交或账户不同": 3
+    },
+    "differing_seeds": [
+     380,
+     499,
+     593
+    ],
+    "differing_seeds_account": [
+     380,
+     499,
+     593
+    ],
+    "fills_total": 17666,
+    "coverage": {},
+    "differing_examples": [
+     {
+      "seed": 380,
+      "first_diff": {
+       "orders": "2014-12-08",
+       "cash": "2014-12-09",
+       "equity": "2014-12-09",
+       "nav": "2014-12-09",
+       "positions": "2014-12-09",
+       "sellable": "2014-12-10"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-12-09",
+         "mine": 168908.25,
+         "engine": 168845.23
+        },
+        {
+         "date": "2014-12-10",
+         "mine": 168908.25,
+         "engine": 168845.23
+        }
+       ],
+       "equity": [
+        {
+         "date": "2014-12-09",
+         "mine": 499894.15,
+         "engine": 499894.23
+        },
+        {
+         "date": "2014-12-10",
+         "mine": 502936.35,
+         "engine": 502937.23
+        }
+       ],
+       "nav": [
+        {
+         "date": "2014-12-09",
+         "mine": 0.9997883,
+         "engine": 0.99978846
+        },
+        {
+         "date": "2014-12-10",
+         "mine": 1.0058727,
+         "engine": 1.00587446
+        }
+       ],
+       "positions": [
+        {
+         "date": "2014-12-09",
+         "mine": {
+          "159915.SZ": 263900,
+          "511010.SH": 1400
+         },
+         "engine": {
+          "159915.SZ": 264000,
+          "511010.SH": 1400
+         }
+        },
+        {
+         "date": "2014-12-10",
+         "mine": {
+          "159915.SZ": 263900,
+          "511010.SH": 1400
+         },
+         "engine": {
+          "159915.SZ": 264000,
+          "511010.SH": 1400
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2014-12-10",
+         "mine": {
+          "159915.SZ": 263900,
+          "511010.SH": 1400
+         },
+         "engine": {
+          "159915.SZ": 264000,
+          "511010.SH": 1400
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2014-12-08",
+         "mine": [
+          [
+           "159915.SZ",
+           "buy",
+           263900,
+           false
+          ],
+          [
+           "511010.SH",
+           "buy",
+           1400,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           264000,
+           false
+          ],
+          [
+           "511010.SH",
+           "buy",
+           1400,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2014-12-10",
+         "mine": [
+          [
+           "159915.SZ",
+           "sell",
+           263900,
+           true
+          ],
+          [
+           "159920.SZ",
+           "buy",
+           535300,
+           false
+          ],
+          [
+           "511010.SH",
+           "sell",
+           1400,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "159915.SZ",
+           "sell",
+           264000,
+           true
+          ],
+          [
+           "159920.SZ",
+           "buy",
+           535300,
+           false
+          ],
+          [
+           "511010.SH",
+           "sell",
+           1400,
+           true
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 46,
+       "engine": 46,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 2,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2014-12-09",
+          "159915.SZ",
+          "buy"
+         ],
+         "quantity": [
+          263900,
+          264000
+         ],
+         "amount": [
+          166257.0,
+          166320.0
+         ],
+         "fee": [
+          41.56,
+          41.58
+         ]
+        },
+        {
+         "fill": [
+          "2014-12-11",
+          "159915.SZ",
+          "sell"
+         ],
+         "quantity": [
+          263900,
+          264000
+         ],
+         "amount": [
+          166257.0,
+          166320.0
+         ],
+         "fee": [
+          41.56,
+          41.58
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "seed": 499,
+      "first_diff": {
+       "orders": "2014-11-10",
+       "cash": "2014-11-11",
+       "equity": "2014-11-11",
+       "nav": "2014-11-11",
+       "positions": "2014-11-11",
+       "sellable": "2014-11-12"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-11-11",
+         "mine": 13513.7,
+         "engine": 13375.8
+        },
+        {
+         "date": "2014-11-12",
+         "mine": 6967.1,
+         "engine": 6829.2
+        }
+       ],
+       "equity": [
+        {
+         "date": "2014-11-11",
+         "mine": 20060.8,
+         "engine": 20062.2
+        },
+        {
+         "date": "2014-11-12",
+         "mine": 19985.2,
+         "engine": 19986.4
+        }
+       ],
+       "nav": [
+        {
+         "date": "2014-11-11",
+         "mine": 1.00304,
+         "engine": 1.00311
+        },
+        {
+         "date": "2014-11-12",
+         "mine": 0.99926,
+         "engine": 0.9993200000000001
+        }
+       ],
+       "positions": [
+        {
+         "date": "2014-11-11",
+         "mine": {
+          "159915.SZ": 4700
+         },
+         "engine": {
+          "159915.SZ": 4800
+         }
+        },
+        {
+         "date": "2014-11-12",
+         "mine": {
+          "159915.SZ": 4700,
+          "159920.SZ": 6800
+         },
+         "engine": {
+          "159915.SZ": 4800,
+          "159920.SZ": 6800
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2014-11-12",
+         "mine": {
+          "159915.SZ": 4700,
+          "159920.SZ": 0
+         },
+         "engine": {
+          "159915.SZ": 4800,
+          "159920.SZ": 0
+         }
+        },
+        {
+         "date": "2014-11-13",
+         "mine": {
+          "159915.SZ": 4700
+         },
+         "engine": {
+          "159915.SZ": 4800
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2014-11-10",
+         "mine": [
+          [
+           "159915.SZ",
+           "buy",
+           4700,
+           false
+          ],
+          [
+           "159920.SZ",
+           "buy",
+           6800,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           4800,
+           false
+          ],
+          [
+           "159920.SZ",
+           "buy",
+           6800,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2014-11-14",
+         "mine": [
+          [
+           "159915.SZ",
+           "buy",
+           2200,
+           false
+          ],
+          [
+           "518880.SH",
+           "sell",
+           10500,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           2100,
+           false
+          ],
+          [
+           "518880.SH",
+           "sell",
+           10500,
+           true
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 32,
+       "engine": 32,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 2,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2014-11-11",
+          "159915.SZ",
+          "buy"
+         ],
+         "quantity": [
+          4700,
+          4800
+         ],
+         "amount": [
+          6481.3,
+          6619.2
+         ]
+        },
+        {
+         "fill": [
+          "2014-11-17",
+          "159915.SZ",
+          "buy"
+         ],
+         "quantity": [
+          2200,
+          2100
+         ],
+         "amount": [
+          3161.4,
+          3017.7
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "seed": 593,
+      "first_diff": {
+       "orders": "2014-12-12",
+       "cash": "2014-12-16",
+       "equity": "2014-12-16",
+       "nav": "2014-12-16",
+       "positions": "2014-12-16",
+       "sellable": "2014-12-16"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-12-16",
+         "mine": 3.6,
+         "engine": 20.1
+        },
+        {
+         "date": "2014-12-17",
+         "mine": 3.6,
+         "engine": 20.1
+        }
+       ],
+       "equity": [
+        {
+         "date": "2014-12-16",
+         "mine": 30555.6,
+         "engine": 30556.5
+        },
+        {
+         "date": "2014-12-17",
+         "mine": 30667.8,
+         "engine": 30668.9
+        }
+       ],
+       "nav": [
+        {
+         "date": "2014-12-16",
+         "mine": 1.01852,
+         "engine": 1.01855
+        },
+        {
+         "date": "2014-12-17",
+         "mine": 1.02226,
+         "engine": 1.0222966666666666
+        }
+       ],
+       "positions": [
+        {
+         "date": "2014-12-16",
+         "mine": {
+          "159915.SZ": 13100,
+          "159920.SZ": 2400,
+          "518880.SH": 9500
+         },
+         "engine": {
+          "159915.SZ": 13200,
+          "159920.SZ": 2400,
+          "518880.SH": 9400
+         }
+        },
+        {
+         "date": "2014-12-17",
+         "mine": {
+          "159915.SZ": 13100,
+          "159920.SZ": 2400,
+          "518880.SH": 9500
+         },
+         "engine": {
+          "159915.SZ": 13200,
+          "159920.SZ": 2400,
+          "518880.SH": 9400
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2014-12-16",
+         "mine": {
+          "159915.SZ": 0,
+          "159920.SZ": 2400,
+          "518880.SH": 9500
+         },
+         "engine": {
+          "159915.SZ": 0,
+          "159920.SZ": 2400,
+          "518880.SH": 9400
+         }
+        },
+        {
+         "date": "2014-12-17",
+         "mine": {
+          "159915.SZ": 13100,
+          "159920.SZ": 2400,
+          "518880.SH": 9500
+         },
+         "engine": {
+          "159915.SZ": 13200,
+          "159920.SZ": 2400,
+          "518880.SH": 9400
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2014-12-12",
+         "mine": [
+          [
+           "159915.SZ",
+           "buy",
+           13100,
+           false
+          ],
+          [
+           "159920.SZ",
+           "buy",
+           2400,
+           false
+          ],
+          [
+           "518880.SH",
+           "buy",
+           10000,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           13200,
+           false
+          ],
+          [
+           "159920.SZ",
+           "buy",
+           2400,
+           false
+          ],
+          [
+           "518880.SH",
+           "buy",
+           10000,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2014-12-15",
+         "mine": [
+          [
+           "159915.SZ",
+           "buy",
+           13100,
+           false
+          ],
+          [
+           "518880.SH",
+           "buy",
+           1700,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           13200,
+           false
+          ],
+          [
+           "518880.SH",
+           "buy",
+           1700,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 26,
+       "engine": 26,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 8,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2014-12-16",
+          "159915.SZ",
+          "buy"
+         ],
+         "quantity": [
+          13100,
+          13200
+         ],
+         "amount": [
+          10820.6,
+          10903.2
+         ]
+        },
+        {
+         "fill": [
+          "2014-12-16",
+          "518880.SH",
+          "buy"
+         ],
+         "quantity": [
+          1200,
+          1100
+         ],
+         "amount": [
+          1189.2,
+          1090.1
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "对照：分红第6个交易日到账": {
+    "identical": 177,
+    "differing": 423,
+    "differing_by_kind": {
+     "成交或账户不同": 423
+    },
+    "differing_seeds": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     10,
+     12,
+     14,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     31,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39,
+     40,
+     42,
+     44,
+     45,
+     48,
+     50,
+     51,
+     52,
+     53
+    ],
+    "differing_seeds_account": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     10,
+     12,
+     14,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     31,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39,
+     40,
+     42,
+     44,
+     45,
+     48,
+     50,
+     51,
+     52,
+     53
+    ],
+    "fills_total": 17668,
+    "coverage": {},
+    "differing_examples": [
+     {
+      "seed": 1,
+      "first_diff": {
+       "cash": "2015-03-16",
+       "receivable": "2015-03-16"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2015-03-16",
+         "mine": 420.31,
+         "engine": 356.2
+        }
+       ],
+       "receivable": [
+        {
+         "date": "2015-03-16",
+         "mine": 0.0,
+         "engine": 64.11
+        }
+       ]
+      },
+      "fills": {
+       "mine": 11,
+       "engine": 11,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 2,
+      "first_diff": {
+       "cash": "2014-11-07",
+       "receivable": "2014-11-07"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-11-07",
+         "mine": 866.1,
+         "engine": 546.5
+        },
+        {
+         "date": "2014-12-09",
+         "mine": 508.7,
+         "engine": 418.7
+        }
+       ],
+       "receivable": [
+        {
+         "date": "2014-11-07",
+         "mine": 0.0,
+         "engine": 319.6
+        },
+        {
+         "date": "2014-12-09",
+         "mine": 0.0,
+         "engine": 90.0
+        }
+       ]
+      },
+      "fills": {
+       "mine": 15,
+       "engine": 15,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 3,
+      "first_diff": {
+       "cash": "2015-02-10",
+       "receivable": "2015-02-10"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2015-02-10",
+         "mine": 542665.56,
+         "engine": 541004.16
+        }
+       ],
+       "receivable": [
+        {
+         "date": "2015-02-10",
+         "mine": 0.0,
+         "engine": 1661.4
+        }
+       ]
+      },
+      "fills": {
+       "mine": 16,
+       "engine": 16,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 4,
+      "first_diff": {
+       "cash": "2014-12-29",
+       "receivable": "2014-12-29"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-12-29",
+         "mine": 13412.6,
+         "engine": 13210.1
+        },
+        {
+         "date": "2015-01-16",
+         "mine": 7537.3,
+         "engine": 7532.5
+        }
+       ],
+       "receivable": [
+        {
+         "date": "2014-12-29",
+         "mine": 0.0,
+         "engine": 202.5
+        },
+        {
+         "date": "2015-01-16",
+         "mine": 0.0,
+         "engine": 4.8
+        }
+       ]
+      },
+      "fills": {
+       "mine": 11,
+       "engine": 11,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     }
+    ]
+   },
+   "对照：放弃条件用开盘价": {
+    "identical": 587,
+    "differing": 13,
+    "differing_by_kind": {
+     "只有挂单不同": 8,
+     "成交或账户不同": 5
+    },
+    "differing_seeds": [
+     45,
+     205,
+     267,
+     294,
+     295,
+     352,
+     385,
+     407,
+     479,
+     498,
+     564,
+     585,
+     599
+    ],
+    "differing_seeds_account": [
+     267,
+     294,
+     352,
+     385,
+     407
+    ],
+    "fills_total": 17662,
+    "coverage": {},
+    "differing_examples": [
+     {
+      "seed": 45,
+      "first_diff": {
+       "orders": "2015-03-31"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-03-31",
+         "mine": [],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           20800,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 35,
+       "engine": 35,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 205,
+      "first_diff": {
+       "orders": "2015-02-12"
+      },
+      "examples": {
+       "orders": [
+        {
+         "date": "2015-02-12",
+         "mine": [],
+         "engine": [
+          [
+           "511010.SH",
+           "buy",
+           9200,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 57,
+       "engine": 57,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 267,
+      "first_diff": {
+       "orders": "2014-11-12",
+       "cash": "2014-11-13",
+       "equity": "2014-11-13",
+       "nav": "2014-11-13",
+       "positions": "2014-11-13",
+       "sellable": "2014-11-13"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-11-13",
+         "mine": 403.5,
+         "engine": 27.6
+        },
+        {
+         "date": "2014-11-14",
+         "mine": 403.5,
+         "engine": 27.6
+        }
+       ],
+       "equity": [
+        {
+         "date": "2014-11-13",
+         "mine": 21561.7,
+         "engine": 21557.7
+        },
+        {
+         "date": "2014-11-14",
+         "mine": 21535.9,
+         "engine": 21527.3
+        }
+       ],
+       "nav": [
+        {
+         "date": "2014-11-13",
+         "mine": 1.078085,
+         "engine": 1.077885
+        },
+        {
+         "date": "2014-11-14",
+         "mine": 1.076795,
+         "engine": 1.076365
+        }
+       ],
+       "positions": [
+        {
+         "date": "2014-11-13",
+         "mine": {
+          "510300.SH": 1600,
+          "511010.SH": 900,
+          "518880.SH": 2300
+         },
+         "engine": {
+          "510300.SH": 1600,
+          "511010.SH": 1000,
+          "518880.SH": 2300
+         }
+        },
+        {
+         "date": "2014-11-14",
+         "mine": {
+          "510300.SH": 1600,
+          "511010.SH": 900,
+          "518880.SH": 2300
+         },
+         "engine": {
+          "510300.SH": 1600,
+          "511010.SH": 1000,
+          "518880.SH": 2300
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2014-11-13",
+         "mine": {
+          "510300.SH": 1600,
+          "511010.SH": 900,
+          "518880.SH": 2300
+         },
+         "engine": {
+          "510300.SH": 1600,
+          "511010.SH": 1000,
+          "518880.SH": 2300
+         }
+        },
+        {
+         "date": "2014-11-14",
+         "mine": {
+          "510300.SH": 1600,
+          "511010.SH": 900,
+          "518880.SH": 2300
+         },
+         "engine": {
+          "510300.SH": 1600,
+          "511010.SH": 1000,
+          "518880.SH": 2300
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2014-11-12",
+         "mine": [],
+         "engine": [
+          [
+           "511010.SH",
+           "buy",
+           1000,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2014-11-17",
+         "mine": [
+          [
+           "511010.SH",
+           "buy",
+           1000,
+           false
+          ],
+          [
+           "518880.SH",
+           "sell",
+           2300,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "511010.SH",
+           "buy",
+           900,
+           false
+          ],
+          [
+           "518880.SH",
+           "sell",
+           2300,
+           true
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 19,
+       "engine": 20,
+       "only_mine": 0,
+       "only_engine": 1,
+       "mismatched": 1,
+       "only_mine_examples": [],
+       "only_engine_examples": [
+        [
+         "2014-11-13",
+         "511010.SH",
+         "buy"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2014-11-21",
+          "511010.SH",
+          "buy"
+         ],
+         "quantity": [
+          1000,
+          900
+         ],
+         "amount": [
+          3677.0,
+          3309.3
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "seed": 294,
+      "first_diff": {
+       "orders": "2014-12-24",
+       "cash": "2014-12-25",
+       "equity": "2014-12-25",
+       "nav": "2014-12-25",
+       "positions": "2014-12-25",
+       "sellable": "2014-12-25"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2014-12-25",
+         "mine": 14948.0,
+         "engine": 124.6
+        },
+        {
+         "date": "2014-12-26",
+         "mine": 13556.9,
+         "engine": 13450.4
+        }
+       ],
+       "equity": [
+        {
+         "date": "2014-12-25",
+         "mine": 28397.6,
+         "engine": 28280.7
+        },
+        {
+         "date": "2014-12-26",
+         "mine": 28076.9,
+         "engine": 27970.4
+        }
+       ],
+       "nav": [
+        {
+         "date": "2014-12-25",
+         "mine": 0.9465866666666667,
+         "engine": 0.94269
+        },
+        {
+         "date": "2014-12-26",
+         "mine": 0.9358966666666667,
+         "engine": 0.9323466666666668
+        }
+       ],
+       "positions": [
+        {
+         "date": "2014-12-25",
+         "mine": {
+          "510500.SH": 3600
+         },
+         "engine": {
+          "159915.SZ": 100,
+          "510500.SH": 3600
+         }
+        },
+        {
+         "date": "2014-12-31",
+         "mine": {
+          "510500.SH": 6900
+         },
+         "engine": {
+          "510500.SH": 6800
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2014-12-25",
+         "mine": {
+          "510500.SH": 3600
+         },
+         "engine": {
+          "159915.SZ": 0,
+          "510500.SH": 3600
+         }
+        },
+        {
+         "date": "2014-12-26",
+         "mine": {
+          "159915.SZ": 0
+         },
+         "engine": {
+          "159915.SZ": 100
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2014-12-24",
+         "mine": [],
+         "engine": [
+          [
+           "159915.SZ",
+           "buy",
+           200,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2014-12-25",
+         "mine": [
+          [
+           "159915.SZ",
+           "buy",
+           100,
+           false
+          ],
+          [
+           "510500.SH",
+           "sell",
+           3600,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "510500.SH",
+           "sell",
+           3600,
+           true
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 28,
+       "engine": 28,
+       "only_mine": 1,
+       "only_engine": 1,
+       "mismatched": 2,
+       "only_mine_examples": [
+        [
+         "2014-12-26",
+         "159915.SZ",
+         "buy"
+        ]
+       ],
+       "only_engine_examples": [
+        [
+         "2014-12-25",
+         "159915.SZ",
+         "buy"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2014-12-31",
+          "510500.SH",
+          "buy"
+         ],
+         "quantity": [
+          6900,
+          6800
+         ],
+         "amount": [
+          26703.0,
+          26316.0
+         ],
+         "fee": [
+          6.68,
+          6.58
+         ]
+        },
+        {
+         "fill": [
+          "2015-01-07",
+          "510500.SH",
+          "sell"
+         ],
+         "quantity": [
+          4600,
+          4500
+         ],
+         "amount": [
+          18390.8,
+          17991.0
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "对照：放弃条件用上一日收盘后的总资产": {
+    "identical": 598,
+    "differing": 2,
+    "differing_by_kind": {
+     "成交或账户不同": 2
+    },
+    "differing_seeds": [
+     407,
+     510
+    ],
+    "differing_seeds_account": [
+     407,
+     510
+    ],
+    "fills_total": 17664,
+    "coverage": {},
+    "differing_examples": [
+     {
+      "seed": 407,
+      "first_diff": {
+       "orders": "2015-01-09",
+       "cash": "2015-01-12",
+       "equity": "2015-01-12",
+       "nav": "2015-01-12",
+       "positions": "2015-01-12",
+       "sellable": "2015-01-13"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2015-01-12",
+         "mine": 2075.3,
+         "engine": 1207.5
+        },
+        {
+         "date": "2015-01-13",
+         "mine": 2075.3,
+         "engine": 1207.5
+        }
+       ],
+       "equity": [
+        {
+         "date": "2015-01-12",
+         "mine": 17019.6,
+         "engine": 17006.5
+        },
+        {
+         "date": "2015-01-13",
+         "mine": 17075.296,
+         "engine": 17039.196
+        }
+       ],
+       "nav": [
+        {
+         "date": "2015-01-12",
+         "mine": 0.85098,
+         "engine": 0.850325
+        },
+        {
+         "date": "2015-01-13",
+         "mine": 0.8537648,
+         "engine": 0.8519598
+        }
+       ],
+       "positions": [
+        {
+         "date": "2015-01-12",
+         "mine": {
+          "510500.SH": 900,
+          "518880.SH": 28
+         },
+         "engine": {
+          "510500.SH": 1000,
+          "518880.SH": 28
+         }
+        },
+        {
+         "date": "2015-01-13",
+         "mine": {
+          "510500.SH": 900,
+          "518880.SH": 28
+         },
+         "engine": {
+          "510500.SH": 1000,
+          "518880.SH": 28
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2015-01-13",
+         "mine": {
+          "510500.SH": 900,
+          "518880.SH": 28
+         },
+         "engine": {
+          "510500.SH": 1000,
+          "518880.SH": 28
+         }
+        },
+        {
+         "date": "2015-01-14",
+         "mine": {
+          "510500.SH": 900,
+          "518880.SH": 28
+         },
+         "engine": {
+          "510500.SH": 1000,
+          "518880.SH": 28
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2015-01-09",
+         "mine": [],
+         "engine": [
+          [
+           "510500.SH",
+           "buy",
+           100,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2015-01-22",
+         "mine": [
+          [
+           "510500.SH",
+           "sell",
+           300,
+           false
+          ],
+          [
+           "511010.SH",
+           "buy",
+           2300,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "510500.SH",
+           "sell",
+           400,
+           false
+          ],
+          [
+           "511010.SH",
+           "buy",
+           2300,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 27,
+       "engine": 28,
+       "only_mine": 0,
+       "only_engine": 1,
+       "mismatched": 3,
+       "only_mine_examples": [],
+       "only_engine_examples": [
+        [
+         "2015-01-12",
+         "510500.SH",
+         "buy"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2015-01-23",
+          "510500.SH",
+          "sell"
+         ],
+         "quantity": [
+          300,
+          400
+         ],
+         "amount": [
+          2540.1,
+          3386.8
+         ]
+        },
+        {
+         "fill": [
+          "2015-02-13",
+          "159915.SZ",
+          "buy"
+         ],
+         "quantity": [
+          24800,
+          24700
+         ],
+         "amount": [
+          7539.2,
+          7508.8
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "seed": 510,
+      "first_diff": {
+       "orders": "2015-03-04",
+       "cash": "2015-03-05",
+       "equity": "2015-03-05",
+       "nav": "2015-03-05",
+       "positions": "2015-03-05",
+       "sellable": "2015-03-05"
+      },
+      "examples": {
+       "cash": [
+        {
+         "date": "2015-03-05",
+         "mine": 60628.85,
+         "engine": 32448.21
+        },
+        {
+         "date": "2015-03-06",
+         "mine": 60628.85,
+         "engine": 32448.21
+        }
+       ],
+       "equity": [
+        {
+         "date": "2015-03-05",
+         "mine": 526157.15,
+         "engine": 525683.91
+        },
+        {
+         "date": "2015-03-06",
+         "mine": 529332.65,
+         "engine": 529048.41
+        }
+       ],
+       "nav": [
+        {
+         "date": "2015-03-05",
+         "mine": 1.0523143,
+         "engine": 1.05136782
+        },
+        {
+         "date": "2015-03-06",
+         "mine": 1.0586653,
+         "engine": 1.05809682
+        }
+       ],
+       "positions": [
+        {
+         "date": "2015-03-05",
+         "mine": {
+          "518880.SH": 211700
+         },
+         "engine": {
+          "518880.SH": 224300
+         }
+        },
+        {
+         "date": "2015-03-06",
+         "mine": {
+          "518880.SH": 211700
+         },
+         "engine": {
+          "518880.SH": 224300
+         }
+        }
+       ],
+       "sellable": [
+        {
+         "date": "2015-03-05",
+         "mine": {
+          "518880.SH": 211700
+         },
+         "engine": {
+          "518880.SH": 224300
+         }
+        },
+        {
+         "date": "2015-03-06",
+         "mine": {
+          "518880.SH": 211700
+         },
+         "engine": {
+          "518880.SH": 224300
+         }
+        }
+       ],
+       "orders": [
+        {
+         "date": "2015-03-04",
+         "mine": [
+          [
+           "510300.SH",
+           "sell",
+           16000,
+           true
+          ]
+         ],
+         "engine": [
+          [
+           "510300.SH",
+           "sell",
+           16000,
+           true
+          ],
+          [
+           "518880.SH",
+           "buy",
+           12600,
+           false
+          ]
+         ]
+        },
+        {
+         "date": "2015-03-09",
+         "mine": [
+          [
+           "518880.SH",
+           "buy",
+           24800,
+           false
+          ]
+         ],
+         "engine": [
+          [
+           "518880.SH",
+           "buy",
+           12100,
+           false
+          ]
+         ]
+        }
+       ]
+      },
+      "fills": {
+       "mine": 50,
+       "engine": 51,
+       "only_mine": 0,
+       "only_engine": 1,
+       "mismatched": 19,
+       "only_mine_examples": [],
+       "only_engine_examples": [
+        [
+         "2015-03-05",
+         "518880.SH",
+         "buy"
+        ]
+       ],
+       "mismatched_examples": [
+        {
+         "fill": [
+          "2015-03-10",
+          "518880.SH",
+          "buy"
+         ],
+         "quantity": [
+          24800,
+          12100
+         ],
+         "amount": [
+          49699.2,
+          24248.4
+         ],
+         "fee": [
+          12.42,
+          6.06
+         ]
+        },
+        {
+         "fill": [
+          "2015-03-24",
+          "518880.SH",
+          "sell"
+         ],
+         "quantity": [
+          116900,
+          117500
+         ],
+         "amount": [
+          244321.0,
+          245575.0
+         ],
+         "fee": [
+          61.08,
+          61.39
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "对照：跨境ETF一直按当天可卖": {
+    "identical": 305,
+    "differing": 295,
+    "differing_by_kind": {
+     "成交或账户不同": 295
+    },
+    "differing_seeds": [
+     2,
+     4,
+     5,
+     8,
+     12,
+     13,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     22,
+     23,
+     24,
+     26,
+     29,
+     30,
+     33,
+     34,
+     35,
+     38,
+     39,
+     41,
+     42,
+     44,
+     46,
+     48,
+     49,
+     50,
+     52,
+     56,
+     58,
+     59,
+     60,
+     61,
+     62,
+     64,
+     66,
+     67
+    ],
+    "differing_seeds_account": [
+     2,
+     4,
+     5,
+     8,
+     12,
+     13,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     22,
+     23,
+     24,
+     26,
+     29,
+     30,
+     33,
+     34,
+     35,
+     38,
+     39,
+     41,
+     42,
+     44,
+     46,
+     48,
+     49,
+     50,
+     52,
+     56,
+     58,
+     59,
+     60,
+     61,
+     62,
+     64,
+     66,
+     67
+    ],
+    "fills_total": 17666,
+    "coverage": {},
+    "differing_examples": [
+     {
+      "seed": 2,
+      "first_diff": {
+       "sellable": "2014-10-27"
+      },
+      "examples": {
+       "sellable": [
+        {
+         "date": "2014-10-27",
+         "mine": {
+          "159920.SZ": 2300,
+          "513100.SH": 4700,
+          "518880.SH": 4700
+         },
+         "engine": {
+          "159920.SZ": 0,
+          "513100.SH": 0,
+          "518880.SH": 4700
+         }
+        },
+        {
+         "date": "2014-12-01",
+         "mine": {
+          "159920.SZ": 4200,
+          "510300.SH": 3000
+         },
+         "engine": {
+          "159920.SZ": 0,
+          "510300.SH": 3000
+         }
+        }
+       ]
+      },
+      "fills": {
+       "mine": 15,
+       "engine": 15,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 4,
+      "first_diff": {
+       "sellable": "2014-12-10"
+      },
+      "examples": {
+       "sellable": [
+        {
+         "date": "2014-12-10",
+         "mine": {
+          "159920.SZ": 9100,
+          "511010.SH": 4500
+         },
+         "engine": {
+          "159920.SZ": 0,
+          "511010.SH": 4500
+         }
+        }
+       ]
+      },
+      "fills": {
+       "mine": 11,
+       "engine": 11,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 5,
+      "first_diff": {
+       "sellable": "2014-12-03"
+      },
+      "examples": {
+       "sellable": [
+        {
+         "date": "2014-12-03",
+         "mine": {
+          "159920.SZ": 7400,
+          "518880.SH": 7500
+         },
+         "engine": {
+          "159920.SZ": 0,
+          "518880.SH": 7500
+         }
+        },
+        {
+         "date": "2014-12-04",
+         "mine": {
+          "159920.SZ": 12400,
+          "518880.SH": 7500
+         },
+         "engine": {
+          "159920.SZ": 7400,
+          "518880.SH": 7500
+         }
+        }
+       ]
+      },
+      "fills": {
+       "mine": 14,
+       "engine": 14,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     },
+     {
+      "seed": 8,
+      "first_diff": {
+       "sellable": "2014-12-16"
+      },
+      "examples": {
+       "sellable": [
+        {
+         "date": "2014-12-16",
+         "mine": {
+          "159920.SZ": 56000
+         },
+         "engine": {
+          "159920.SZ": 0
+         }
+        },
+        {
+         "date": "2014-12-24",
+         "mine": {
+          "159915.SZ": 23600,
+          "159920.SZ": 13900,
+          "513100.SH": 13300
+         },
+         "engine": {
+          "159915.SZ": 23600,
+          "159920.SZ": 13900,
+          "513100.SH": 0
+         }
+        }
+       ]
+      },
+      "fills": {
+       "mine": 23,
+       "engine": 23,
+       "only_mine": 0,
+       "only_engine": 0,
+       "mismatched": 0,
+       "only_mine_examples": [],
+       "only_engine_examples": [],
+       "mismatched_examples": []
+      }
+     }
+    ]
+   }
+  },
+  "v0_differing_not_explained_by_single_flags": [],
+  "single_flag_differing_but_v0_identical": []
+ },
+ "targeted": {
+  "S1_目标不足一手但已持有": {
+   "V0": {
+    "identical": false,
+    "diff_days": {
+     "cash": 25,
+     "equity": 25,
+     "nav": 25,
+     "positions": 25,
+     "sellable": 25,
+     "orders": 1
+    },
+    "fills": {
+     "mine": 1,
+     "engine": 2,
+     "only_mine": 0,
+     "only_engine": 1,
+     "mismatched": 0
+    },
+    "examples": {
+     "cash": [
+      {
+       "date": "2014-11-10",
+       "mine": 14990.0,
+       "engine": 24980.0
+      },
+      {
+       "date": "2014-11-11",
+       "mine": 14990.0,
+       "engine": 24980.0
+      },
+      {
+       "date": "2014-11-12",
+       "mine": 14990.0,
+       "engine": 24980.0
+      }
+     ],
+     "equity": [
+      {
+       "date": "2014-11-10",
+       "mine": 24990.0,
+       "engine": 24980.0
+      },
+      {
+       "date": "2014-11-11",
+       "mine": 24990.0,
+       "engine": 24980.0
+      },
+      {
+       "date": "2014-11-12",
+       "mine": 24990.0,
+       "engine": 24980.0
+      }
+     ],
+     "nav": [
+      {
+       "date": "2014-11-10",
+       "mine": 0.9996,
+       "engine": 0.9992
+      },
+      {
+       "date": "2014-11-11",
+       "mine": 0.9996,
+       "engine": 0.9992
+      },
+      {
+       "date": "2014-11-12",
+       "mine": 0.9996,
+       "engine": 0.9992
+      }
+     ],
+     "positions": [
+      {
+       "date": "2014-11-10",
+       "mine": {
+        "511010.SH": 100
+       },
+       "engine": {}
+      },
+      {
+       "date": "2014-11-11",
+       "mine": {
+        "511010.SH": 100
+       },
+       "engine": {}
+      },
+      {
+       "date": "2014-11-12",
+       "mine": {
+        "511010.SH": 100
+       },
+       "engine": {}
+      }
+     ],
+     "sellable": [
+      {
+       "date": "2014-11-10",
+       "mine": {
+        "511010.SH": 100
+       },
+       "engine": {}
+      },
+      {
+       "date": "2014-11-11",
+       "mine": {
+        "511010.SH": 100
+       },
+       "engine": {}
+      },
+      {
+       "date": "2014-11-12",
+       "mine": {
+        "511010.SH": 100
+       },
+       "engine": {}
+      }
+     ],
+     "orders": [
+      {
+       "date": "2014-11-07",
+       "mine": [],
+       "engine": [
+        [
+         "511010.SH",
+         "sell",
+         100,
+         false
+        ]
+       ]
+      }
+     ]
+    },
+    "fill_examples": {
+     "only_engine_examples": [
+      [
+       "2014-11-10",
+       "511010.SH",
+       "sell"
+      ]
+     ]
+    },
+    "my_fills": [
+     [
+      "2014-11-05",
+      "511010.SH",
+      "buy",
+      100,
+      "100.050"
+     ]
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 2,
+     "engine": 2,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "511010.SH",
+      "buy",
+      100,
+      "100.050"
+     ],
+     [
+      "2014-11-10",
+      "511010.SH",
+      "sell",
+      100,
+      "99.950"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2014-11-05",
+     "cash": 14990.0,
+     "equity": 24990.0,
+     "nav": 0.9996,
+     "positions": {
+      "511010.SH": 100
+     },
+     "sellable": {
+      "511010.SH": 100
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "511010.SH",
+       "buy",
+       100,
+       100.05,
+       10005.0,
+       5.0
+      ]
+     ]
+    },
+    {
+     "date": "2014-11-07",
+     "cash": 14990.0,
+     "equity": 24990.0,
+     "nav": 0.9996,
+     "positions": {
+      "511010.SH": 100
+     },
+     "sellable": {
+      "511010.SH": 100
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [
+      [
+       "511010.SH",
+       "sell",
+       100,
+       false
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-10",
+     "cash": 24980.0,
+     "equity": 24980.0,
+     "nav": 0.9992,
+     "positions": {},
+     "sellable": {},
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "511010.SH",
+       "sell",
+       100,
+       99.95,
+       9995.0,
+       5.0
+      ]
+     ]
+    },
+    {
+     "date": "2014-11-11",
+     "cash": 24980.0,
+     "equity": 24980.0,
+     "nav": 0.9992,
+     "positions": {},
+     "sellable": {},
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    }
+   ]
+  },
+  "S2_一手是否含佣金": {
+   "V0": {
+    "identical": false,
+    "diff_days": {
+     "cash": 27,
+     "equity": 27,
+     "nav": 27,
+     "positions": 27,
+     "sellable": 27,
+     "orders": 1
+    },
+    "fills": {
+     "mine": 0,
+     "engine": 1,
+     "only_mine": 0,
+     "only_engine": 1,
+     "mismatched": 0
+    },
+    "examples": {
+     "cash": [
+      {
+       "date": "2014-11-06",
+       "mine": 1011.0,
+       "engine": 0.4
+      },
+      {
+       "date": "2014-11-07",
+       "mine": 1011.0,
+       "engine": 0.4
+      },
+      {
+       "date": "2014-11-10",
+       "mine": 1011.0,
+       "engine": 0.4
+      }
+     ],
+     "equity": [
+      {
+       "date": "2014-11-06",
+       "mine": 1011.0,
+       "engine": 1005.4
+      },
+      {
+       "date": "2014-11-07",
+       "mine": 1011.0,
+       "engine": 1005.4
+      },
+      {
+       "date": "2014-11-10",
+       "mine": 1011.0,
+       "engine": 1005.4
+      }
+     ],
+     "nav": [
+      {
+       "date": "2014-11-06",
+       "mine": 1.0,
+       "engine": 0.9944609297725024
+      },
+      {
+       "date": "2014-11-07",
+       "mine": 1.0,
+       "engine": 0.9944609297725024
+      },
+      {
+       "date": "2014-11-10",
+       "mine": 1.0,
+       "engine": 0.9944609297725024
+      }
+     ],
+     "positions": [
+      {
+       "date": "2014-11-06",
+       "mine": {},
+       "engine": {
+        "510300.SH": 100
+       }
+      },
+      {
+       "date": "2014-11-07",
+       "mine": {},
+       "engine": {
+        "510300.SH": 100
+       }
+      },
+      {
+       "date": "2014-11-10",
+       "mine": {},
+       "engine": {
+        "510300.SH": 100
+       }
+      }
+     ],
+     "sellable": [
+      {
+       "date": "2014-11-06",
+       "mine": {},
+       "engine": {
+        "510300.SH": 0
+       }
+      },
+      {
+       "date": "2014-11-07",
+       "mine": {},
+       "engine": {
+        "510300.SH": 100
+       }
+      },
+      {
+       "date": "2014-11-10",
+       "mine": {},
+       "engine": {
+        "510300.SH": 100
+       }
+      }
+     ],
+     "orders": [
+      {
+       "date": "2014-11-05",
+       "mine": [],
+       "engine": [
+        [
+         "510300.SH",
+         "buy",
+         100,
+         false
+        ]
+       ]
+      }
+     ]
+    },
+    "fill_examples": {
+     "only_engine_examples": [
+      [
+       "2014-11-06",
+       "510300.SH",
+       "buy"
+      ]
+     ]
+    },
+    "my_fills": []
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 1,
+     "engine": 1,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-06",
+      "510300.SH",
+      "buy",
+      100,
+      "10.056"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2014-11-04",
+     "cash": 1011.0,
+     "equity": 1011.0,
+     "nav": 1.0,
+     "positions": {},
+     "sellable": {},
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [
+      [
+       "510300.SH",
+       "buy",
+       100,
+       false
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-05",
+     "cash": 1011.0,
+     "equity": 1011.0,
+     "nav": 1.0,
+     "positions": {},
+     "sellable": {},
+     "receivable": 0.0,
+     "rejected": [
+      {
+       "symbol": "510300.SH",
+       "side": "buy",
+       "quantity": 100,
+       "reason": "开盘价 10.3 高于限价 10.2"
+      }
+     ],
+     "events": [],
+     "pending": [
+      [
+       "510300.SH",
+       "buy",
+       100,
+       false
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-06",
+     "cash": 0.4,
+     "equity": 1005.4,
+     "nav": 0.9944609297725024,
+     "positions": {
+      "510300.SH": 100
+     },
+     "sellable": {
+      "510300.SH": 0
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "510300.SH",
+       "buy",
+       100,
+       10.056,
+       1005.6,
+       5.0
+      ]
+     ]
+    },
+    {
+     "date": "2014-11-07",
+     "cash": 0.4,
+     "equity": 1005.4,
+     "nav": 0.9944609297725024,
+     "positions": {
+      "510300.SH": 100
+     },
+     "sellable": {
+      "510300.SH": 100
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    }
+   ]
+  },
+  "S3_清仓单遇到折算": {
+   "V0": {
+    "identical": false,
+    "diff_days": {
+     "orders": 1
+    },
+    "fills": {
+     "mine": 2,
+     "engine": 2,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {
+     "orders": [
+      {
+       "date": "2014-11-12",
+       "mine": [
+        [
+         "510500.SH",
+         "sell",
+         19800,
+         true
+        ]
+       ],
+       "engine": [
+        [
+         "510500.SH",
+         "sell",
+         9900,
+         true
+        ]
+       ]
+      }
+     ]
+    },
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510500.SH",
+      "buy",
+      9900,
+      "2.001"
+     ],
+     [
+      "2014-11-13",
+      "510500.SH",
+      "sell",
+      19800,
+      "0.969"
+     ]
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 2,
+     "engine": 2,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510500.SH",
+      "buy",
+      9900,
+      "2.001"
+     ],
+     [
+      "2014-11-13",
+      "510500.SH",
+      "sell",
+      19800,
+      "0.969"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2014-11-07",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 9900
+     },
+     "sellable": {
+      "510500.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [
+      [
+       "510500.SH",
+       "sell",
+       9900,
+       true
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-11",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 9900
+     },
+     "sellable": {
+      "510500.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [
+      {
+       "symbol": "510500.SH",
+       "side": "sell",
+       "quantity": 9900,
+       "reason": "当日没有行情（停牌或数据未确认）"
+      }
+     ],
+     "events": [],
+     "pending": [
+      [
+       "510500.SH",
+       "sell",
+       9900,
+       true
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-12",
+     "cash": 185.1,
+     "equity": 19391.1,
+     "nav": 0.969555,
+     "positions": {
+      "510500.SH": 19800
+     },
+     "sellable": {
+      "510500.SH": 19800
+     },
+     "receivable": 0.0,
+     "rejected": [
+      {
+       "symbol": "510500.SH",
+       "side": "sell",
+       "quantity": 9900,
+       "reason": "开盘价 0.97 低于限价 0.98"
+      }
+     ],
+     "events": [
+      {
+       "type": "split",
+       "symbol": "510500.SH",
+       "ex_date": "2014-11-12",
+       "ratio": 2.0,
+       "before": 9900,
+       "after": 19800
+      }
+     ],
+     "pending": [
+      [
+       "510500.SH",
+       "sell",
+       9900,
+       true
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-13",
+     "cash": 19366.3,
+     "equity": 19366.3,
+     "nav": 0.9683149999999999,
+     "positions": {},
+     "sellable": {},
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "510500.SH",
+       "sell",
+       19800,
+       0.969,
+       19186.2,
+       5.0
+      ]
+     ]
+    }
+   ]
+  },
+  "S4_除权日没有行情": {
+   "V0": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 1,
+     "engine": 1,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510500.SH",
+      "buy",
+      9900,
+      "2.001"
+     ]
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 1,
+     "engine": 1,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510500.SH",
+      "buy",
+      9900,
+      "2.001"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2014-11-07",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 9900
+     },
+     "sellable": {
+      "510500.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-10",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 9900
+     },
+     "sellable": {
+      "510500.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-11",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 9900
+     },
+     "sellable": {
+      "510500.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-12",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 19800
+     },
+     "sellable": {
+      "510500.SH": 19800
+     },
+     "receivable": 396.0,
+     "rejected": [],
+     "events": [
+      {
+       "type": "dividend",
+       "symbol": "510500.SH",
+       "ex_date": "2014-11-10",
+       "per_share": 0.04,
+       "amount": 396.0,
+       "lag": 7
+      },
+      {
+       "type": "split",
+       "symbol": "510500.SH",
+       "ex_date": "2014-11-10",
+       "ratio": 2.0,
+       "before": 9900,
+       "after": 19800
+      }
+     ],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-13",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 19800
+     },
+     "sellable": {
+      "510500.SH": 19800
+     },
+     "receivable": 396.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-20",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 19800
+     },
+     "sellable": {
+      "510500.SH": 19800
+     },
+     "receivable": 396.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-21",
+     "cash": 581.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 19800
+     },
+     "sellable": {
+      "510500.SH": 19800
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [
+      {
+       "type": "dividend_received",
+       "amount": 396.0
+      }
+     ],
+     "pending": [],
+     "fills": []
+    }
+   ],
+   "engine_adjusted_close": [
+    [
+     "2014-11-07",
+     2.0,
+     2.0
+    ],
+    [
+     "2014-11-12",
+     0.98,
+     2.0
+    ],
+    [
+     "2014-11-13",
+     0.98,
+     2.0
+    ],
+    [
+     "2014-11-20",
+     0.98,
+     2.0
+    ],
+    [
+     "2014-11-21",
+     0.98,
+     2.0
+    ]
+   ]
+  },
+  "S5_同日两个事件_先折算后分红": {
+   "V0": {
+    "identical": false,
+    "diff_days": {
+     "cash": 1,
+     "equity": 1,
+     "nav": 1,
+     "positions": 1,
+     "sellable": 1,
+     "orders": 1
+    },
+    "fills": {
+     "mine": 2,
+     "engine": 2,
+     "only_mine": 1,
+     "only_engine": 1,
+     "mismatched": 0
+    },
+    "examples": {
+     "cash": [
+      {
+       "date": "2014-11-12",
+       "mine": 17980.3,
+       "engine": 185.1
+      }
+     ],
+     "equity": [
+      {
+       "date": "2014-11-12",
+       "mine": 19960.3,
+       "engine": 19985.1
+      }
+     ],
+     "nav": [
+      {
+       "date": "2014-11-12",
+       "mine": 0.998015,
+       "engine": 0.9992549999999999
+      }
+     ],
+     "positions": [
+      {
+       "date": "2014-11-12",
+       "mine": {},
+       "engine": {
+        "510500.SH": 19800
+       }
+      }
+     ],
+     "sellable": [
+      {
+       "date": "2014-11-12",
+       "mine": {},
+       "engine": {
+        "510500.SH": 19800
+       }
+      }
+     ],
+     "orders": [
+      {
+       "date": "2014-11-12",
+       "mine": [],
+       "engine": [
+        [
+         "510500.SH",
+         "sell",
+         9900,
+         true
+        ]
+       ]
+      }
+     ]
+    },
+    "fill_examples": {
+     "only_mine_examples": [
+      [
+       "2014-11-12",
+       "510500.SH",
+       "sell"
+      ]
+     ],
+     "only_engine_examples": [
+      [
+       "2014-11-13",
+       "510500.SH",
+       "sell"
+      ]
+     ]
+    },
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510500.SH",
+      "buy",
+      9900,
+      "2.001"
+     ],
+     [
+      "2014-11-12",
+      "510500.SH",
+      "sell",
+      19800,
+      "0.899"
+     ]
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 2,
+     "engine": 2,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510500.SH",
+      "buy",
+      9900,
+      "2.001"
+     ],
+     [
+      "2014-11-13",
+      "510500.SH",
+      "sell",
+      19800,
+      "0.899"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2014-11-07",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 9900
+     },
+     "sellable": {
+      "510500.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [
+      [
+       "510500.SH",
+       "sell",
+       9900,
+       true
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-12",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 19800
+     },
+     "sellable": {
+      "510500.SH": 19800
+     },
+     "receivable": 1980.0,
+     "rejected": [
+      {
+       "symbol": "510500.SH",
+       "side": "sell",
+       "quantity": 9900,
+       "reason": "开盘价 0.9 低于限价 0.931"
+      }
+     ],
+     "events": [
+      {
+       "type": "split",
+       "symbol": "510500.SH",
+       "ex_date": "2014-11-10",
+       "ratio": 2.0,
+       "before": 9900,
+       "after": 19800
+      },
+      {
+       "type": "dividend",
+       "symbol": "510500.SH",
+       "ex_date": "2014-11-11",
+       "per_share": 0.1,
+       "amount": 1980.0,
+       "lag": 7
+      }
+     ],
+     "pending": [
+      [
+       "510500.SH",
+       "sell",
+       9900,
+       true
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-13",
+     "cash": 17980.3,
+     "equity": 19960.3,
+     "nav": 0.998015,
+     "positions": {},
+     "sellable": {},
+     "receivable": 1980.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "510500.SH",
+       "sell",
+       19800,
+       0.899,
+       17800.2,
+       5.0
+      ]
+     ]
+    }
+   ],
+   "engine_adjusted_close": [
+    [
+     "2014-11-07",
+     2.0,
+     2.0
+    ],
+    [
+     "2014-11-12",
+     0.9,
+     1.894737
+    ],
+    [
+     "2014-11-13",
+     0.9,
+     1.894737
+    ]
+   ]
+  },
+  "S6_差额不是整手的买单": {
+   "V0": {
+    "identical": false,
+    "diff_days": {
+     "orders": 1
+    },
+    "fills": {
+     "mine": 2,
+     "engine": 2,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {
+     "orders": [
+      {
+       "date": "2014-11-11",
+       "mine": [
+        [
+         "510500.SH",
+         "buy",
+         4400,
+         false
+        ]
+       ],
+       "engine": [
+        [
+         "510500.SH",
+         "buy",
+         4406,
+         false
+        ]
+       ]
+      }
+     ]
+    },
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510500.SH",
+      "buy",
+      8900,
+      "1.001"
+     ],
+     [
+      "2014-11-12",
+      "510500.SH",
+      "buy",
+      4400,
+      "4.002"
+     ]
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 2,
+     "engine": 2,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510500.SH",
+      "buy",
+      8900,
+      "1.001"
+     ],
+     [
+      "2014-11-12",
+      "510500.SH",
+      "buy",
+      4400,
+      "4.002"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2014-11-10",
+     "cash": 21086.1,
+     "equity": 31062.1,
+     "nav": 1.0354033333333332,
+     "positions": {
+      "510500.SH": 2494
+     },
+     "sellable": {
+      "510500.SH": 2494
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [
+      {
+       "type": "split",
+       "symbol": "510500.SH",
+       "ex_date": "2014-11-10",
+       "ratio": 0.2803248167037964,
+       "before": 8900,
+       "after": 2494
+      }
+     ],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-11",
+     "cash": 21086.1,
+     "equity": 31062.1,
+     "nav": 1.0354033333333332,
+     "positions": {
+      "510500.SH": 2494
+     },
+     "sellable": {
+      "510500.SH": 2494
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [
+      [
+       "510500.SH",
+       "buy",
+       4406,
+       false
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-12",
+     "cash": 3472.3,
+     "equity": 31048.3,
+     "nav": 1.0349433333333333,
+     "positions": {
+      "510500.SH": 6894
+     },
+     "sellable": {
+      "510500.SH": 2494
+     },
+     "receivable": 0.0,
+     "rejected": [
+      {
+       "symbol": "510500.SH",
+       "side": "buy",
+       "quantity": 6,
+       "reason": "只成交了一部分（受成交量或可卖数量限制）；剩余金额太小，放弃"
+      }
+     ],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "510500.SH",
+       "buy",
+       4400,
+       4.002,
+       17608.8,
+       5.0
+      ]
+     ]
+    },
+    {
+     "date": "2014-11-13",
+     "cash": 3472.3,
+     "equity": 31048.3,
+     "nav": 1.0349433333333333,
+     "positions": {
+      "510500.SH": 6894
+     },
+     "sellable": {
+      "510500.SH": 6894
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    }
+   ]
+  },
+  "S7_跨境ETF_T+1切换": {
+   "V0": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 6,
+     "engine": 6,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2015-01-16",
+      "513100.SH",
+      "buy",
+      8200,
+      "1.201"
+     ],
+     [
+      "2015-01-16",
+      "518880.SH",
+      "buy",
+      3900,
+      "2.502"
+     ],
+     [
+      "2015-01-19",
+      "513100.SH",
+      "sell",
+      8200,
+      "1.199"
+     ],
+     [
+      "2015-01-19",
+      "518880.SH",
+      "sell",
+      3900,
+      "2.498"
+     ],
+     [
+      "2015-01-20",
+      "513100.SH",
+      "buy",
+      8200,
+      "1.201"
+     ],
+     [
+      "2015-01-20",
+      "518880.SH",
+      "buy",
+      3900,
+      "2.502"
+     ]
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 6,
+     "engine": 6,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2015-01-16",
+      "513100.SH",
+      "buy",
+      8200,
+      "1.201"
+     ],
+     [
+      "2015-01-16",
+      "518880.SH",
+      "buy",
+      3900,
+      "2.502"
+     ],
+     [
+      "2015-01-19",
+      "513100.SH",
+      "sell",
+      8200,
+      "1.199"
+     ],
+     [
+      "2015-01-19",
+      "518880.SH",
+      "sell",
+      3900,
+      "2.498"
+     ],
+     [
+      "2015-01-20",
+      "513100.SH",
+      "buy",
+      8200,
+      "1.201"
+     ],
+     [
+      "2015-01-20",
+      "518880.SH",
+      "buy",
+      3900,
+      "2.502"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2015-01-16",
+     "cash": 384.0,
+     "equity": 19974.0,
+     "nav": 0.9987,
+     "positions": {
+      "513100.SH": 8200,
+      "518880.SH": 3900
+     },
+     "sellable": {
+      "513100.SH": 0,
+      "518880.SH": 3900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [
+      [
+       "513100.SH",
+       "sell",
+       8200,
+       true
+      ],
+      [
+       "518880.SH",
+       "sell",
+       3900,
+       true
+      ]
+     ],
+     "fills": [
+      [
+       "513100.SH",
+       "buy",
+       8200,
+       1.201,
+       9848.2,
+       5.0
+      ],
+      [
+       "518880.SH",
+       "buy",
+       3900,
+       2.502,
+       9757.8,
+       5.0
+      ]
+     ]
+    },
+    {
+     "date": "2015-01-19",
+     "cash": 19948.0,
+     "equity": 19948.0,
+     "nav": 0.9974,
+     "positions": {},
+     "sellable": {},
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [
+      [
+       "513100.SH",
+       "buy",
+       8200,
+       false
+      ],
+      [
+       "518880.SH",
+       "buy",
+       3900,
+       false
+      ]
+     ],
+     "fills": [
+      [
+       "513100.SH",
+       "sell",
+       8200,
+       1.199,
+       9831.8,
+       5.0
+      ],
+      [
+       "518880.SH",
+       "sell",
+       3900,
+       2.498,
+       9742.2,
+       5.0
+      ]
+     ]
+    },
+    {
+     "date": "2015-01-20",
+     "cash": 332.0,
+     "equity": 19922.0,
+     "nav": 0.9961,
+     "positions": {
+      "513100.SH": 8200,
+      "518880.SH": 3900
+     },
+     "sellable": {
+      "513100.SH": 8200,
+      "518880.SH": 3900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "513100.SH",
+       "buy",
+       8200,
+       1.201,
+       9848.2,
+       5.0
+      ],
+      [
+       "518880.SH",
+       "buy",
+       3900,
+       2.502,
+       9757.8,
+       5.0
+      ]
+     ]
+    }
+   ]
+  },
+  "S8_开盘涨停顺延": {
+   "V0": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 1,
+     "engine": 1,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-06",
+      "510300.SH",
+      "buy",
+      9000,
+      "2.212"
+     ]
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 1,
+     "engine": 1,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-06",
+      "510300.SH",
+      "buy",
+      9000,
+      "2.212"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2014-11-04",
+     "cash": 20000.0,
+     "equity": 20000.0,
+     "nav": 1.0,
+     "positions": {},
+     "sellable": {},
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [
+      [
+       "510300.SH",
+       "buy",
+       9900,
+       false
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-05",
+     "cash": 20000.0,
+     "equity": 20000.0,
+     "nav": 1.0,
+     "positions": {},
+     "sellable": {},
+     "receivable": 0.0,
+     "rejected": [
+      {
+       "symbol": "510300.SH",
+       "side": "buy",
+       "quantity": 9900,
+       "reason": "开盘即涨停（2.2）"
+      }
+     ],
+     "events": [],
+     "pending": [
+      [
+       "510300.SH",
+       "buy",
+       9900,
+       false
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-06",
+     "cash": 87.0,
+     "equity": 19977.0,
+     "nav": 0.99885,
+     "positions": {
+      "510300.SH": 9000
+     },
+     "sellable": {
+      "510300.SH": 0
+     },
+     "receivable": 0.0,
+     "rejected": [
+      {
+       "symbol": "510300.SH",
+       "side": "buy",
+       "quantity": 900,
+       "reason": "只成交了一部分（现金不足）；现金不够一手且没有待成交的卖单，放弃"
+      }
+     ],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "510300.SH",
+       "buy",
+       9000,
+       2.212,
+       19908.0,
+       5.0
+      ]
+     ]
+    }
+   ]
+  },
+  "S9_信号日持仓没有行情": {
+   "V0": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 3,
+     "engine": 3,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510500.SH",
+      "buy",
+      9900,
+      "2.001"
+     ],
+     [
+      "2014-11-13",
+      "510500.SH",
+      "sell",
+      9900,
+      "1.999"
+     ],
+     [
+      "2014-11-13",
+      "518880.SH",
+      "buy",
+      3900,
+      "2.502"
+     ]
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 3,
+     "engine": 3,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510500.SH",
+      "buy",
+      9900,
+      "2.001"
+     ],
+     [
+      "2014-11-13",
+      "510500.SH",
+      "sell",
+      9900,
+      "1.999"
+     ],
+     [
+      "2014-11-13",
+      "518880.SH",
+      "buy",
+      3900,
+      "2.502"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2014-11-07",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 9900
+     },
+     "sellable": {
+      "510500.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [
+      [
+       "510500.SH",
+       "sell",
+       9900,
+       true
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-10",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 9900
+     },
+     "sellable": {
+      "510500.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [
+      {
+       "symbol": "510500.SH",
+       "side": "sell",
+       "quantity": 9900,
+       "reason": "当日没有行情（停牌或数据未确认）"
+      }
+     ],
+     "events": [],
+     "pending": [
+      [
+       "510500.SH",
+       "sell",
+       9900,
+       true
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-11",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 9900
+     },
+     "sellable": {
+      "510500.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [
+      {
+       "symbol": "510500.SH",
+       "side": "sell",
+       "quantity": 9900,
+       "reason": "当日没有行情（停牌或数据未确认）"
+      },
+      {
+       "symbol": "510500.SH",
+       "side": "-",
+       "quantity": 9900,
+       "reason": "信号日没有行情，持仓和原有委托保持不动"
+      }
+     ],
+     "events": [],
+     "pending": [
+      [
+       "510500.SH",
+       "sell",
+       9900,
+       true
+      ],
+      [
+       "518880.SH",
+       "buy",
+       3900,
+       false
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-12",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510500.SH": 9900
+     },
+     "sellable": {
+      "510500.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [
+      {
+       "symbol": "510500.SH",
+       "side": "sell",
+       "quantity": 9900,
+       "reason": "当日没有行情（停牌或数据未确认）"
+      },
+      {
+       "symbol": "518880.SH",
+       "side": "buy",
+       "quantity": 3900,
+       "reason": "可成交数量为 0（现金不足）"
+      }
+     ],
+     "events": [],
+     "pending": [
+      [
+       "510500.SH",
+       "sell",
+       9900,
+       true
+      ],
+      [
+       "518880.SH",
+       "buy",
+       3900,
+       false
+      ]
+     ],
+     "fills": []
+    },
+    {
+     "date": "2014-11-13",
+     "cash": 10207.4,
+     "equity": 19957.4,
+     "nav": 0.99787,
+     "positions": {
+      "518880.SH": 3900
+     },
+     "sellable": {
+      "518880.SH": 3900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "510500.SH",
+       "sell",
+       9900,
+       1.999,
+       19790.1,
+       5.0
+      ],
+      [
+       "518880.SH",
+       "buy",
+       3900,
+       2.502,
+       9757.8,
+       5.0
+      ]
+     ]
+    }
+   ]
+  },
+  "S10_分红到账日": {
+   "V0": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 1,
+     "engine": 1,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510300.SH",
+      "buy",
+      9900,
+      "2.001"
+     ]
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 1,
+     "engine": 1,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510300.SH",
+      "buy",
+      9900,
+      "2.001"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2014-11-07",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510300.SH": 9900
+     },
+     "sellable": {
+      "510300.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-10",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510300.SH": 9900
+     },
+     "sellable": {
+      "510300.SH": 9900
+     },
+     "receivable": 495.0,
+     "rejected": [],
+     "events": [
+      {
+       "type": "dividend",
+       "symbol": "510300.SH",
+       "ex_date": "2014-11-10",
+       "per_share": 0.05,
+       "amount": 495.0,
+       "lag": 7
+      }
+     ],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-11",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510300.SH": 9900
+     },
+     "sellable": {
+      "510300.SH": 9900
+     },
+     "receivable": 495.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-18",
+     "cash": 185.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510300.SH": 9900
+     },
+     "sellable": {
+      "510300.SH": 9900
+     },
+     "receivable": 495.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-19",
+     "cash": 680.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510300.SH": 9900
+     },
+     "sellable": {
+      "510300.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [
+      {
+       "type": "dividend_received",
+       "amount": 495.0
+      }
+     ],
+     "pending": [],
+     "fills": []
+    },
+    {
+     "date": "2014-11-20",
+     "cash": 680.1,
+     "equity": 19985.1,
+     "nav": 0.9992549999999999,
+     "positions": {
+      "510300.SH": 9900
+     },
+     "sellable": {
+      "510300.SH": 9900
+     },
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": []
+    }
+   ]
+  },
+  "S11_开盘价等于限价": {
+   "V0": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 2,
+     "engine": 2,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510300.SH",
+      "buy",
+      9800,
+      "2.040"
+     ],
+     [
+      "2014-11-10",
+      "510300.SH",
+      "sell",
+      9800,
+      "1.999"
+     ]
+    ]
+   },
+   "ENGINE": {
+    "identical": true,
+    "diff_days": {},
+    "fills": {
+     "mine": 2,
+     "engine": 2,
+     "only_mine": 0,
+     "only_engine": 0,
+     "mismatched": 0
+    },
+    "examples": {},
+    "fill_examples": {},
+    "my_fills": [
+     [
+      "2014-11-05",
+      "510300.SH",
+      "buy",
+      9800,
+      "2.040"
+     ],
+     [
+      "2014-11-10",
+      "510300.SH",
+      "sell",
+      9800,
+      "1.999"
+     ]
+    ]
+   },
+   "engine_view": [
+    {
+     "date": "2014-11-05",
+     "cash": 3.0,
+     "equity": 19995.0,
+     "nav": 0.99975,
+     "positions": {
+      "510300.SH": 9800
+     },
+     "sellable": {
+      "510300.SH": 0
+     },
+     "receivable": 0.0,
+     "rejected": [
+      {
+       "symbol": "510300.SH",
+       "side": "buy",
+       "quantity": 100,
+       "reason": "只成交了一部分（现金不足）；剩余金额太小，放弃"
+      }
+     ],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "510300.SH",
+       "buy",
+       9800,
+       2.04,
+       19992.0,
+       5.0
+      ]
+     ]
+    },
+    {
+     "date": "2014-11-10",
+     "cash": 19588.2,
+     "equity": 19588.2,
+     "nav": 0.97941,
+     "positions": {},
+     "sellable": {},
+     "receivable": 0.0,
+     "rejected": [],
+     "events": [],
+     "pending": [],
+     "fills": [
+      [
+       "510300.SH",
+       "sell",
+       9800,
+       1.999,
+       19590.2,
+       5.0
+      ]
+     ]
+    }
+   ]
+  }
+ }
+}

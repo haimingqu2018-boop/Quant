@@ -146,7 +146,7 @@ class Simulator:
         out = []
         symbols = set(account.positions) | {o.symbol for o in account.pending}
         for symbol in sorted(symbols):
-            for event in self.market.actions_between(symbol, previous, day).itertuples():
+            for event in self.market.actions_between(symbol, previous, day):
                 # 先分红后折算：分红按折算前的份额发放
                 if event.cash_per_share > 0:
                     amount = account.apply_dividend(symbol, float(event.cash_per_share))
@@ -179,7 +179,7 @@ class Simulator:
         if previous is None:
             return None
         cash, ratio = 0.0, 1.0
-        for event in self.market.actions_between(symbol, None, day).itertuples():
+        for event in self.market.actions_between(symbol, None, day):
             cash += float(event.cash_per_share)
             ratio *= float(event.split_ratio)
         instrument = self.universe.instruments[symbol]
@@ -320,10 +320,13 @@ class Simulator:
                 if held > 0:
                     orders.append(Order(symbol, rules.SELL, held, created, True, bar.close))
                 continue
+            # 已持有且仍在目标里：只有实际权重偏离目标超过阈值才调整。
+            # 这里比的是权重而不是「按整手取整后的目标数量」：单价高的品种一手就占资金的三分之一，
+            # 用取整后的数量比较，会仅仅因为预留现金就卖掉一手、下周再买回来。
+            if held > 0 and abs(held * bar.close / equity - weight) < self.config.rebalance_band:
+                continue
             target = rules.floor_to_lot(investable * weight / bar.close, lot)
             delta = target - held
-            if held > 0 and abs(delta) * bar.close < self.config.rebalance_band * equity:
-                continue
             if delta > 0:
                 orders.append(Order(symbol, rules.BUY, delta, created, False, bar.close))
             elif delta < 0:

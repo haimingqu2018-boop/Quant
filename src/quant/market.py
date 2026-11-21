@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 from dataclasses import dataclass
 from datetime import date
@@ -30,6 +31,13 @@ class Bar:
     volume: float
 
 
+@dataclass(frozen=True)
+class Action:
+    ex_date: pd.Timestamp
+    cash_per_share: float
+    split_ratio: float
+
+
 class MarketData:
     def __init__(
         self,
@@ -45,18 +53,40 @@ class MarketData:
         self.until = until
         self.trading_days = trading_days
         self.bars: dict[str, pd.DataFrame] = {}
-        self.actions: dict[str, pd.DataFrame] = {}
+        self.action_frames: dict[str, pd.DataFrame] = {}
         self._adjusted: dict[str, pd.Series] = {}
+        # 逐日撮合时要反复按「证券 + 日期」取数，用字典比每次查表快两个数量级
+        self._bar_lookup: dict[str, dict[pd.Timestamp, Bar]] = {}
+        self._dates: dict[str, list[pd.Timestamp]] = {}
+        self._closes: dict[str, list[float]] = {}
+        self._actions: dict[str, list[Action]] = {}
         for symbol, frame in bars.items():
             frame = frame.sort_index()
             events = actions.get(symbol, pd.DataFrame(columns=actions_module.COLUMNS))
             if until is not None:
                 frame = frame[frame.index <= until]
                 events = events[events["ex_date"] <= until]
+            events = events.sort_values("ex_date").reset_index(drop=True)
             self.bars[symbol] = frame
-            self.actions[symbol] = events.reset_index(drop=True)
+            self.action_frames[symbol] = events
             factor = actions_module.total_return_factor(frame["close"], events)
             self._adjusted[symbol] = frame["close"] * factor
+            volume = frame["volume"].fillna(0.0)
+            self._bar_lookup[symbol] = {
+                day: Bar(float(o), float(hi), float(lo), float(c), float(v))
+                for day, o, hi, lo, c, v in zip(
+                    frame.index, frame["open"], frame["high"], frame["low"], frame["close"], volume,
+                    strict=True,
+                )
+            }  # fmt: skip
+            self._dates[symbol] = list(frame.index)
+            self._closes[symbol] = [float(c) for c in frame["close"]]
+            self._actions[symbol] = [
+                Action(pd.Timestamp(d), float(c), float(r))
+                for d, c, r in zip(
+                    events["ex_date"], events["cash_per_share"], events["split_ratio"], strict=True
+                )
+            ]
 
     @classmethod
     def load(
@@ -78,49 +108,39 @@ class MarketData:
         return cls(bars, events, calendar.load(), stamp)
 
     def truncated(self, until: pd.Timestamp) -> MarketData:
-        return MarketData(self.bars, self.actions, self.trading_days, until)
+        return MarketData(self.bars, self.action_frames, self.trading_days, until)
 
     # ---- 撮合与估值
 
     def bar(self, symbol: str, day: pd.Timestamp) -> Bar | None:
-        frame = self.bars.get(symbol)
-        if frame is None or day not in frame.index:
-            return None
-        row = frame.loc[day]
-        return Bar(
-            float(row["open"]),
-            float(row["high"]),
-            float(row["low"]),
-            float(row["close"]),
-            float(row["volume"]) if row["volume"] == row["volume"] else 0.0,
-        )
+        lookup = self._bar_lookup.get(symbol)
+        return lookup.get(day) if lookup is not None else None
 
     def last_close(self, symbol: str, day: pd.Timestamp, inclusive: bool = True) -> float | None:
         """day 当天（inclusive）或之前最近一个有行情的交易日的收盘价。"""
-        frame = self.bars.get(symbol)
-        if frame is None:
+        dates = self._dates.get(symbol)
+        if not dates:
             return None
-        side = "right" if inclusive else "left"
-        position = frame.index.searchsorted(day, side=side)
-        return float(frame["close"].iloc[position - 1]) if position > 0 else None
+        position = bisect.bisect_right(dates, day) if inclusive else bisect.bisect_left(dates, day)
+        return self._closes[symbol][position - 1] if position > 0 else None
 
     def actions_between(
         self, symbol: str, after: pd.Timestamp | None, upto: pd.Timestamp
-    ) -> pd.DataFrame:
-        """除权日在 (after, upto] 之间的事件。after 为 None 时只取 upto 当天的。"""
-        events = self.actions.get(symbol)
-        if events is None or events.empty:
-            return pd.DataFrame(columns=actions_module.COLUMNS)
+    ) -> list[Action]:
+        """除权日在 (after, upto] 之间的事件，按日期升序。after 为 None 时只取 upto 当天的。"""
+        events = self._actions.get(symbol)
+        if not events:
+            return []
         low = after if after is not None else upto - pd.Timedelta(days=1)
-        return events[(events["ex_date"] > low) & (events["ex_date"] <= upto)]
+        return [e for e in events if low < e.ex_date <= upto]
 
     def first_bar(self, symbol: str) -> pd.Timestamp | None:
-        frame = self.bars.get(symbol)
-        return frame.index[0] if frame is not None and len(frame) else None
+        dates = self._dates.get(symbol)
+        return dates[0] if dates else None
 
     def last_bar(self, symbol: str) -> pd.Timestamp | None:
-        frame = self.bars.get(symbol)
-        return frame.index[-1] if frame is not None and len(frame) else None
+        dates = self._dates.get(symbol)
+        return dates[-1] if dates else None
 
     def fingerprint(self, symbols: list[str], day: pd.Timestamp) -> str:
         """某一天这些证券的行情摘要。日志里存下它，日后数据被来源改写时能发现。"""
@@ -130,9 +150,10 @@ class MarketData:
             parts.append(
                 f"{symbol}:none"
                 if bar is None
-                else f"{symbol}:{bar.open:.4f},{bar.high:.4f},{bar.low:.4f},{bar.close:.4f},{bar.volume:.0f}"
+                else f"{symbol}:{bar.open:.4f},{bar.high:.4f},{bar.low:.4f},{bar.close:.4f},"
+                f"{bar.volume:.0f}"
             )
-            for event in self.actions_between(symbol, None, day).itertuples():
+            for event in self.actions_between(symbol, None, day):
                 parts.append(f"{symbol}:x{event.cash_per_share:.6f},{event.split_ratio:.8f}")
         return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
 
@@ -171,5 +192,5 @@ class DataView:
         return pd.Series(values)
 
     def bars_available(self, symbol: str) -> int:
-        frame = self._market.bars.get(symbol)
-        return int((frame.index <= self.asof).sum()) if frame is not None else 0
+        dates = self._market._dates.get(symbol)
+        return bisect.bisect_right(dates, self.asof) if dates else 0

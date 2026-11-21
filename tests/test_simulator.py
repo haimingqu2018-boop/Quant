@@ -310,3 +310,20 @@ def test_nav_is_continuous_across_dividend_and_split(quant_home):
     assert returns.abs().max() < 0.05  # 分红日、拆分日都没有出现净值跳变
     kinds = set(result.events["type"])
     assert kinds == {"dividend", "split"}
+
+
+def test_high_priced_lot_is_not_sold_just_because_of_the_cash_buffer():
+    # 设计期回测里实际出现过：国债 ETF 每份 108 元，一手一万多元。账户满仓 300 份、现金 150 元，
+    # 按「预留 1% 现金再取整」算出的目标是 200 份（32373 ÷ 108.5 = 298 → 200），
+    # 于是卖掉一手、之后再买回来。实际权重 99.5%，与目标 100% 只差 0.5%，不应调整
+    from quant.backtest.account import Position
+
+    market = make_market({"A": flat_bars(108.5)})
+    simulator = Simulator(market, make_universe("A"), make_costs(), Scripted({}))
+    account = Account(cash=150.0, units=30000.0, positions={"A": Position(300, 300, 32100.0)})
+    equity, _ = simulator.equity(account, D[0])
+    assert equity == 32700.0
+    assert simulator.make_orders(account, {"A": 1.0}, D[0], equity) == []
+    # 真的偏离很多时仍然会调整：目标降到一半
+    orders = simulator.make_orders(account, {"A": 0.5}, D[0], equity)
+    assert [(o.side, o.quantity) for o in orders] == [("sell", 200)]

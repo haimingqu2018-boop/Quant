@@ -94,11 +94,7 @@ def total_return_index(
     market: MarketData, symbol: str, start: pd.Timestamp, end: pd.Timestamp
 ) -> pd.Series:
     """某只证券的复权净值（含分红再投资），作为「买入并持有」的对照。起点归一为 1。"""
-    series = (
-        market.view(min(end, market.until) if market.until is not None else end)
-        .adjusted_close([symbol])[symbol]
-        .dropna()
-    )
+    series = market.view(end).adjusted_close([symbol])[symbol].dropna()
     base = series[series.index < start]
     window = series[(series.index >= start) & (series.index <= end)]
     if not len(window):

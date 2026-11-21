@@ -116,7 +116,10 @@ def validate(
             add("error", symbol, f"有 {len(unresolved)} 条除权除息记录未获确认：{sample}")
         if len(ok) >= 2 and ok["date"].iloc[-1] == expected:
             previous, current = ok.iloc[-2], ok.iloc[-1]
-            if not (events["ex_date"] == expected).any():
+            # 上一根行情之后、今天及以前有除权除息时，价格变动不能按涨跌幅限制来判断
+            # （除权日停牌、之后复牌的情况也算在内）
+            since = events[(events["ex_date"] > previous["date"]) & (events["ex_date"] <= expected)]
+            if since.empty:
                 change = current["close"] / previous["close"] - 1
                 limit = instrument.limit_pct(expected.date())
                 if abs(change) > limit + 0.002:

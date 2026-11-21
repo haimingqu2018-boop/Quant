@@ -39,6 +39,7 @@ class Instrument:
     asset_class: str
     t0: bool
     limits: tuple[tuple[date, float], ...]  # (生效日期, 涨跌幅限制)，按日期升序
+    t0_from: date | None = None  # 当天可卖的起始日期；None 表示一直如此（t0 为 True 时）
 
     def limit_pct(self, day: date) -> float:
         current = None
@@ -48,6 +49,11 @@ class Instrument:
         if current is None:
             raise ConfigError(f"{self.symbol} 在 {day} 没有适用的涨跌幅限制")
         return current
+
+    def same_day_sellable(self, day: date) -> bool:
+        if not self.t0:
+            return False
+        return self.t0_from is None or day >= self.t0_from
 
 
 @dataclass(frozen=True)
@@ -83,12 +89,14 @@ def load_universe(path: Path | None = None) -> Universe:
             raise ConfigError(f"{symbol} 的涨跌幅限制没有按生效日期排列")
         if not isinstance(item.get("t0"), bool):
             raise ConfigError(f"{symbol} 的 t0 应是 true 或 false")
+        t0_from = date.fromisoformat(item["t0_from"]) if "t0_from" in item else None
         instruments[symbol] = Instrument(
             symbol=symbol,
             kind=item.get("kind", "fund"),
             asset_class=str(item.get("asset_class", "")),
             t0=item["t0"],
             limits=tuple(limits),
+            t0_from=t0_from,
         )
     if not instruments:
         raise ConfigError(f"{path} 里没有任何标的")
@@ -158,3 +166,63 @@ def load_costs(path: Path | None = None) -> CostModel:
         slippage_rate=_ratio(execution.get("slippage_rate"), "slippage_rate", 0.05),
         max_participation=_ratio(execution.get("max_participation"), "max_participation"),
     )
+
+
+# ---------------------------------------------------------------- 存进账户配置里的快照
+
+
+def universe_to_dict(universe: Universe) -> dict:
+    return {
+        "benchmark": universe.benchmark,
+        "benchmark_kind": universe.benchmark_kind,
+        "instruments": [
+            {
+                "symbol": i.symbol,
+                "kind": i.kind,
+                "asset_class": i.asset_class,
+                "t0": i.t0,
+                "t0_from": i.t0_from.isoformat() if i.t0_from else None,
+                "limits": [[start.isoformat(), pct] for start, pct in i.limits],
+            }
+            for i in universe.instruments.values()
+        ],
+    }
+
+
+def universe_from_dict(data: dict) -> Universe:
+    instruments = {}
+    for item in data["instruments"]:
+        instruments[item["symbol"]] = Instrument(
+            symbol=item["symbol"],
+            kind=item["kind"],
+            asset_class=item["asset_class"],
+            t0=item["t0"],
+            limits=tuple((date.fromisoformat(s), float(p)) for s, p in item["limits"]),
+            t0_from=date.fromisoformat(item["t0_from"]) if item.get("t0_from") else None,
+        )
+    return Universe(instruments, data["benchmark"], data["benchmark_kind"])
+
+
+def costs_to_dict(costs: CostModel) -> dict:
+    return {
+        "fees": {kind: dict(schedule.__dict__) for kind, schedule in costs.fees.items()},
+        "slippage_rate": costs.slippage_rate,
+        "max_participation": costs.max_participation,
+    }
+
+
+def costs_from_dict(data: dict) -> CostModel:
+    return CostModel(
+        fees={kind: FeeSchedule(**values) for kind, values in data["fees"].items()},
+        slippage_rate=float(data["slippage_rate"]),
+        max_participation=float(data["max_participation"]),
+    )
+
+
+def merge_universes(base: Universe, others: list[Universe]) -> Universe:
+    """数据更新用的并集：全局标的池加上各账户建账时写定的标的。"""
+    instruments = dict(base.instruments)
+    for other in others:
+        for symbol, instrument in other.instruments.items():
+            instruments.setdefault(symbol, instrument)
+    return Universe(instruments, base.benchmark, base.benchmark_kind)

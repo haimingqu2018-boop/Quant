@@ -84,30 +84,38 @@ def yearly_precision(values: pd.DataFrame) -> np.ndarray:
 
 
 def vote(
-    values: pd.DataFrame, priority: tuple[str, ...], agree: np.ndarray, rank: np.ndarray | None
+    values: pd.DataFrame,
+    priority: tuple[str, ...],
+    agree: np.ndarray,
+    rank: np.ndarray | None,
+    eligible: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """逐行投票。
 
     values：行是日期、列是来源；agree[i, s, t] 表示第 i 行来源 s 与 t 是否一致。
     rank：同样支持数时的优先级（越小越优先），形状同 values；None 表示只按 priority。
+    eligible：哪些来源可以作为「取值的代表」。价格投票时只允许当天精度最高的来源当代表，
+      低精度的来源只能给它们投票，不能自己胜出——否则一个 2 位小数的来源会同时「同意」
+      两个互相矛盾的 3 位小数来源，把分歧抹平（评审 B 的 F3）。
     返回（选中的值，支持数，是否确认，各来源是否站在胜出取值一边）。
     """
     data = values.to_numpy(dtype="float64")
-    n_rows, n_src = data.shape
+    n_rows, _ = data.shape
     present = ~np.isnan(data)
+    anchors = present if eligible is None else present & eligible
     support = (agree & present[:, :, None] & present[:, None, :]).sum(axis=2)
-    support = np.where(present, support, 0)
+    support = np.where(anchors, support, 0)
     best = support.max(axis=1)
 
     score = _priority_score(values.columns, priority, data.shape, rank)
-    score = np.where(present & (support == best[:, None]), score, np.inf)
+    score = np.where(anchors & (support == best[:, None]), score, np.inf)
     winner = score.argmin(axis=1)
     rows = np.arange(n_rows)
     chosen = np.where(best > 0, data[rows, winner], np.nan)
 
-    # 与胜出取值不一致的来源里，最高的支持数
+    # 与胜出取值不一致的代表里，最高的支持数
     with_winner = agree[rows, winner, :] & present & (best > 0)[:, None]
-    rival = np.where(present & ~with_winner, support, 0).max(axis=1)
+    rival = np.where(anchors & ~with_winner, support, 0).max(axis=1)
     confirmed = (best >= 2) & (best > rival)
     return chosen, best, confirmed, with_winner
 
@@ -120,20 +128,42 @@ def _priority_score(
     return score if rank is None else rank * 100 + score
 
 
-def price_agreement(values: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """两个来源的价格是否一致。
+def price_agreement(
+    values: pd.DataFrame, index_rules: bool = False
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """两个来源的价格是否一致。返回（一致矩阵，优先级，谁可以当代表）。
 
-    小数位相同的两个来源必须完全相等。小数位不同时，允许相差较粗一方的一个最小单位：
-    实测通达信的指数价格是截断到 2 位而不是四舍五入（993.879 记为 993.87），
-    用「半个单位」的容差会把它判成分歧。
+    小数位相同的两个来源必须完全相等。小数位不同时，把细的一方四舍五入到粗的精度，
+    与粗的一方相等才算一致。
+
+    index_rules 只用于指数，多认两种情况。指数点位不是按报价单位撮合出来的，交易所公布到 4 位小数，
+    各来源自己取舍，有的四舍五入、有的截断：
+    - 小数位不同时，细的一方截断后等于粗的一方也算一致（实测通达信的指数是截断到 2 位：993.879 记为 993.87）；
+    - 小数位相同时，允许相差一个末位（实测沪深300 在 2015 至 2019 年有 700 多天，两个 3 位小数的来源差 0.001）。
+    证券的价格是按报价单位成交的，各来源只可能四舍五入，差一个末位就是差一个报价单位，不能放宽。
     """
     data = values.to_numpy(dtype="float64")
     precision = yearly_precision(values)
-    a, b = precision[:, :, None], precision[:, None, :]
-    tolerance = np.where(a == b, 0.0, 10.0 ** (-np.minimum(a, b))) + 1e-6
+    n_rows, n_src = data.shape
+    agree = np.zeros((n_rows, n_src, n_src), dtype=bool)
     with np.errstate(invalid="ignore"):
-        agree = np.abs(data[:, :, None] - data[:, None, :]) <= tolerance
-    return agree, -precision.astype("float64")  # 小数位越多越优先
+        for s in range(n_src):
+            for t in range(n_src):
+                digits = np.minimum(precision[:, s], precision[:, t])
+                scale = 10.0**digits
+                fine = np.where(precision[:, s] >= precision[:, t], data[:, s], data[:, t])
+                coarse = np.where(precision[:, s] >= precision[:, t], data[:, t], data[:, s])
+                rounded = np.floor(fine * scale + 0.5 + 1e-6) / scale
+                agree[:, s, t] = np.abs(coarse - rounded) < 1e-6
+                if index_rules:
+                    truncated = np.floor(fine * scale + 1e-6) / scale
+                    same = precision[:, s] == precision[:, t]
+                    agree[:, s, t] |= np.abs(coarse - truncated) < 1e-6
+                    agree[:, s, t] |= same & (np.abs(data[:, s] - data[:, t]) < 1 / scale + 1e-6)
+    present = ~np.isnan(data)
+    finest = np.where(present, precision, -1).max(axis=1)
+    eligible = precision == finest[:, None]
+    return agree, -precision.astype("float64"), eligible  # 小数位越多越优先
 
 
 def volume_agreement(values: pd.DataFrame) -> np.ndarray:
@@ -160,9 +190,12 @@ class CurateReport:
 
 
 def curate_frames(
-    symbol: str, raw: pd.DataFrame, trading_days: pd.DatetimeIndex | None
+    symbol: str, raw: pd.DataFrame, trading_days: pd.DatetimeIndex | None, kind: str = "fund"
 ) -> pd.DataFrame:
-    """raw 是各来源日线拼在一起的长表（含 source 列）。返回清洗后的表。"""
+    """raw 是各来源日线拼在一起的长表（含 source 列）。返回清洗后的表。
+
+    kind 为 index 时按指数的规则比较：认截断，小数位相同的来源允许相差一个末位（见 price_agreement）。
+    """
     if raw.empty:
         return pd.DataFrame(columns=CURATED_COLUMNS)
     wide = {
@@ -179,24 +212,31 @@ def curate_frames(
     confirmed_all = np.ones(n_rows, dtype=bool)
     agree_min = np.full(n_rows, 99)
     in_majority = np.ones((n_rows, len(sources)), dtype=bool)
+    finest_all = np.ones((n_rows, len(sources)), dtype=bool)
     precision_sum = np.zeros((n_rows, len(sources)))
     for column in PRICE_COLUMNS:
-        agree, rank = price_agreement(wide[column])
-        chosen, best, confirmed, with_winner = vote(wide[column], PRICE_PRIORITY, agree, rank)
+        agree, rank, eligible = price_agreement(wide[column], kind == "index")
+        chosen, best, confirmed, with_winner = vote(
+            wide[column], PRICE_PRIORITY, agree, rank, eligible
+        )
         out[column] = chosen
         confirmed_all &= confirmed
         agree_min = np.minimum(agree_min, best)
         in_majority &= with_winner
+        finest_all &= eligible
         precision_sum += rank
     # 开高低收尽量取自同一个来源：分别投票会把不同小数位的数拼在一起，
-    # 出现「最高价 3225.39 低于开盘价 3225.393」这种拼出来的矛盾
+    # 出现「最高价 3225.39 低于开盘价 3225.393」这种拼出来的矛盾。
+    # 这个来源只在当天精度最高的来源里选：低精度的来源可以投票，不能拿它的数当结果（评审 B2 的 G9）。
+    # 选不出来时保留逐列投票的结果，它们本来就取自精度最高的来源
+    usable = in_majority & finest_all
     score = np.where(
-        in_majority,
+        usable,
         _priority_score(sources, PRICE_PRIORITY, in_majority.shape, precision_sum),
         np.inf,
     )
     donor = score.argmin(axis=1)
-    has_donor = in_majority.any(axis=1)
+    has_donor = usable.any(axis=1)
     rows = np.arange(n_rows)
     for column in PRICE_COLUMNS:
         data = wide[column].to_numpy(dtype="float64")
@@ -230,9 +270,11 @@ def curate_frames(
     return out[CURATED_COLUMNS].sort_values("date").reset_index(drop=True)
 
 
-def curate_symbol(symbol: str, trading_days: pd.DatetimeIndex | None = None) -> CurateReport:
+def curate_symbol(
+    symbol: str, trading_days: pd.DatetimeIndex | None = None, kind: str = "fund"
+) -> CurateReport:
     raw = store.read_daily(symbol)
-    frame = curate_frames(symbol, raw, trading_days)
+    frame = curate_frames(symbol, raw, trading_days, kind)
     report = CurateReport(symbol=symbol)
     if frame.empty:
         return report

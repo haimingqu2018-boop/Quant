@@ -1,0 +1,128 @@
+date,symbol,event,detail
+2014-01-27,510500.SH,buy_reduced_for_cash,ordered=9600 filled=9400 cash=10257.56 px=1.083541
+2014-02-07,518880.SH,buy_reduced_for_cash,ordered=4200 filled=4100 cash=10209.19 px=2.462230
+2014-02-10,510500.SH,buy_reduced_for_cash,ordered=9500 filled=9300 cash=10307.94 px=1.107553
+2014-04-25,511010.SH,target_below_one_lot,close=98.309 budget=9809.53
+2014-04-30,511010.SH,target_below_one_lot,close=98.622 budget=9797.82
+2014-05-09,511010.SH,target_below_one_lot,close=99.212 budget=9674.58
+2014-05-16,511010.SH,target_below_one_lot,close=99.052 budget=9666.08
+2014-07-21,513100.SH,buy_reduced_for_cash,ordered=7600 filled=7500 cash=9777.69 px=1.298649
+2014-09-29,159915.SZ,buy_reduced_for_cash,ordered=7400 filled=7300 cash=10895.32 px=1.472736
+2014-11-03,510880.SH,buy_reduced_for_cash,ordered=5600 filled=5400 cash=10809.51 px=1.965982
+2015-01-20,510300.SH,dividend_received,shares=4300 cps=0.035 cash=150.5
+2015-01-20,510880.SH,dividend_received,shares=5400 cps=0.08 cash=432.0
+2015-02-16,513100.SH,buy_reduced_for_cash,ordered=10400 filled=9700 cash=14009.37 px=1.430715
+2015-02-25,510500.SH,buy_reduced_for_cash,ordered=9000 filled=8500 cash=14179.40 px=1.661830
+2015-04-13,510500.SH,mtm_with_stale_close,px=2.243
+2015-04-14,510500.SH,mtm_with_stale_close,px=2.243
+2015-04-15,510500.SH,split_on_holding,8500->2382 ratio=0.2803248167037964
+2015-04-20,510500.SH,odd_lot_sell,q=2382
+2015-04-20,510300.SH,buy_reduced_for_cash,ordered=4400 filled=4300 cash=20184.47 px=4.592295
+2015-04-27,159915.SZ,buy_reduced_for_cash,ordered=7800 filled=7700 cash=20786.43 px=2.671335
+2015-05-11,510300.SH,buy_reduced_for_cash,ordered=4600 filled=4400 cash=20150.13 px=4.552275
+2015-05-18,510500.SH,buy_reduced_for_cash,ordered=2400 filled=2200 cash=20221.22 px=8.794395
+2015-05-22,510500.SH,band_breached_on_held,weight=0.4478 tgt=2400 held=2200
+2015-05-25,510500.SH,buy_reduced_for_cash,ordered=200 filled=0 cash=868.55 px=9.704850
+2015-09-02,511010.SH,band_breached_on_held,weight=0.2539 tgt=100 held=100
+2015-10-12,510500.SH,buy_reduced_for_cash,ordered=3400 filled=3300 cash=21974.50 px=6.620308
+2015-12-11,511010.SH,band_breached_on_held,weight=0.4069 tgt=200 held=200
+2015-12-18,511010.SH,band_breached_on_held,weight=0.4067 tgt=200 held=200
+2016-01-15,511010.SH,band_breached_on_held,weight=0.4319 tgt=200 held=200
+2016-01-22,511010.SH,band_breached_on_held,weight=0.4286 tgt=200 held=200
+2016-02-22,159915.SZ,buy_reduced_for_cash,ordered=12700 filled=11500 cash=24697.74 px=2.135067
+2016-02-26,518880.SH,band_breached_on_held,weight=0.5750 tgt=9800 held=11400
+2016-02-29,518880.SH,partial_rebalance_sell,q=1600
+2016-03-21,513100.SH,buy_reduced_for_cash,ordered=16900 filled=16800 cash=25536.02 px=1.516758
+2016-08-01,513100.SH,buy_reduced_for_cash,ordered=13700 filled=13400 cash=23431.94 px=1.742871
+2016-09-05,510880.SH,buy_reduced_for_cash,ordered=8600 filled=8500 cash=22282.02 px=2.610304
+2016-09-12,159915.SZ,buy_reduced_for_cash,ordered=11000 filled=10700 cash=22384.64 px=2.076037
+2016-09-26,513100.SH,buy_reduced_for_cash,ordered=12900 filled=12700 cash=22126.81 px=1.736868
+2017-03-13,159915.SZ,buy_reduced_for_cash,ordered=13100 filled=13000 cash=24352.16 px=1.864932
+2017-03-20,512100.SH,buy_reduced_for_cash,ordered=25400 filled=25100 cash=24302.82 px=0.967483
+2017-05-08,159920.SZ,buy_reduced_for_cash,ordered=17100 filled=17000 cash=22937.00 px=1.341670
+2017-07-10,512100.SH,volume_cap_bound_buy,want=28600 cap=27300
+2017-10-16,512100.SH,volume_cap_bound_sell,want=28000 cap=27900
+2017-12-18,512100.SH,buy_reduced_for_cash,ordered=31200 filled=30500 cash=25380.85 px=0.831415
+2018-01-23,510880.SH,dividend_received,shares=8100 cps=0.109 cash=882.9
+2018-02-14,511010.SH,band_breached_on_held,weight=0.4390 tgt=200 held=200
+2018-02-23,511010.SH,band_breached_on_held,weight=0.4386 tgt=200 held=200
+2018-03-02,511010.SH,band_breached_on_held,weight=0.4400 tgt=200 held=200
+2018-04-02,512100.SH,buy_reduced_for_cash,ordered=30100 filled=29000 cash=23212.46 px=0.799400
+2018-05-14,159920.SZ,buy_reduced_for_cash,ordered=14600 filled=14300 cash=23141.49 px=1.607803
+2018-06-19,518880.SH,buy_reduced_for_cash,ordered=8800 filled=8500 cash=22992.08 px=2.679339
+2018-07-23,159915.SZ,buy_reduced_for_cash,ordered=15600 filled=14900 cash=22933.31 px=1.534767
+2018-07-30,159920.SZ,buy_reduced_for_cash,ordered=15900 filled=14900 cash=22601.24 px=1.509754
+2018-08-06,510880.SH,buy_reduced_for_cash,ordered=8900 filled=8200 cash=21971.97 px=2.672335
+2018-08-13,159920.SZ,buy_reduced_for_cash,ordered=15900 filled=14800 cash=22094.80 px=1.486743
+2018-08-17,513100.SH,band_breached_on_held,weight=0.5505 tgt=8800 held=9800
+2018-08-20,513100.SH,partial_rebalance_sell,q=1000
+2018-10-19,511010.SH,band_breached_on_held,weight=0.2521 tgt=100 held=100
+2018-10-26,511010.SH,band_breached_on_held,weight=0.2507 tgt=100 held=100
+2018-11-02,511010.SH,band_breached_on_held,weight=0.2517 tgt=100 held=100
+2018-12-21,511010.SH,band_breached_on_held,weight=0.2547 tgt=100 held=100
+2018-12-28,511010.SH,band_breached_on_held,weight=0.2539 tgt=100 held=100
+2019-01-04,511010.SH,band_breached_on_held,weight=0.2526 tgt=100 held=100
+2019-01-11,511010.SH,band_breached_on_held,weight=0.2548 tgt=100 held=100
+2019-05-06,159920.SZ,buy_reduced_for_cash,ordered=18300 filled=18200 cash=28102.62 px=1.539769
+2019-05-31,511010.SH,band_breached_on_held,weight=0.4315 tgt=200 held=200
+2019-06-06,511010.SH,band_breached_on_held,weight=0.4253 tgt=200 held=200
+2019-06-14,511010.SH,band_breached_on_held,weight=0.4209 tgt=200 held=200
+2019-06-24,510300.SH,buy_reduced_for_cash,ordered=7200 filled=6900 cash=26899.82 px=3.856927
+2019-08-05,518880.SH,buy_reduced_for_cash,ordered=8600 filled=8500 cash=27875.39 px=3.240619
+2019-08-19,159915.SZ,buy_reduced_for_cash,ordered=18300 filled=17600 cash=26935.42 px=1.528764
+2019-09-02,512100.SH,buy_reduced_for_cash,ordered=42900 filled=41400 cash=27281.98 px=0.658329
+2019-10-18,511010.SH,band_breached_on_held,weight=0.4187 tgt=200 held=200
+2019-11-29,511010.SH,band_breached_on_held,weight=0.4165 tgt=200 held=200
+2019-12-09,159915.SZ,buy_reduced_for_cash,ordered=16800 filled=16700 cash=27952.67 px=1.667833
+2020-01-06,510500.SH,buy_reduced_for_cash,ordered=5000 filled=4900 cash=29019.07 px=5.810904
+2020-01-13,159915.SZ,buy_reduced_for_cash,ordered=16300 filled=16100 cash=29598.21 px=1.834917
+2020-03-27,511010.SH,band_breached_on_held,weight=0.4234 tgt=200 held=200
+2020-04-03,511010.SH,band_breached_on_held,weight=0.4242 tgt=200 held=200
+2020-04-10,511010.SH,band_breached_on_held,weight=0.4263 tgt=200 held=200
+2020-05-06,159915.SZ,buy_reduced_for_cash,ordered=15000 filled=14700 cash=29255.92 px=1.980990
+2020-06-08,159915.SZ,buy_reduced_for_cash,ordered=14500 filled=14300 cash=30133.44 px=2.102050
+2020-07-06,510300.SH,buy_reduced_for_cash,ordered=7400 filled=7300 cash=33413.94 px=4.529263
+2020-07-13,510500.SH,buy_reduced_for_cash,ordered=4900 filled=4700 cash=35224.48 px=7.340668
+2020-07-20,510300.SH,buy_reduced_for_cash,ordered=7500 filled=7200 cash=33683.97 px=4.649324
+2020-07-27,512100.SH,buy_reduced_for_cash,ordered=37600 filled=36500 cash=33173.32 px=0.906453
+2020-08-31,510880.SH,buy_reduced_for_cash,ordered=13700 filled=13200 cash=37340.31 px=2.808403
+2020-09-07,510300.SH,buy_reduced_for_cash,ordered=7900 filled=7600 cash=36730.74 px=4.822410
+2020-09-21,510300.SH,buy_reduced_for_cash,ordered=7800 filled=7400 cash=35817.63 px=4.817407
+2021-01-18,510300.SH,dividend_received,shares=7000 cps=0.072 cash=504.0
+2021-01-25,159920.SZ,buy_reduced_for_cash,ordered=26600 filled=25500 cash=39739.58 px=1.553776
+2021-02-08,513100.SH,buy_reduced_for_cash,ordered=8700 filled=0 cash=108.37 px=4.528263
+2021-02-08,159915.SZ,mtm_with_stale_close,px=3.084
+2021-04-12,512100.SH,buy_reduced_for_cash,ordered=43500 filled=43100 cash=39252.91 px=0.909454
+2021-04-19,588000.SH,buy_reduced_for_cash,ordered=30200 filled=29700 cash=39064.94 px=1.314657
+2021-05-24,518880.SH,buy_reduced_for_cash,ordered=10500 filled=10300 cash=39859.87 px=3.837918
+2021-05-31,588000.SH,buy_reduced_for_cash,ordered=28400 filled=27600 cash=39800.60 px=1.440720
+2021-07-26,513100.SH,buy_reduced_for_cash,ordered=8900 filled=8800 cash=44347.30 px=5.013505
+2021-08-09,513100.SH,buy_reduced_for_cash,ordered=8800 filled=8600 cash=43154.46 px=5.000499
+2021-08-16,510500.SH,buy_reduced_for_cash,ordered=5500 filled=5400 cash=43244.67 px=7.971984
+2021-11-08,513100.SH,buy_reduced_for_cash,ordered=8200 filled=8100 cash=43807.36 px=5.379688
+2022-01-17,510880.SH,dividend_received,shares=14500 cps=0.086 cash=1247.0
+2022-02-14,510880.SH,buy_reduced_for_cash,ordered=14300 filled=14100 cash=41497.55 px=2.923461
+2022-03-28,513100.SH,buy_reduced_for_cash,ordered=43100 filled=42700 cash=41021.17 px=0.959479
+2022-04-18,159920.SZ,buy_reduced_for_cash,ordered=36600 filled=35800 cash=39171.48 px=1.091545
+2022-04-25,518880.SH,buy_reduced_for_cash,ordered=9800 filled=9700 cash=38290.11 px=3.925962
+2022-07-18,513100.SH,buy_reduced_for_cash,ordered=50900 filled=50400 cash=42088.74 px=0.834417
+2022-07-25,512100.SH,buy_reduced_for_cash,ordered=41200 filled=40700 cash=41814.85 px=1.026513
+2022-08-08,588000.SH,buy_reduced_for_cash,ordered=36000 filled=34600 cash=42158.91 px=1.216608
+2022-08-22,518880.SH,buy_reduced_for_cash,ordered=11400 filled=10600 cash=39917.63 px=3.754876
+2022-08-29,510880.SH,buy_reduced_for_cash,ordered=14300 filled=13300 cash=39879.14 px=2.980490
+2022-10-31,588000.SH,buy_reduced_for_cash,ordered=38100 filled=37000 cash=38443.08 px=1.038519
+2022-12-12,510300.SH,buy_reduced_for_cash,ordered=9900 filled=9300 cash=37788.92 px=4.047022
+2023-01-03,511010.SH,buy_reduced_for_cash,ordered=300 filled=200 cash=36728.84 px=129.218577
+2023-01-06,159920.SZ,band_breached_on_held,weight=0.5506 tgt=34500 held=38400
+2023-01-09,159920.SZ,partial_rebalance_sell,q=3900
+2023-03-27,588000.SH,buy_reduced_for_cash,ordered=37800 filled=37700 cash=41587.69 px=1.102551
+2023-04-10,518880.SH,buy_reduced_for_cash,ordered=10000 filled=9800 cash=42383.32 px=4.303151
+2023-04-17,159920.SZ,buy_reduced_for_cash,ordered=38200 filled=37300 cash=42280.93 px=1.131566
+2023-04-24,510880.SH,buy_reduced_for_cash,ordered=14100 filled=13900 cash=41807.66 px=2.994496
+2023-05-15,513100.SH,buy_reduced_for_cash,ordered=44400 filled=44100 cash=41627.70 px=0.943471
+2023-06-05,588000.SH,buy_reduced_for_cash,ordered=39400 filled=37600 cash=41645.68 px=1.105552
+2023-06-19,159920.SZ,buy_reduced_for_cash,ordered=38200 filled=35500 cash=41320.36 px=1.161580
+2023-06-30,159920.SZ,band_breached_on_held,weight=0.4494 tgt=39100 held=35500
+2023-07-03,159920.SZ,buy_reduced_for_cash,ordered=3600 filled=0 cash=73.94 px=1.122561
+2023-07-07,513100.SH,band_breached_on_held,weight=0.5560 tgt=39200 held=44100
+2023-07-10,513100.SH,partial_rebalance_sell,q=4900

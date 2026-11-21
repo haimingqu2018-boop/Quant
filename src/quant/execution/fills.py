@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict
+from itertools import combinations
 from pathlib import Path
 
 import pandas as pd
@@ -19,7 +21,7 @@ from quant.data.symbols import Symbol
 from quant.market import MarketData
 
 ALIASES = {
-    "date": ("成交日期", "日期", "交易日期", "date"),
+    "date": ("成交日期", "日期", "交易日期", "发生日期", "date"),
     "symbol": ("证券代码", "代码", "symbol", "code"),
     "side": ("操作", "买卖标志", "买卖方向", "委托方向", "方向", "交易类别", "side"),
     "quantity": ("成交数量", "数量", "quantity", "qty"),
@@ -30,6 +32,8 @@ ALIASES = {
     "transfer_fee": ("过户费", "transfer_fee"),
     "other_fee": ("其他杂费", "其他费用", "规费", "other_fee"),
 }
+# 文件里有名字含这些字的列、却不在别名表里时报错，不能当成「没有这一列」静默处理
+_HINTS = {"date": "日期", "amount": "金额", "commission": "手续费"}
 
 
 class FillImportError(ValueError):
@@ -37,18 +41,22 @@ class FillImportError(ValueError):
 
 
 def _read_table(path: Path) -> pd.DataFrame:
+    """读 CSV 或 Excel。券商常把制表符分隔的文本存成 .xls，按 Excel 读失败后按文本再试。"""
+    errors: list[str] = []
     if path.suffix.lower() in (".xls", ".xlsx"):
-        return pd.read_excel(path, dtype=str)
-    last: Exception | None = None
+        try:
+            return pd.read_excel(path, dtype=str)
+        except Exception as exc:  # noqa: BLE001 继续按文本尝试
+            errors.append(f"按 Excel 读取：{type(exc).__name__}")
     for encoding in ("utf-8-sig", "gbk", "utf-16"):
         for separator in (",", "\t"):
             try:
                 frame = pd.read_csv(path, dtype=str, encoding=encoding, sep=separator)
                 if len(frame.columns) > 2:
                     return frame
-            except (UnicodeError, pd.errors.ParserError) as exc:
-                last = exc
-    raise FillImportError(f"读不出 {path.name} 的内容：{last}")
+            except (UnicodeError, pd.errors.ParserError, ValueError) as exc:
+                errors.append(f"{encoding}：{type(exc).__name__}")
+    raise FillImportError(f"读不出 {path.name} 的内容（{'；'.join(errors[-3:])}）")
 
 
 def _column(frame: pd.DataFrame, key: str, required: bool) -> str | None:
@@ -59,6 +67,12 @@ def _column(frame: pd.DataFrame, key: str, required: bool) -> str | None:
     if required:
         raise FillImportError(
             f"成交文件里找不到表示「{ALIASES[key][0]}」的列。实际的列：{list(frame.columns)}"
+        )
+    hint = _HINTS.get(key)
+    if hint and any(hint in str(c) for c in frame.columns):
+        raise FillImportError(
+            f"成交文件里有名字含「{hint}」的列，但不在已知的列名里：{list(frame.columns)}。"
+            "请把它改成标准列名（见操作手册第 5 节）后再导入。"
         )
     return None
 
@@ -73,24 +87,80 @@ def _side(text: str) -> str:
     return rules.SELL if selling else rules.BUY
 
 
-def _number(value: object) -> float:
+def _number(value: object) -> float | None:
+    """空单元格返回 None，不能当成 0。认不出来的写法报错，不猜。"""
     text = str(value).replace(",", "").strip()
-    return float(text) if text and text.lower() != "nan" else 0.0
+    if text.startswith("="):  # 导出时为了不让 Excel 改格式，写成 ="1000"
+        text = text[1:]
+    text = text.strip('"').strip()
+    if not text or text.lower() in ("nan", "none", "-", "--"):
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        raise FillImportError(f"成交文件里有认不出的数字：{value!r}") from None
+
+
+def _code(value: object) -> str | None:
+    """从 510300、="510300"、SH510300、sh.510300、510300.SH 里取出 6 位代码；取不出返回 None。"""
+    digits = "".join(ch for ch in str(value) if ch.isdigit())
+    return digits if len(digits) == 6 else None
+
+
+_DATE = re.compile(
+    r"^=?\"?(\d{4})\s*[-/.年]?\s*(\d{1,2})\s*[-/.月]?\s*(\d{1,2})\s*日?\"?(\s+\S.*)?$"
+)
+
+
+def _date(value: object) -> pd.Timestamp:
+    """只认「年在前」的写法：20260106、2026-01-06、2026/1/6、2026年1月6日，后面可以带时间。
+
+    日在前或月在前的写法（06/01/2026）、Excel 的日期序号分不清是哪一天，一律报错，不猜。
+    """
+    text = str(value).strip()
+    if text.isdigit() and len(text) != 8:
+        match = None
+    else:
+        match = _DATE.match(text)
+    if match:
+        try:
+            return pd.Timestamp(int(match[1]), int(match[2]), int(match[3]))
+        except ValueError:
+            pass
+    raise FillImportError(
+        f"认不出成交日期的写法：{value!r}。请改成 2026-01-06 或 20260106 这种形式后再导入"
+    )
 
 
 def parse_fills(path: Path, day: pd.Timestamp, universe: Universe) -> list[dict]:
-    """读入一个成交文件，只取 day 当天、标的池内的成交。返回逐笔明细（未合并）。"""
+    """读入一个成交文件，只取 day 当天、标的池内的成交。返回逐笔明细（未合并）。
+
+    认不出来的行一律报错。能跳过的只有两种：没有证券代码也没有数字的行（合计、空行），
+    以及日期明确是别的日子的行；文件里只有别的日子的成交时也报错，并写出是哪几天。
+    """
     frame = _read_table(path)
     columns = {key: _column(frame, key, key in ("symbol", "side", "quantity", "price"))
                for key in ALIASES}  # fmt: skip
-    rows, skipped = [], []
+
+    def cell(row: pd.Series, key: str) -> float | None:
+        return _number(row[columns[key]]) if columns[key] else None
+
+    rows, skipped, other_days = [], [], set()
     for _, row in frame.iterrows():
-        code = str(row[columns["symbol"]]).strip().split(".")[0].zfill(6)
-        if not code.isdigit():
+        code = _code(row[columns["symbol"]])
+        quantity_raw, price_raw, amount_raw = (
+            cell(row, "quantity"), cell(row, "price"), cell(row, "amount"),
+        )  # fmt: skip
+        if not (quantity_raw or price_raw or amount_raw):
+            continue  # 没有任何数字的行
+        if code is None:
+            if quantity_raw and price_raw:
+                raise FillImportError(f"认不出证券代码的写法：{row[columns['symbol']]!r}")
             continue  # 合计行之类
         if columns["date"] is not None:
-            when = pd.to_datetime(str(row[columns["date"]]).strip(), errors="coerce")
-            if pd.isna(when) or when.normalize() != day:
+            when = _date(row[columns["date"]])
+            if when != day:
+                other_days.add(f"{when:%Y-%m-%d}")
                 continue
         try:
             symbol = str(Symbol.parse(code))
@@ -100,28 +170,45 @@ def parse_fills(path: Path, day: pd.Timestamp, universe: Universe) -> list[dict]
         if symbol not in universe.instruments:
             skipped.append(code)
             continue
-        quantity = abs(int(round(_number(row[columns["quantity"]]))))
-        price = _number(row[columns["price"]])
-        if quantity <= 0 or price <= 0:
-            continue
-        amount = abs(_number(row[columns["amount"]])) if columns["amount"] else quantity * price
+        quantity = abs(int(round(quantity_raw or 0)))
+        if quantity <= 0:
+            raise FillImportError(f"{symbol} 有一行成交没有数量：{row.to_dict()}")
+        amount = abs(amount_raw) if amount_raw else None
+        price = abs(price_raw) if price_raw else None
+        if price is None and amount is None:
+            raise FillImportError(f"{symbol} 有一行成交既没有价格也没有金额：{row.to_dict()}")
+        if price is None:
+            price = amount / quantity
+        if amount is None:
+            amount = quantity * price
+        if abs(amount - quantity * price) > max(1.0, 0.002 * amount):
+            raise FillImportError(
+                f"{symbol} 的成交金额 {amount} 与 数量 × 价格 = {quantity * price:.2f} 对不上"
+            )
+        commission = cell(row, "commission")
         rows.append(
             {
                 "symbol": symbol,
                 "side": _side(row[columns["side"]]),
                 "quantity": quantity,
                 "price": price,
-                "amount": round(amount, 2),
-                "commission": abs(_number(row[columns["commission"]])) if columns["commission"] else None,
-                "stamp_duty": abs(_number(row[columns["stamp_duty"]])) if columns["stamp_duty"] else 0.0,
-                "transfer_fee": (abs(_number(row[columns["transfer_fee"]])) if columns["transfer_fee"] else 0.0)
-                + (abs(_number(row[columns["other_fee"]])) if columns["other_fee"] else 0.0),
+                "amount": rules.round_money(amount),
+                # None 表示文件里没有这个数（没有这一列，或单元格为空），按成本模型估算
+                "commission": abs(commission) if commission is not None else None,
+                "stamp_duty": abs(cell(row, "stamp_duty") or 0.0),
+                "transfer_fee": abs(cell(row, "transfer_fee") or 0.0)
+                + abs(cell(row, "other_fee") or 0.0),
             }
-        )  # fmt: skip
+        )
     if skipped:
         raise FillImportError(
             f"成交文件里有标的池以外的证券：{sorted(set(skipped))}。"
             "这个账户只应当用来执行本策略；确认无误后把这些行删掉再导入。"
+        )
+    if not rows and other_days:
+        raise FillImportError(
+            f"文件里没有 {day:%Y-%m-%d} 的成交，只有这些日期的：{'、'.join(sorted(other_days))}。"
+            "导错了文件，或者 --date 写错了"
         )
     return rows
 
@@ -156,7 +243,7 @@ def consolidate(
             item["commission"] += row["commission"]
     fills = []
     for (symbol, side), item in sorted(merged.items()):
-        amount = round(item["amount"], 2)
+        amount = rules.round_money(item["amount"])
         if item["estimated"]:
             kind = universe.instruments[symbol].kind
             estimate = rules.fees(kind, side, amount, costs)
@@ -167,8 +254,9 @@ def consolidate(
             Fill(
                 date=f"{day:%Y-%m-%d}", symbol=symbol, side=side, quantity=item["quantity"],
                 price=round(amount / item["quantity"], 6), amount=amount,
-                commission=round(item["commission"], 2), stamp_duty=round(item["stamp_duty"], 2),
-                transfer_fee=round(item["transfer_fee"], 2),
+                commission=rules.round_money(item["commission"]),
+                stamp_duty=rules.round_money(item["stamp_duty"]),
+                transfer_fee=rules.round_money(item["transfer_fee"]),
                 reference_price=reference.get((symbol, side), 0.0),
                 open_price=bar.open if bar else 0.0,
                 source="broker_fee_estimated" if item["estimated"] else "broker",
@@ -177,23 +265,26 @@ def consolidate(
     return fills
 
 
-def check_against_account(fills: list[Fill], account: Account, universe: Universe) -> list[str]:
-    """导入前的检查：按先卖后买的顺序，账面是否承受得了这些成交。返回问题列表。"""
-    problems = []
-    cash = account.cash
-    for fill in sorted(fills, key=lambda f: (f.side != rules.SELL, f.symbol)):
-        if fill.side == rules.SELL:
-            # 新的一天开始时全部持仓可卖（T+1 只限制当天买入的部分）
-            if fill.quantity > account.shares(fill.symbol):
-                problems.append(
-                    f"{fill.symbol} 卖出 {fill.quantity}，账面只持有 {account.shares(fill.symbol)}"
-                )
-            cash += fill.amount - fill.fees
-        else:
-            cash -= fill.amount + fill.fees
-    if cash < -0.005:
-        problems.append(f"这些成交会让账面现金变成 {cash:,.2f} 元。账面现金可能与实际不符，先对账")
-    return problems
+def dry_run(simulator, account: Account, fills: list[Fill], day: pd.Timestamp, inputs=None) -> str:
+    """在账户的副本上试记一遍当天的成交，返回出错原因；没有问题时返回空字符串。
+
+    用的就是正式记账的那段代码，所以当天的除权除息、资金进出、T+0 品种先买后卖都按真实规则处理。
+    inputs 是当天已登记的资金进出和现金修正（DayInputs），没有则不考虑。
+    """
+    trial = Account.from_dict(account.to_dict())
+    try:
+        simulator.step(
+            trial,
+            day,
+            broker_fills=fills,
+            deposit=getattr(inputs, "deposit", 0.0),
+            adjustment=getattr(inputs, "adjustment", 0.0),
+            allow_signal=False,
+            position_adjustments=getattr(inputs, "positions", None),
+        )
+    except ValueError as exc:
+        return str(exc)
+    return ""
 
 
 def execution_quality(fills: list[dict], orders: list[dict], costs: CostModel) -> pd.DataFrame:
@@ -229,20 +320,40 @@ def execution_quality(fills: list[dict], orders: list[dict], costs: CostModel) -
 def compare_positions(
     account: Account, broker_cash: float, broker_positions: dict[str, int], tolerance: float
 ) -> list[dict]:
-    """账面与券商实际的现金、持仓逐项比较。返回每一项的对照，差异项标出。"""
+    """账面与券商实际的现金、持仓逐项比较。返回每一项的对照，差异项标出。
+
+    账面把分红记在除息后第 7 个交易日到账，实际会早几天。券商现金比账面多、多出来的数正好是
+    某几笔应收分红时，这是已知的时间差，不算不一致，也不需要修正（到期时账面自己会转入现金）。
+    """
+    diff = round(broker_cash - account.cash, 2)
+    ok, note = abs(diff) <= tolerance, ""
+    amounts = [r.amount for r in account.receivables]
+    if not ok and diff > 0 and len(amounts) <= 12:
+        arrived = next(
+            (sum(group) for size in range(1, len(amounts) + 1)
+             for group in combinations(amounts, size) if abs(diff - sum(group)) <= tolerance),
+            None,
+        )  # fmt: skip
+        if arrived is not None:
+            ok = True
+            note = f"差额是已经到账、账面还记作应收的分红 {arrived:,.2f} 元，不需要修正"
     rows = [
         {
             "item": "现金",
             "book": round(account.cash, 2),
             "broker": round(broker_cash, 2),
-            "diff": round(broker_cash - account.cash, 2),
-            "ok": abs(broker_cash - account.cash) <= tolerance,
+            "diff": diff,
+            "ok": ok,
+            "note": note,
         }
     ]
+    if amounts:
+        rows.append({"item": "应收分红", "book": account.receivable_total, "broker": None,
+                     "diff": None, "ok": True, "note": "已除息，账面尚未转入现金"})  # fmt: skip
     for symbol in sorted(set(account.positions) | set(broker_positions)):
         book, actual = account.shares(symbol), int(broker_positions.get(symbol, 0))
         rows.append({"item": symbol, "book": book, "broker": actual, "diff": actual - book,
-                     "ok": book == actual})  # fmt: skip
+                     "ok": book == actual, "note": ""})  # fmt: skip
     return rows
 
 

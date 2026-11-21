@@ -133,7 +133,7 @@ def update_raw(universe: Universe, report: UpdateReport, use_package: bool = Tru
 def build_curated(universe: Universe, report: UpdateReport) -> None:
     days = calendar.load()
     for symbol in [*universe.symbols, universe.benchmark]:
-        report.curated[symbol] = curate.curate_symbol(symbol, days)
+        report.curated[symbol] = curate.curate_symbol(symbol, days, universe.kind_of(symbol))
     for symbol in universe.symbols:
         bars = curate.read_curated(symbol)
         if bars.empty:
@@ -145,6 +145,7 @@ def build_curated(universe: Universe, report: UpdateReport) -> None:
             store.read_reference("preclose", symbol),
             store.read_reference("dividend_sina", symbol),
             days,
+            pd.DatetimeIndex(curate.read_curated(symbol, only_ok=False)["date"]),
         )
         store.write_frame(frame, actions.actions_path(symbol))
         report.actions[symbol] = {

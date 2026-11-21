@@ -137,9 +137,18 @@ def is_last_trading_day_of_week(day: date) -> bool:
 
 
 def is_last_trading_day_of_month(day: date) -> bool:
+    """本月是否再没有更晚的交易日。日历到不了月底时，剩下的日子只是周末或元旦才能下结论。"""
     stamp = _stamp(day)
-    month_end = stamp + pd.offsets.MonthEnd(0)
-    days = _covered(month_end.date())
+    days = _covered(day)
     if stamp not in days:
         return False
-    return not len(days[(days > stamp) & (days <= month_end)])
+    month_end = stamp + pd.offsets.MonthEnd(0)
+    if len(days[(days > stamp) & (days <= month_end)]):
+        return False
+    beyond = pd.date_range(max(days.max(), stamp) + timedelta(days=1), month_end)
+    unknown = [d for d in beyond if d.weekday() < 5 and (d.month, d.day) != (1, 1)]
+    if unknown:
+        raise CalendarError(
+            f"交易日历只到 {days.max():%Y-%m-%d}，无法判断 {unknown[0]:%Y-%m-%d} 是否开市，需要更新"
+        )
+    return True

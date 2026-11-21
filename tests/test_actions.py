@@ -219,21 +219,57 @@ def test_parse_sina_dividend_takes_differences_of_cumulative():
     assert out["cash_per_share"].tolist() == pytest.approx([0.757, 0.123])
 
 
-def test_split_after_a_suspended_day_is_confirmed_with_the_tdx_ratio():
+def _merge_after_suspension(bar_days):
     # 中证1000ETF 2022-09-05 份额合并，比例 0.36555。9 月 2 日停牌，
     # 复牌日的前收盘价 2.711 按停牌日净值定，与 0.982 ÷ 0.36555 = 2.6864 差约 0.9%
     days = pd.DatetimeIndex(["2022-09-01", "2022-09-02", "2022-09-05"])
-    out = actions.build_actions(
+    return actions.build_actions(
         "512100.SH", FIRST,
         _xdxr([("2022-09-05", "split", 0.0, 0.36555)]),
         _preclose([("2022-09-01", 0.982, 0.988), ("2022-09-05", 2.713, 2.711)]),
-        _sina([]), days,
+        _sina([]), days, bar_days,
     )  # fmt: skip
+
+
+def test_split_after_a_suspended_day_is_confirmed_with_the_tdx_ratio():
+    out = _merge_after_suspension(pd.DatetimeIndex(["2022-09-01", "2022-09-05"]))
     assert len(out) == 1
     row = out.iloc[0]
     assert row["status"] == actions.OK
     assert row["split_ratio"] == 0.36555
     assert "停牌" in row["note"]
+
+
+def test_a_gap_in_one_source_is_not_taken_for_a_suspension():
+    # 别的来源在 9 月 2 日有行情：那就不是停牌，只是这个来源缺了一行，不能放宽比较
+    every_day = pd.DatetimeIndex(["2022-09-01", "2022-09-02", "2022-09-05"])
+    assert (_merge_after_suspension(every_day)["status"] == actions.PENDING).all()
+    # 不知道各来源哪些天有行情时，同样不放宽
+    assert (_merge_after_suspension(None)["status"] == actions.PENDING).all()
+
+
+def test_tdx_event_is_paired_only_with_the_first_bar_on_or_after_its_date():
+    # 通达信说 1 月 6 日除息，那天有行情却没有跳变；真正的跳变在两周后。两者说的不是同一天，
+    # 不能互相确认：通达信那条待查，跳变那天另记一条待查
+    days = pd.bdate_range("2026-01-05", periods=12)
+    rows = [(d, 2.0, 2.0) for d in days[:10]] + [(days[10], 1.95, 1.95), (days[11], 1.95, 1.95)]
+    out = actions.build_actions(
+        "X", FIRST, _xdxr([(days[1], "dividend", 0.05, 1.0)]), _preclose(rows), None, days
+    )
+    assert out["ex_date"].tolist() == [days[1], days[10]]
+    assert (out["status"] == actions.PENDING).all()
+    assert "找不到对应的跳变" in out.iloc[0]["note"]
+
+
+def test_tdx_event_on_a_suspended_day_pairs_with_the_resumption_bar():
+    # 除息日当天没有行情：与之后第一根行情配对
+    rows = [("2026-01-16", 4.859, 4.850), ("2026-01-20", 4.760, 4.736)]
+    out = actions.build_actions(
+        "X", FIRST, _xdxr([("2026-01-19", "dividend", 0.123, 1.0)]), _preclose(rows),
+        _sina([("2026-01-19", 0.123)]),
+    )  # fmt: skip
+    assert len(out) == 1 and out.iloc[0]["status"] == actions.OK
+    assert out.iloc[0]["ex_date"] == pd.Timestamp("2026-01-19")
 
 
 def test_same_mismatch_without_a_suspension_stays_pending():

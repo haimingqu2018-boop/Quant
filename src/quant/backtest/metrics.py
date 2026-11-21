@@ -58,8 +58,9 @@ def summarize(nav: pd.Series) -> dict:
         "total_return": total,
         "annual_return": float(annual),
         "annual_volatility": volatility,
+        # 标准差用一个很小的阈值判断是否为 0：每天收益完全相同时浮点误差会留下 1e-17 量级的数
         "sharpe": float(returns.mean() / returns.std(ddof=1) * math.sqrt(TRADING_DAYS_PER_YEAR))
-        if days > 1 and returns.std(ddof=1) > 0
+        if days > 1 and returns.std(ddof=1) > 1e-12
         else 0.0,
         "calmar": float(annual / -info["max_drawdown"]) if info["max_drawdown"] < 0 else 0.0,
         **info,

@@ -62,6 +62,22 @@ def test_symbol_without_a_bar_today_is_not_selected():
     assert weights == {"C": 1.0}
 
 
+def test_held_symbol_that_cannot_be_sold_today_keeps_its_slot():
+    days = pd.bdate_range("2026-01-05", periods=15)
+    a = make_bars({d: (2.0 * 1.01**i,) * 2 for i, d in enumerate(days[:-1])})  # 最后一天停牌
+    b = make_bars({d: (2.0 * 1.002**i,) * 2 for i, d in enumerate(days)})
+    c = make_bars({d: (2.0 * 1.001**i,) * 2 for i, d in enumerate(days)})
+    market = make_market({"A": a, "B": b, "C": c}, days=days)
+    view = market.view(days[-1])
+    two = EtfRotation(["A", "B", "C"], lookback=5, top_k=2)
+    # 没有持仓时照常选 2 只；持有的 A 停牌卖不掉时，它占掉一个名额，只再选 1 只，各占一半
+    assert two.target_weights(view, []) == {"B": 0.5, "C": 0.5}
+    assert two.target_weights(view, ["A"]) == {"B": 0.5}
+    assert two.target_weights(view, ["A", "B"]) == {"B": 0.5}
+    # 只持有 1 只的设定下，名额已经被占满，不再买别的
+    assert EtfRotation(["A", "B", "C"], lookback=5).target_weights(view, ["A"]) == {}
+
+
 def test_ties_are_broken_by_symbol_so_results_are_reproducible():
     days = pd.bdate_range("2026-01-05", periods=12)
     same = {d: (2.0 * 1.01**i,) * 2 for i, d in enumerate(days)}

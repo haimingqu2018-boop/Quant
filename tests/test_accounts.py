@@ -38,7 +38,9 @@ def _setup(quant_home, mode=ledger.PAPER, start_index=30, name="acct"):
     universe = make_universe(*SYMBOLS, t0=("518880.SH",))
     costs = make_costs(slippage_rate=0.0005)
     ledger.create_account(
-        ledger.AccountConfig(name, mode, 20000.0, f"{days[start_index]:%Y-%m-%d}", dict(PARAMS))
+        ledger.AccountConfig(name, mode, 20000.0, f"{days[start_index]:%Y-%m-%d}", dict(PARAMS)),
+        universe,
+        costs,
     )
     return market, days, universe, costs
 
@@ -48,7 +50,7 @@ def _setup(quant_home, mode=ledger.PAPER, start_index=30, name="acct"):
 
 def test_paper_account_matches_backtest_exactly(quant_home):
     market, days, universe, costs = _setup(quant_home)
-    ledger.advance("acct", days[-1], market, universe, costs)
+    ledger.advance("acct", days[-1], market)
     entries = ledger.read_journal("acct")
     backtest = run_backtest(market, universe, costs, EtfRotation(list(SYMBOLS), **PARAMS),
                             days[30], days[-1])  # fmt: skip
@@ -60,12 +62,14 @@ def test_advancing_day_by_day_equals_advancing_in_one_go(quant_home):
     market, days, universe, costs = _setup(quant_home, name="daily")
     for day in days[30:]:
         # 每天只能看到当天及以前的数据，像真实运行那样
-        added = ledger.advance("daily", day, market.truncated(day), universe, costs)
+        added = ledger.advance("daily", day, market.truncated(day))
         assert [e["date"] for e in added] == [f"{day:%Y-%m-%d}"]
     ledger.create_account(
-        ledger.AccountConfig("bulk", ledger.PAPER, 20000.0, f"{days[30]:%Y-%m-%d}", dict(PARAMS))
+        ledger.AccountConfig("bulk", ledger.PAPER, 20000.0, f"{days[30]:%Y-%m-%d}", dict(PARAMS)),
+        universe,
+        costs,
     )
-    ledger.advance("bulk", days[-1], market, universe, costs)
+    ledger.advance("bulk", days[-1], market)
     daily = [(e["record"], e["state"]) for e in ledger.read_journal("daily")]
     bulk = [(e["record"], e["state"]) for e in ledger.read_journal("bulk")]
     assert daily == bulk
@@ -73,51 +77,51 @@ def test_advancing_day_by_day_equals_advancing_in_one_go(quant_home):
 
 def test_rerunning_the_same_day_adds_nothing(quant_home):
     market, days, universe, costs = _setup(quant_home)
-    assert len(ledger.advance("acct", days[40], market, universe, costs)) == 11
-    assert ledger.advance("acct", days[40], market, universe, costs) == []
+    assert len(ledger.advance("acct", days[40], market)) == 11
+    assert ledger.advance("acct", days[40], market) == []
     assert len(ledger.read_journal("acct")) == 11
 
 
 def test_missed_days_are_caught_up(quant_home):
     market, days, universe, costs = _setup(quant_home)
-    ledger.advance("acct", days[35], market, universe, costs)
-    added = ledger.advance("acct", days[50], market, universe, costs)  # 中间两周没开机
+    ledger.advance("acct", days[35], market)
+    added = ledger.advance("acct", days[50], market)  # 中间两周没开机
     assert [e["date"] for e in added] == [f"{d:%Y-%m-%d}" for d in days[36:51]]
 
 
 def test_verify_passes_on_untouched_history(quant_home):
     market, days, universe, costs = _setup(quant_home)
-    ledger.advance("acct", days[-1], market, universe, costs)
-    assert ledger.verify("acct", market, universe, costs) == []
+    ledger.advance("acct", days[-1], market)
+    assert ledger.verify("acct", market) == []
 
 
 def test_verify_detects_revised_market_data(quant_home):
     market, days, universe, costs = _setup(quant_home)
-    ledger.advance("acct", days[-1], market, universe, costs)
+    ledger.advance("acct", days[-1], market)
     bars = {s: f.copy() for s, f in market.bars.items()}
     bars[SYMBOLS[1]].loc[days[60], ["high", "close"]] *= 1.01  # 来源悄悄改了一天的收盘价
     revised = make_market(bars, market.action_frames, days)
-    found = ledger.verify("acct", revised, universe, costs)
+    found = ledger.verify("acct", revised)
     assert found and found[0].date == f"{days[60]:%Y-%m-%d}"
     assert found[0].field == "fingerprint"
 
 
 def test_verify_detects_a_tampered_journal(quant_home):
     market, days, universe, costs = _setup(quant_home)
-    ledger.advance("acct", days[45], market, universe, costs)
+    ledger.advance("acct", days[45], market)
     path = ledger.journal_path("acct")
     lines = path.read_text(encoding="utf-8").splitlines()
     entry = json.loads(lines[5])
     entry["record"]["nav"] += 0.01
     lines[5] = json.dumps(entry, ensure_ascii=False)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    found = ledger.verify("acct", market, universe, costs)
+    found = ledger.verify("acct", market)
     assert [(m.date, m.field) for m in found] == [(entry["date"], "nav")]
 
 
 def test_journal_with_out_of_order_dates_is_refused(quant_home):
     market, days, universe, costs = _setup(quant_home)
-    ledger.advance("acct", days[33], market, universe, costs)
+    ledger.advance("acct", days[33], market)
     path = ledger.journal_path("acct")
     lines = path.read_text(encoding="utf-8").splitlines()
     path.write_text("\n".join([*lines, lines[0]]) + "\n", encoding="utf-8")
@@ -126,33 +130,106 @@ def test_journal_with_out_of_order_dates_is_refused(quant_home):
 
 
 def test_account_cannot_be_overwritten_and_names_are_checked(quant_home):
+    universe, costs = make_universe(*SYMBOLS), make_costs()
     config = ledger.AccountConfig("a1", ledger.PAPER, 20000.0, "2026-02-02", dict(PARAMS))
-    ledger.create_account(config)
+    ledger.create_account(config, universe, costs)
     with pytest.raises(ledger.LedgerError, match="已经存在"):
-        ledger.create_account(config)
+        ledger.create_account(config, universe, costs)
     for bad in ("a b", "a/b", ""):
         with pytest.raises(ledger.LedgerError):
             ledger.account_dir(bad)
     with pytest.raises(ValueError):
         ledger.create_account(
-            ledger.AccountConfig("a2", ledger.PAPER, 20000.0, "2026-02-02", {"lookback": 0})
+            ledger.AccountConfig("a2", ledger.PAPER, 20000.0, "2026-02-02", {"lookback": 0}),
+            universe,
+            costs,
+        )
+    # 没有标的池的账户建不出来：账户必须带着自己的标的池和费率
+    with pytest.raises(ledger.LedgerError, match="没有标的池"):
+        ledger.create_account(
+            ledger.AccountConfig("a3", ledger.PAPER, 20000.0, "2026-02-02", dict(PARAMS))
         )
     assert ledger.list_accounts() == ["a1"]
+
+
+def test_account_carries_its_own_universe_and_costs(quant_home):
+    market, days, universe, costs = _setup(quant_home)
+    config = ledger.load_config("acct")
+    assert config.build_universe() == universe
+    assert config.build_costs() == costs
+    # 518880 当天可卖的设定也跟着存了下来
+    assert config.build_universe().instruments["518880.SH"].t0 is True
+    assert set(config.sim) == {"cash_buffer", "rebalance_band", "price_band", "sell_band", "dividend_lag",
+                               "min_carry_fraction"}  # fmt: skip
+
+
+def test_only_one_process_can_advance_an_account(quant_home):
+    import os
+    import time
+
+    market, days, universe, costs = _setup(quant_home)
+    with ledger.account_lock("acct"):
+        with pytest.raises(ledger.LedgerError, match="正被另一个进程处理"):
+            ledger.advance("acct", days[31], market)
+        with pytest.raises(ledger.LedgerError, match="正被另一个进程处理"):
+            ledger.rebase("acct", "测试")
+    assert ledger.read_journal("acct") == []
+    lock = ledger.account_dir("acct") / ".lock"
+    assert not lock.exists()
+    # 上一次运行异常退出留下的锁：超过一小时的视为残留，自动清掉
+    lock.write_text("123", encoding="utf-8")
+    old = time.time() - 2 * 3600
+    os.utime(lock, (old, old))
+    assert len(ledger.advance("acct", days[31], market)) == 2
+    assert not lock.exists()
+
+
+def test_rebase_makes_the_journal_the_starting_point(quant_home):
+    market, days, universe, costs = _setup(quant_home)
+    ledger.advance("acct", days[60], market)
+    bars = {s: f.copy() for s, f in market.bars.items()}
+    for symbol in SYMBOLS:
+        bars[symbol].loc[days[45], ["high", "close"]] *= 1.01
+    revised = make_market(bars, market.action_frames, days)
+    assert ledger.verify("acct", revised)
+    with pytest.raises(ledger.LedgerError, match="必须写明原因"):
+        ledger.rebase("acct", "  ")
+    mark = ledger.rebase("acct", "来源修订了 3 月的收盘价")
+    assert mark["date"] == f"{days[60]:%Y-%m-%d}"
+    assert len(ledger.read_journal("acct")) == 31  # 标记不算在逐日记录里
+    assert ledger.verify("acct", revised) == []
+    # 之后照常推进，核对从定基那天的状态开始
+    ledger.advance("acct", days[80], revised)
+    assert ledger.verify("acct", revised) == []
+    # 定基之后的日子如果再被改写，仍然查得出来
+    bars[SYMBOLS[0]].loc[days[70], ["high", "close"]] *= 1.01
+    again = ledger.verify("acct", make_market(bars, market.action_frames, days))
+    assert again and again[0].date == f"{days[70]:%Y-%m-%d}"
 
 
 def test_deposit_is_applied_on_its_day_and_survives_verify(quant_home):
     market, days, universe, costs = _setup(quant_home)
     key = f"{days[40]:%Y-%m-%d}"
     ledger.write_inputs("acct", key, ledger.DayInputs(deposit=10000.0, note="追加资金"))
-    ledger.advance("acct", days[60], market, universe, costs)
+    ledger.advance("acct", days[60], market)
     entries = {e["date"]: e for e in ledger.read_journal("acct")}
     before, on = entries[f"{days[39]:%Y-%m-%d}"], entries[key]
     assert on["state"]["contributed"] == 30000.0
-    assert on["record"]["equity"] - before["record"]["equity"] == pytest.approx(
-        10000.0 + before["record"]["equity"] * (on["record"]["nav"] / before["record"]["nav"] - 1),
-        abs=0.01,
+    # 按上一交易日收盘的净值折成份额，当天开盘前到账
+    assert on["record"]["units"] == pytest.approx(
+        before["record"]["units"] + 10000.0 / before["record"]["nav"]
     )
-    assert ledger.verify("acct", market, universe, costs) == []
+    assert on["record"]["events"][0] == {
+        "type": "deposit", "amount": 10000.0, "nav": pytest.approx(before["record"]["nav"])
+    }  # fmt: skip
+    # 当天没有成交时，总资产的变化 = 转入的钱 + 原有持仓当天的盈亏
+    assert on["record"]["fills"] == [] and on["record"]["positions"]
+    (symbol, shares), = on["record"]["positions"].items()  # fmt: skip
+    move = market.bar(symbol, days[40]).close - market.bar(symbol, days[39]).close
+    assert on["record"]["equity"] - before["record"]["equity"] == pytest.approx(
+        10000.0 + shares * move, abs=0.01
+    )
+    assert ledger.verify("acct", market) == []
     with pytest.raises(ledger.LedgerError, match="已经处理完"):
         ledger.write_inputs("acct", key, ledger.DayInputs(deposit=1.0))
 
@@ -164,7 +241,7 @@ def _first_orders(quant_home):
     """把实盘账户推进到第一次出现委托的那天，返回（行情, 日期, 标的池, 成本, 委托, 执行日）。"""
     market, days, universe, costs = _setup(quant_home, mode=ledger.LIVE, name="live")
     for i, day in enumerate(days[30:], 30):
-        ledger.advance("live", day, market, universe, costs)
+        ledger.advance("live", day, market)
         account = ledger.load_account("live")
         if account.pending:
             return market, days, universe, costs, account.pending, days[i + 1]
@@ -174,7 +251,7 @@ def _first_orders(quant_home):
 def test_live_account_stops_until_fills_are_provided(quant_home):
     market, days, universe, costs, orders, trade_day = _first_orders(quant_home)
     with pytest.raises(ledger.NeedsFills):
-        ledger.advance("live", trade_day, market, universe, costs)
+        ledger.advance("live", trade_day, market)
     assert ledger.load_account("live").last_day == f"{trade_day - pd.offsets.BDay(1):%Y-%m-%d}"
 
 
@@ -188,7 +265,7 @@ def test_live_fills_are_booked_and_unfilled_orders_carry_over(quant_home):
     fill = Fill(key, order.symbol, "buy", half, bar.open + 0.001, round(half * (bar.open + 0.001), 2),
                 5.0, 0.0, 0.0, order.reference_price, bar.open, "broker")  # fmt: skip
     ledger.write_inputs("live", key, ledger.DayInputs(fills=fills_module.fills_to_dicts([fill])))
-    (entry,) = ledger.advance("live", trade_day, market, universe, costs)
+    (entry,) = ledger.advance("live", trade_day, market)
     assert entry["record"]["positions"] == {order.symbol: half}
     assert entry["record"]["fills"][0]["source"] == "broker"
     assert entry["record"]["cash"] == pytest.approx(20000 - fill.amount - 5.0)
@@ -197,14 +274,14 @@ def test_live_fills_are_booked_and_unfilled_orders_carry_over(quant_home):
         (order.symbol, order.quantity - half)
     ]
     assert "顺延" in entry["record"]["rejected"][0]["reason"]
-    assert ledger.verify("live", market, universe, costs) == []
+    assert ledger.verify("live", market) == []
 
 
 def test_confirming_no_fills_carries_the_order(quant_home):
     market, days, universe, costs, orders, trade_day = _first_orders(quant_home)
     key = f"{trade_day:%Y-%m-%d}"
     ledger.write_inputs("live", key, ledger.DayInputs(fills=[]))
-    (entry,) = ledger.advance("live", trade_day, market, universe, costs)
+    (entry,) = ledger.advance("live", trade_day, market)
     assert entry["record"]["fills"] == []
     assert len(entry["state"]["pending"]) == len(orders)
 
@@ -215,7 +292,7 @@ def test_unplanned_fill_is_flagged(quant_home):
     key = f"{trade_day:%Y-%m-%d}"
     fill = Fill(key, other, "buy", 100, 2.0, 200.0, 5.0, 0.0, 0.0, 0.0, 2.0, "broker")
     ledger.write_inputs("live", key, ledger.DayInputs(fills=fills_module.fills_to_dicts([fill])))
-    (entry,) = ledger.advance("live", trade_day, market, universe, costs)
+    (entry,) = ledger.advance("live", trade_day, market)
     reasons = [r["reason"] for r in entry["record"]["rejected"]]
     assert any("计划外" in r for r in reasons)
 
@@ -224,7 +301,7 @@ def test_cash_adjustment_changes_nav_but_not_units(quant_home):
     market, days, universe, costs = _setup(quant_home, mode=ledger.LIVE, name="live")
     key = f"{days[30]:%Y-%m-%d}"
     ledger.write_inputs("live", key, ledger.DayInputs(adjustment=12.34, note="利息"))
-    (entry,) = ledger.advance("live", days[30], market, universe, costs)
+    (entry,) = ledger.advance("live", days[30], market)
     assert entry["state"]["units"] == 20000.0
     assert entry["record"]["nav"] == pytest.approx(20012.34 / 20000)
 
@@ -297,13 +374,34 @@ def test_ambiguous_side_is_refused():
             fills_module._side(text)
 
 
+def _dry_run(fills, account, t0=()):
+    from quant.backtest.simulator import Simulator
+
+    market, days = _market()
+    universe = make_universe(*SYMBOLS, t0=t0)
+    simulator = Simulator(market, universe, make_costs(), EtfRotation(list(SYMBOLS), **PARAMS))
+    return fills_module.dry_run(simulator, account, fills, days[45])
+
+
 def test_fills_that_the_book_cannot_support_are_caught():
-    account = Account.open(1000.0)
-    universe = make_universe(*SYMBOLS)
-    sell = Fill("2026-03-09", SYMBOLS[0], "sell", 100, 4.0, 400.0, 5.0, 0.0, 0.0)
-    buy = Fill("2026-03-09", SYMBOLS[1], "buy", 1000, 2.0, 2000.0, 5.0, 0.0, 0.0)
-    problems = fills_module.check_against_account([sell, buy], account, universe)
-    assert len(problems) == 2 and "只持有 0" in problems[0] and "现金" in problems[1]
+    day = "2026-03-09"
+    sell = Fill(day, SYMBOLS[0], "sell", 100, 4.0, 400.0, 5.0, 0.0, 0.0)
+    buy = Fill(day, SYMBOLS[1], "buy", 1000, 2.0, 2000.0, 5.0, 0.0, 0.0)
+    assert "可卖数量不足" in _dry_run([sell], Account.open(1000.0))
+    assert "现金不足" in _dry_run([buy], Account.open(1000.0))
+    # 试记不改动原来的账户
+    account = Account.open(5000.0)
+    assert _dry_run([buy], account) == ""
+    assert account.cash == 5000.0 and not account.positions and account.last_day is None
+
+
+def test_dry_run_follows_the_real_booking_order_for_t0_instruments():
+    """当天可卖的品种先买后卖是记得进去的；T+1 的品种不行。"""
+    day = "2026-03-09"
+    buy = Fill(day, SYMBOLS[2], "buy", 1000, 2.0, 2000.0, 5.0, 0.0, 0.0)
+    sell = Fill(day, SYMBOLS[2], "sell", 1000, 2.01, 2010.0, 5.0, 0.0, 0.0)
+    assert _dry_run([sell, buy], Account.open(5000.0), t0=(SYMBOLS[2],)) == ""
+    assert "可卖数量不足" in _dry_run([sell, buy], Account.open(5000.0))
 
 
 def test_compare_positions():
@@ -329,7 +427,7 @@ def test_execution_quality_by_hand():
 
 def _limits(**changes):
     base = {"trading_enabled": True, "max_order_amount": 60000.0, "max_orders": 6,
-            "price_band": 0.02, "max_drawdown_pause": 0.25, "cash_tolerance": 1.0}  # fmt: skip
+            "max_drawdown_pause": 0.25, "cash_tolerance": 1.0}  # fmt: skip
     return ticket_module.RiskLimits(**{**base, **changes})
 
 
@@ -393,4 +491,4 @@ def test_real_risk_config_loads():
     from pathlib import Path
 
     limits = ticket_module.load_risk(Path(__file__).parents[1] / "config" / "risk.toml")
-    assert limits.trading_enabled is True and 0 < limits.price_band < 0.1
+    assert limits.trading_enabled is True and limits.max_order_amount > 0

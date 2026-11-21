@@ -106,10 +106,20 @@ def _truncate(value):
 @pytest.mark.parametrize("coarse", [lambda v: round(v, 2), _truncate], ids=["四舍五入", "截断"])
 def test_fewer_decimals_in_one_source_is_not_a_disagreement(coarse):
     # 通达信的指数价格是截断到 2 位的：3955.129 记为 3955.12，与 3 位小数的来源差 0.009
-    out = curate.curate_frames("X", _raw(_index_rows(coarse)), None)
+    out = curate.curate_frames("X", _raw(_index_rows(coarse)), None, "index")
     assert (out["status"] == curate.OK).all()
     assert (out["n_agree"] == 3).all()
     assert out["close"].iloc[0] == 3955.129  # 取小数位多的来源
+
+
+def test_truncation_counts_as_agreement_only_for_an_index():
+    # 证券的价格按报价单位成交，各来源只可能四舍五入。截断成 2 位的数与 3 位小数的来源不算一致：
+    # 否则 1.230 到 1.239 都能与 1.23「一致」，第三位小数等于只有一个来源
+    as_fund = curate.curate_frames("X", _raw(_index_rows(_truncate)), None, "fund")
+    assert (as_fund["status"] == curate.OK).all()  # 两个 3 位小数的来源仍然互相确认
+    assert (as_fund["n_agree"] == 2).all()  # 截断的那个来源不计入
+    rounded = curate.curate_frames("X", _raw(_index_rows(lambda v: round(v, 2))), None, "fund")
+    assert (rounded["n_agree"] == 3).all()
 
 
 def test_bar_is_taken_from_one_source_not_stitched_together():
@@ -123,6 +133,34 @@ def test_bar_is_taken_from_one_source_not_stitched_together():
     row = out[out["date"] == day].iloc[0]
     assert row["status"] == curate.OK
     assert (row["open"], row["high"]) == (3225.393, 3225.393)
+
+
+def _index_rows_with_last_place_gap(gap):
+    """最后一天两个 3 位小数的来源相差 gap（一个截断、一个四舍五入时差 0.001）。"""
+    rows = _index_rows(_truncate)
+    day = pd.Timestamp("2026-11-06")
+    # 沪深300 2018-01-02：BaoStock 4045.208，新浪 4045.209，通达信 4045.21
+    rows.append(("baostock", day, 4045.208, 4087.778, 4045.208, 4087.401, 1000))
+    rows.append(("sina", day, 4045.208 + gap, 4087.778 + gap, 4045.208 + gap, 4087.401, 1000))
+    rows.append(("tdx", day, 4045.21, 4087.78, 4045.21, 4087.40, 1000))
+    return rows, day
+
+
+def test_index_sources_may_differ_in_the_last_place_but_securities_may_not():
+    rows, day = _index_rows_with_last_place_gap(0.001)
+    as_index = curate.curate_frames("X", _raw(rows), None, "index")
+    row = as_index[as_index["date"] == day].iloc[0]
+    assert (row["status"], row["n_agree"]) == (curate.OK, 3)
+    assert (row["open"], row["close"]) == (4045.208, 4087.401)  # 取优先级靠前的 BaoStock
+    # 同样的数字放在基金上：差一个末位就是差一个报价单位，两个来源说的不是同一个价格
+    as_fund = curate.curate_frames("X", _raw(rows), None, "fund")
+    assert as_fund[as_fund["date"] == day].iloc[0]["status"] == curate.DISAGREE
+
+
+def test_index_slack_is_exactly_one_unit():
+    rows, day = _index_rows_with_last_place_gap(0.002)
+    out = curate.curate_frames("X", _raw(rows), None, "index")
+    assert out[out["date"] == day].iloc[0]["status"] == curate.DISAGREE
 
 
 def test_too_few_samples_means_strict_comparison():

@@ -58,16 +58,66 @@ def test_slippage_raises_buy_price_and_lowers_sell_price():
     assert result.records[3].cash == pytest.approx(20000 - 19819.8 - 5 + 19780.2 - 5)
 
 
-def test_gap_up_open_reduces_quantity_to_what_cash_allows():
-    bars = make_bars({D[0]: (2.0, 2.0), D[1]: (2.05, 2.05), D[2]: (2.05, 2.05)})
+def test_gap_up_within_the_band_reduces_quantity_to_what_cash_allows():
+    bars = make_bars({D[0]: (2.0, 2.0), D[1]: (2.03, 2.03), D[2]: (2.03, 2.03)})
     result = _run({"A": bars}, {D[0]: {"A": 1.0}}, days=D[:3])
     fill = result.records[1].fills[0]
-    # 20000 ÷ 2.05 = 9756 → 9700 份，19885 + 5 = 19890
-    assert fill.quantity == 9700
-    assert result.records[1].cash == pytest.approx(110.0)
-    assert "现金不足" in result.records[1].rejected[0]["reason"]
-    # 因为现金不够而少买的部分不顺延
+    # 限价 2.0 × 1.02 = 2.04，开盘 2.03 在限价内。20000 ÷ 2.03 = 9852 → 9800 份，19894 + 5 = 19899
+    assert (fill.quantity, fill.price, fill.amount) == (9800, 2.03, 19894.0)
+    assert result.records[1].cash == pytest.approx(101.0)
+    # 少买的 100 份值 203 元，不到总资产的 5%：放弃。一笔委托只留一条说明
+    assert [r["reason"] for r in result.records[1].rejected] == [
+        "只成交了一部分（现金不足）；剩余金额太小，放弃"
+    ]
+    assert result.records[1].rejected[0]["quantity"] == 100
     assert result.records[2].fills == [] and result.records[2].rejected == []
+
+
+def test_open_above_the_price_band_defers_the_buy():
+    bars = make_bars({D[0]: (2.0, 2.0), D[1]: (2.05, 2.05), D[2]: (2.05, 2.05)})
+    result = _run({"A": bars}, {D[0]: {"A": 1.0}}, days=D[:3])
+    # 开盘 2.05 高于限价 2.04：实盘里挂 2.04 的限价单不会成交，回测也不成交
+    assert result.records[1].fills == []
+    assert result.records[1].rejected[0]["reason"] == "开盘价 2.05 高于限价 2.04"
+    # 次日的参考价是 2.05，开盘 2.05 在限价内。20000 ÷ 2.05 = 9756 → 9700 份，19885 + 5 = 19890
+    fill = result.records[2].fills[0]
+    assert (fill.quantity, fill.price) == (9700, 2.05)
+    assert result.records[2].cash == pytest.approx(110.0)
+
+
+def test_sell_goes_through_at_a_gap_down_open_because_sells_have_no_price_floor():
+    bars = make_bars({D[0]: (2.0, 2.0), D[1]: (2.0, 2.0), D[2]: (2.0, 2.0), D[3]: (1.9, 1.9),
+                      D[4]: (1.9, 1.9)})  # fmt: skip
+    plan = {D[0]: {"A": 1.0}, D[2]: {}}
+    result = _run({"A": bars}, plan, days=D[:5])
+    # 退出信号是唯一的风控：低开 5% 也按开盘价卖出，只有开盘跌停（1.8）才卖不掉
+    fill = result.records[3].fills[0]
+    assert (fill.side, fill.quantity, fill.price) == ("sell", 9900, 1.9)
+    assert result.records[3].positions == {} and result.records[3].rejected == []
+
+
+def test_optional_sell_band_defers_a_sell_below_it():
+    bars = make_bars({D[0]: (2.0, 2.0), D[1]: (2.0, 2.0), D[2]: (2.0, 2.0), D[3]: (1.95, 1.95),
+                      D[4]: (1.95, 1.95)})  # fmt: skip
+    plan = {D[0]: {"A": 1.0}, D[2]: {}}
+    result = _run({"A": bars}, plan, days=D[:5], config=SimConfig(sell_band=0.02))
+    # 设了卖出限价时：2.0 × 0.98 = 1.96，开盘 1.95 低于它，顺延
+    assert result.records[3].fills == []
+    assert result.records[3].rejected[0]["reason"] == "开盘价 1.95 低于限价 1.96"
+    assert result.records[3].positions == {"A": 9900}
+    # 次日参考价 1.95，按 1.95 卖出
+    fill = result.records[4].fills[0]
+    assert (fill.side, fill.quantity, fill.price) == ("sell", 9900, 1.95)
+
+
+def test_fill_price_is_rounded_to_the_tick_against_us():
+    # 0.5 元的 ETF，滑点 0.05% 只有 0.00025 元，不足一个报价单位：买入向上取到 0.501，卖出向下取到 0.499
+    costs = make_costs(slippage_rate=0.0005)
+    result = _run({"A": flat_bars(0.5)}, {D[0]: {"A": 1.0}, D[2]: {}}, costs=costs, days=D[:4])
+    buy, sell = result.records[1].fills[0], result.records[3].fills[0]
+    assert (buy.price, sell.price) == (0.501, 0.499)
+    # 19800 ÷ 0.5 = 39600 份；39600 × 0.501 = 19839.6
+    assert (buy.quantity, buy.amount) == (39600, 19839.6)
 
 
 def test_limit_up_open_blocks_buy_then_fills_next_day():
@@ -77,24 +127,43 @@ def test_limit_up_open_blocks_buy_then_fills_next_day():
     assert "涨停" in result.records[1].rejected[0]["reason"]
     # 顺延到下一日。数量仍是信号日算出的 9900，但现金只够 9500（19950 + 5）
     assert result.records[2].fills[0].quantity == 9500
+    # 剩下的 400 份值 840 元，不到总资产的 5%，放弃
+    assert "放弃" in result.records[2].rejected[0]["reason"]
+    assert result.records[3].fills == [] and result.records[3].rejected == []
 
 
 def test_limit_down_open_blocks_sell():
     bars = make_bars({D[0]: (2.0, 2.0), D[1]: (2.0, 2.0), D[2]: (2.0, 2.0), D[3]: (1.8, 1.8),
-                      D[4]: (1.7, 1.7)})  # fmt: skip
+                      D[4]: (1.78, 1.78)})  # fmt: skip
     result = _run({"A": bars}, {D[0]: {"A": 1.0}, D[2]: {}}, days=D[:5])
     assert result.records[3].fills == []
     assert "跌停" in result.records[3].rejected[0]["reason"]
-    # 次日跌停价是 1.62，开盘 1.7 高于它，可以卖出
+    # 次日参考价 1.8：跌停价 1.62，开盘 1.78 高于它，可以卖出
     assert result.records[4].fills[0].quantity == 9900
     assert result.records[4].positions == {}
 
 
-def test_carry_unfilled_can_be_turned_off():
-    bars = make_bars({D[0]: (2.0, 2.0), D[1]: (2.2, 2.2), D[2]: (2.1, 2.1)})
-    result = _run({"A": bars}, {D[0]: {"A": 1.0}}, days=D[:3],
-                  config=SimConfig(carry_unfilled=False))  # fmt: skip
-    assert result.records[2].fills == []
+def test_buy_waits_while_the_sell_that_funds_it_is_delayed():
+    a = make_bars({D[0]: (2.0, 2.0), D[1]: (2.0, 2.0), D[2]: (2.0, 2.0), D[3]: (1.8, 1.8),
+                   D[4]: (1.78, 1.78)})  # fmt: skip
+    bars = {"A": a, "B": flat_bars(4.0, days=D[:6])}
+    result = _run(bars, {D[0]: {"A": 1.0}, D[2]: {"B": 1.0}}, days=D[:6])
+    # D[3]：A 开盘跌停卖不掉；买 B 的 4900 份没有钱（现金 195），但卖单还在等，买单保留
+    blocked = result.records[3]
+    assert blocked.fills == []
+    assert [(r["symbol"], r["reason"]) for r in blocked.rejected] == [
+        ("A", "开盘即跌停（1.8）"), ("B", "可成交数量为 0（现金不足）")]  # fmt: skip
+    # D[4]：A 以 1.78 卖出，17622 − 5；现金 195 + 17617 = 17812，买 B 4400 份（17600 + 5）
+    done = result.records[4]
+    assert [(f.symbol, f.side, f.quantity) for f in done.fills] == [("A", "sell", 9900),
+                                                                     ("B", "buy", 4400)]  # fmt: skip
+    assert done.cash == pytest.approx(207.0)
+    # 还差 500 份（2000 元，超过总资产的 5%），但卖单已经没有了、现金 207 不够一手 400：放弃
+    assert done.rejected[-1]["reason"] == (
+        "只成交了一部分（现金不足）；现金不够一手且没有待成交的卖单，放弃"
+    )
+    assert done.positions == {"B": 4400}
+    assert result.records[5].fills == [] and result.records[5].rejected == []
 
 
 def test_suspended_day_cannot_trade_and_is_valued_at_last_close():
@@ -112,7 +181,10 @@ def test_volume_cap_splits_the_order_across_days():
     result = _run({"A": flat_bars(2.0, volume=100000)}, {D[0]: {"A": 1.0}}, costs=costs, days=D[:4])
     # 每天最多 100000 × 5% = 5000 份
     assert [r.fills[0].quantity for r in result.records[1:3]] == [5000, 4900]
-    assert result.records[1].rejected[0]["reason"].startswith("只成交了一部分")
+    assert (
+        result.records[1].rejected[0]["reason"]
+        == "只成交了一部分（受成交量或可卖数量限制），其余顺延"
+    )
     assert result.records[3].fills == []
 
 
@@ -128,14 +200,60 @@ def test_sell_proceeds_fund_same_day_buys():
     assert day.positions == {"B": 4900}
 
 
-def test_dividend_is_paid_in_cash_on_ex_date():
-    bars = make_bars({D[0]: (2.0, 2.0), D[1]: (2.0, 2.0), D[2]: (2.0, 2.0), D[3]: (1.95, 1.95)})
-    actions = {"A": make_actions("A", [(D[3], 0.05, 1.0)])}
-    result = _run({"A": bars}, {D[0]: {"A": 1.0}}, actions=actions, days=D[:4])
+LONG = pd.bdate_range("2026-01-05", periods=14)
+
+
+def _dividend_case():
+    rows = {d: (2.0, 2.0) for d in LONG[:3]} | {d: (1.95, 1.95) for d in LONG[3:]}
+    bars = {"A": make_bars(rows)}
+    actions = {"A": make_actions("A", [(LONG[3], 0.05, 1.0)])}
+    return bars, actions
+
+
+def test_dividend_is_booked_as_receivable_and_paid_after_the_lag():
+    bars, actions = _dividend_case()
+    market = make_market(bars, actions, LONG)
+    result = run_backtest(market, make_universe("A"), make_costs(), Scripted({LONG[0]: {"A": 1.0}}),
+                          LONG[0], LONG[-1], 20000)  # fmt: skip
     day = result.records[3]
-    assert day.events == [{"type": "dividend", "symbol": "A", "per_share": 0.05, "amount": 495.0}]
-    assert day.cash == pytest.approx(195.0 + 495.0)
-    assert day.nav == pytest.approx(result.records[2].nav)  # 除息当天价格下跌正好被分红补上
+    # 9900 份 × 0.05 = 495 元，除息当天记为应收，现金不变
+    assert day.events == [{"type": "dividend", "symbol": "A", "ex_date": "2026-01-08",
+                           "per_share": 0.05, "amount": 495.0, "lag": 7}]  # fmt: skip
+    assert (day.cash, day.receivable) == (195.0, 495.0)
+    assert day.equity == pytest.approx(195.0 + 495.0 + 9900 * 1.95)
+    assert day.nav == pytest.approx(result.records[2].nav)  # 除息当天价格下跌正好被应收补上
+    # 之后 6 个交易日钱还没到，第 7 个交易日转入现金；总资产始终不变
+    assert [r.cash for r in result.records[4:10]] == [195.0] * 6
+    paid = result.records[10]
+    assert paid.events == [{"type": "dividend_received", "amount": 495.0}]
+    assert (paid.cash, paid.receivable) == (690.0, 0.0)
+    assert {r.equity for r in result.records[3:]} == {19995.0}
+
+
+def test_dividend_arrival_does_not_depend_on_how_far_the_calendar_extends():
+    """交易日历只排到当年年底。到账日如果要用未来的日历推算，年末的分红日后重算会对不上。"""
+    bars, actions = _dividend_case()
+    universe, plan = make_universe("A"), {LONG[0]: {"A": 1.0}}
+    full = Simulator(make_market(bars, actions, LONG), universe, make_costs(), Scripted(plan))
+    account = Account.open(20000)
+    straight = [full.step(account, day).to_dict() for day in LONG]
+
+    account = Account.open(20000)
+    short = []
+    for day in LONG:
+        known = make_market(bars, actions, LONG[LONG <= day])  # 日历只到当天
+        simulator = Simulator(known, universe, make_costs(), Scripted(plan))
+        short.append(simulator.step(account, day).to_dict())
+    assert short == straight
+
+
+def test_dividend_on_a_suspended_ex_date_takes_effect_on_resumption():
+    rows = {d: (2.0, 2.0) for d in D[:3]} | {d: (1.95, 1.95) for d in D[4:6]}  # D[3] 停牌
+    actions = {"A": make_actions("A", [(D[3], 0.05, 1.0)])}
+    result = _run({"A": make_bars(rows)}, {D[0]: {"A": 1.0}}, actions=actions, days=D[:6])
+    assert result.records[3].events == [] and result.records[3].stale == ["A"]
+    assert result.records[4].events[0]["type"] == "dividend"
+    assert {round(r.nav, 6) for r in result.records[1:]} == {0.99975}  # 全程没有净值跳变
 
 
 def test_split_scales_shares_and_keeps_nav():
@@ -309,7 +427,7 @@ def test_nav_is_continuous_across_dividend_and_split(quant_home):
     returns = result.nav.pct_change().dropna()
     assert returns.abs().max() < 0.05  # 分红日、拆分日都没有出现净值跳变
     kinds = set(result.events["type"])
-    assert kinds == {"dividend", "split"}
+    assert kinds == {"dividend", "dividend_received", "split"}
 
 
 def test_high_priced_lot_is_not_sold_just_because_of_the_cash_buffer():
@@ -323,7 +441,33 @@ def test_high_priced_lot_is_not_sold_just_because_of_the_cash_buffer():
     account = Account(cash=150.0, units=30000.0, positions={"A": Position(300, 300, 32100.0)})
     equity, _ = simulator.equity(account, D[0])
     assert equity == 32700.0
-    assert simulator.make_orders(account, {"A": 1.0}, D[0], equity) == []
+    assert simulator.make_orders(account, {"A": 1.0}, D[0], equity) == ([], [])
     # 真的偏离很多时仍然会调整：目标降到一半
-    orders = simulator.make_orders(account, {"A": 0.5}, D[0], equity)
-    assert [(o.side, o.quantity) for o in orders] == [("sell", 200)]
+    orders, notes = simulator.make_orders(account, {"A": 0.5}, D[0], equity)
+    assert [(o.side, o.quantity) for o in orders] == [("sell", 200)] and notes == []
+
+
+def test_target_below_one_lot_is_recorded_not_silently_skipped():
+    # 2 万元、目标各半仓：国债 ETF 一手 13000 元买不起，另一只照常买
+    bars = {"A": flat_bars(130.0), "B": flat_bars(2.0)}
+    result = _run(bars, {D[0]: {"A": 0.5, "B": 0.5}}, days=D[:2])
+    first = result.records[0]
+    assert [(o.symbol, o.quantity) for o in first.orders] == [("B", 4900)]
+    assert first.signal == {"A": 0.5, "B": 0.5}
+    (note,) = first.rejected
+    assert note["symbol"] == "A" and "不足一手" in note["reason"]
+
+
+def test_held_symbol_without_a_bar_on_signal_day_keeps_its_pending_exit():
+    a = make_bars(
+        {d: (2.0, 2.0) for i, d in enumerate(D[:8]) if i not in (3, 4)}
+    )  # D[3]、D[4] 停牌
+    bars = {"A": a, "B": flat_bars(4.0, days=D[:8])}
+    result = _run(bars, {D[0]: {"A": 1.0}, D[2]: {}, D[4]: {"B": 1.0}}, days=D[:8])
+    # D[2] 决定清掉 A；D[3] 停牌卖不掉；D[4] 的新信号里 A 没有行情：清仓单保留，B 的买单照常生成
+    signal_day = result.records[4]
+    assert [(o.symbol, o.side) for o in signal_day.orders] == [("A", "sell"), ("B", "buy")]
+    assert any("信号日没有行情" in r["reason"] for r in signal_day.rejected)
+    # D[5] 复牌：先卖 A 再买 B
+    assert [(f.symbol, f.side) for f in result.records[5].fills] == [("A", "sell"), ("B", "buy")]
+    assert result.records[5].positions == {"B": 4900}

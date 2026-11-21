@@ -1,23 +1,32 @@
 """账户日志。
 
 每个账户一个目录：
-- account.json：建账时写定的配置（模式、策略参数、初始资金、起始日），之后不改。
+- account.json：建账时写定的全部配置：模式、策略参数、初始资金、起始日，以及当时的标的池和费率。
+  之后不改。全局的标的池或费率文件日后有变动，不影响已有账户；要用新的设定就另建一个账户。
 - journal.jsonl：每处理完一个交易日追加一行，包含当日记录、处理后的账户状态、以及当日的外部输入
   （导入的成交、资金进出、现金修正）。只追加，不改写。
 - inputs/：等待处理的外部输入（实盘成交、资金进出），按日期存放。
 
 账户的当前状态永远从日志最后一行恢复。任何一天的结果都可以用日志里记下的输入重新算一遍来核对。
+
+核对不一致时（最常见的原因是数据源改写了历史数据），账户会停下来。查明原因后可以「重新定基」：
+在日志里追加一条标记，声明从这一天起以日志里的状态为准，之前的差异不再追究。标记本身留在日志里。
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import time
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
 
+from quant import config as config_module
 from quant import paths
 from quant.backtest.account import Account, Fill
 from quant.backtest.simulator import SimConfig, Simulator
@@ -40,10 +49,22 @@ class AccountConfig:
     start: str  # 第一个要处理的交易日
     strategy: dict  # EtfRotation 的参数
     sim: dict = field(default_factory=lambda: asdict(SimConfig()))
+    universe: dict = field(default_factory=dict)  # 建账时的标的池
+    costs: dict = field(default_factory=dict)  # 建账时的费率与成交假设
     created: str = ""
 
-    def build_strategy(self, universe: Universe) -> EtfRotation:
-        return EtfRotation(universe.symbols, **self.strategy)
+    def build_universe(self) -> Universe:
+        if not self.universe:
+            raise LedgerError(f"账户 {self.name} 的配置里没有标的池，无法运行")
+        return config_module.universe_from_dict(self.universe)
+
+    def build_costs(self) -> CostModel:
+        if not self.costs:
+            raise LedgerError(f"账户 {self.name} 的配置里没有费率，无法运行")
+        return config_module.costs_from_dict(self.costs)
+
+    def build_strategy(self) -> EtfRotation:
+        return EtfRotation(self.build_universe().symbols, **self.strategy)
 
 
 @dataclass
@@ -54,6 +75,7 @@ class DayInputs:
     deposit: float = 0.0
     adjustment: float = 0.0
     note: str = ""
+    positions: dict[str, int] = field(default_factory=dict)  # 持仓修正：证券 → 增减的份额
 
 
 def account_dir(name: str) -> Path:
@@ -62,7 +84,10 @@ def account_dir(name: str) -> Path:
     return paths.accounts_dir() / name
 
 
-def create_account(config: AccountConfig) -> Path:
+def create_account(
+    config: AccountConfig, universe: Universe | None = None, costs: CostModel | None = None
+) -> Path:
+    """新建账户。universe、costs 给出时写进账户配置（建账后不再随全局文件变化）。"""
     if config.mode not in (PAPER, LIVE):
         raise LedgerError(f"模式只能是 {PAPER} 或 {LIVE}")
     folder = account_dir(config.name)
@@ -70,7 +95,13 @@ def create_account(config: AccountConfig) -> Path:
         raise LedgerError(f"账户 {config.name} 已经存在，不会覆盖")
     if config.initial_cash <= 0:
         raise LedgerError("初始资金必须为正")
-    EtfRotation(["X"], **config.strategy)  # 参数不合法时在这里就报错
+    if universe is not None:
+        config.universe = config_module.universe_to_dict(universe)
+    if costs is not None:
+        config.costs = config_module.costs_to_dict(costs)
+    config.build_strategy()  # 参数不合法、缺标的池时在这里就报错
+    config.build_costs()
+    SimConfig(**config.sim)
     folder.mkdir(parents=True, exist_ok=True)
     config.created = datetime.now().isoformat(timespec="seconds")
     (folder / "account.json").write_text(
@@ -91,6 +122,37 @@ def list_accounts() -> list[str]:
     return sorted(p.parent.name for p in root.glob("*/account.json")) if root.exists() else []
 
 
+@contextlib.contextmanager
+def account_lock(name: str, wait: float = 0.0) -> Iterator[None]:
+    """同一个账户同一时间只允许一个进程推进（计划任务和手动执行可能撞在一起）。"""
+    target = account_dir(name) / ".lock"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            handle = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            # 上一次运行异常退出会留下锁文件；超过一小时的视为残留
+            with contextlib.suppress(OSError):
+                if time.time() - target.stat().st_mtime > 3600:
+                    target.unlink()
+                    continue
+            if time.monotonic() >= deadline:
+                raise LedgerError(
+                    f"账户 {name} 正被另一个进程处理。确认没有别的 quant 在运行后，"
+                    f"删除 {target} 再试"
+                ) from None
+            time.sleep(0.2)
+    try:
+        os.write(handle, f"{os.getpid()} {datetime.now().isoformat(timespec='seconds')}".encode())
+        os.close(handle)
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            target.unlink()
+
+
 # ---------------------------------------------------------------- 日志
 
 
@@ -98,22 +160,40 @@ def journal_path(name: str) -> Path:
     return account_dir(name) / "journal.jsonl"
 
 
-def read_journal(name: str) -> list[dict]:
+def _read_lines(name: str) -> list[dict]:
     target = journal_path(name)
     if not target.exists():
         return []
+    lines = target.read_text(encoding="utf-8").splitlines()
     entries = []
-    for number, line in enumerate(target.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(lines, 1):
         if not line.strip():
             continue
         try:
             entries.append(json.loads(line))
         except json.JSONDecodeError as exc:
-            raise LedgerError(f"{target} 第 {number} 行损坏：{exc}") from None
+            where = (
+                "最后一行不完整（可能是写入时断电）"
+                if number == len(lines)
+                else f"第 {number} 行损坏"
+            )
+            raise LedgerError(f"{target} {where}：{exc}") from None
+    return entries
+
+
+def read_journal(name: str) -> list[dict]:
+    """逐日的记录（不含重新定基的标记）。"""
+    entries = [e for e in _read_lines(name) if e.get("kind", "day") == "day"]
     dates = [e["date"] for e in entries]
     if dates != sorted(set(dates)):
-        raise LedgerError(f"{target} 里的日期不是严格递增的，日志可能被改动过")
+        raise LedgerError(f"{journal_path(name)} 里的日期不是严格递增的，日志可能被改动过")
     return entries
+
+
+def rebase_point(name: str) -> dict | None:
+    """最近一次重新定基的标记；没有则 None。"""
+    marks = [e for e in _read_lines(name) if e.get("kind") == "rebase"]
+    return marks[-1] if marks else None
 
 
 def append_journal(name: str, entry: dict) -> None:
@@ -122,6 +202,7 @@ def append_journal(name: str, entry: dict) -> None:
     with open(target, "a", encoding="utf-8") as handle:
         handle.write(line)
         handle.flush()
+        os.fsync(handle.fileno())  # 断电时要么整行都在、要么完全没有
 
 
 def load_account(name: str, config: AccountConfig | None = None) -> Account:
@@ -129,6 +210,17 @@ def load_account(name: str, config: AccountConfig | None = None) -> Account:
     if entries:
         return Account.from_dict(entries[-1]["state"])
     return Account.open((config or load_config(name)).initial_cash)
+
+
+def next_day(name: str, trading_days: pd.DatetimeIndex) -> pd.Timestamp | None:
+    """账户下一个要处理的交易日。日历里没有时返回 None。"""
+    config = load_config(name)
+    account = load_account(name, config)
+    if account.last_day is None:
+        later = trading_days[trading_days >= pd.Timestamp(config.start)]
+    else:
+        later = trading_days[trading_days > pd.Timestamp(account.last_day)]
+    return later[0] if len(later) else None
 
 
 # ---------------------------------------------------------------- 外部输入
@@ -145,23 +237,34 @@ def read_inputs(name: str, day: str) -> DayInputs:
     return DayInputs(**json.loads(target.read_text(encoding="utf-8")))
 
 
-def write_inputs(name: str, day: str, inputs: DayInputs) -> Path:
-    if day in {e["date"] for e in read_journal(name)}:
-        raise LedgerError(f"{day} 已经处理完并记入日志，不能再改当天的输入")
-    target = inputs_path(name, day)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(asdict(inputs), ensure_ascii=False, indent=2), encoding="utf-8")
-    return target
+def write_inputs(name: str, day: str, inputs: DayInputs, wait: float = 5.0) -> Path:
+    """保存某一天的外部输入。与推进账户用同一把锁：不会出现「显示已登记、其实那一天刚刚记完」的情况。"""
+    config = load_config(name)
+    with account_lock(name, wait=wait):
+        if day in {e["date"] for e in read_journal(name)}:
+            raise LedgerError(f"{day} 已经处理完并记入日志，不能再改当天的输入")
+        if day < config.start:
+            raise LedgerError(f"{day} 早于账户的起始日 {config.start}，这一天不会被处理")
+        target = inputs_path(name, day)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_name(target.name + ".part")
+        partial.write_text(
+            json.dumps(asdict(inputs), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        partial.replace(target)
+        return target
 
 
 # ---------------------------------------------------------------- 推进与核对
 
 
-def make_simulator(
-    config: AccountConfig, market: MarketData, universe: Universe, costs: CostModel
-) -> Simulator:
+def make_simulator(config: AccountConfig, market: MarketData) -> Simulator:
     return Simulator(
-        market, universe, costs, config.build_strategy(universe), SimConfig(**config.sim)
+        market,
+        config.build_universe(),
+        config.build_costs(),
+        config.build_strategy(),
+        SimConfig(**config.sim),
     )
 
 
@@ -179,42 +282,41 @@ def _step(simulator: Simulator, account: Account, day: pd.Timestamp, mode: str, 
             )
         broker_fills = [Fill(**f) for f in (inputs.fills or [])]
     return simulator.step(
-        account, day, broker_fills=broker_fills, deposit=inputs.deposit,
+        account,
+        day,
+        broker_fills=broker_fills,
+        deposit=inputs.deposit,
         adjustment=inputs.adjustment,
-    )  # fmt: skip
+        position_adjustments=inputs.positions,
+    )
 
 
-def advance(
-    name: str,
-    upto: pd.Timestamp,
-    market: MarketData,
-    universe: Universe,
-    costs: CostModel,
-    code: str = "",
-) -> list[dict]:
+def advance(name: str, upto: pd.Timestamp, market: MarketData, code: str = "") -> list[dict]:
     """把账户推进到 upto（含），返回新追加的日志条目。已经处理过的日子不会重算。"""
-    config = load_config(name)
-    account = load_account(name, config)
-    simulator = make_simulator(config, market, universe, costs)
-    first = pd.Timestamp(config.start)
-    after = pd.Timestamp(account.last_day) if account.last_day else first - pd.Timedelta(days=1)
-    days = market.trading_days[(market.trading_days > after) & (market.trading_days <= upto)]
-    days = days[days >= first]
-    added = []
-    for day in days:
-        key = f"{day:%Y-%m-%d}"
-        inputs = read_inputs(name, key)
-        record = _step(simulator, account, day, config.mode, inputs)
-        entry = {
-            "date": key,
-            "record": record.to_dict(),
-            "state": account.to_dict(),
-            "inputs": asdict(inputs),
-            "meta": {"written_at": datetime.now().isoformat(timespec="seconds"), "code": code},
-        }
-        append_journal(name, entry)
-        added.append(entry)
-    return added
+    with account_lock(name):
+        config = load_config(name)
+        account = load_account(name, config)
+        simulator = make_simulator(config, market)
+        first = pd.Timestamp(config.start)
+        after = pd.Timestamp(account.last_day) if account.last_day else first - pd.Timedelta(days=1)
+        days = market.trading_days[(market.trading_days > after) & (market.trading_days <= upto)]
+        days = days[days >= first]
+        added = []
+        for day in days:
+            key = f"{day:%Y-%m-%d}"
+            inputs = read_inputs(name, key)
+            record = _step(simulator, account, day, config.mode, inputs)
+            entry = {
+                "kind": "day",
+                "date": key,
+                "record": record.to_dict(),
+                "state": account.to_dict(),
+                "inputs": asdict(inputs),
+                "meta": {"written_at": datetime.now().isoformat(timespec="seconds"), "code": code},
+            }
+            append_journal(name, entry)
+            added.append(entry)
+        return added
 
 
 @dataclass
@@ -228,18 +330,21 @@ class Mismatch:
         return f"{self.date} {self.field}：日志里是 {self.journal}，重算得到 {self.replay}"
 
 
-def verify(
-    name: str, market: MarketData, universe: Universe, costs: CostModel, limit: int = 10
-) -> list[Mismatch]:
-    """用现在的数据和代码，按日志里记下的输入从头重算一遍，逐日与日志比对。
+def verify(name: str, market: MarketData, limit: int = 10) -> list[Mismatch]:
+    """用现在的数据和代码，按日志里记下的输入重算一遍，逐日与日志比对。
 
     完全一致说明：代码没有用到未来数据、历史数据没有被来源改写、日志没有被改动。
-    不一致时返回最早的若干处差异。
+    不一致时返回最早的若干处差异。做过重新定基的账户从定基那天的状态开始重算。
     """
     config = load_config(name)
     entries = read_journal(name)
-    account = Account.open(config.initial_cash)
-    simulator = make_simulator(config, market, universe, costs)
+    mark = rebase_point(name)
+    if mark is not None:
+        account = Account.from_dict(mark["state"])
+        entries = [e for e in entries if e["date"] > mark["date"]]
+    else:
+        account = Account.open(config.initial_cash)
+    simulator = make_simulator(config, market)
     found: list[Mismatch] = []
     for entry in entries:
         day = pd.Timestamp(entry["date"])
@@ -259,7 +364,29 @@ def verify(
     return found[:limit]
 
 
+def rebase(name: str, reason: str) -> dict:
+    """声明从日志的最后一天起以日志里的状态为准。标记追加在日志末尾，之前的记录原样保留。"""
+    if not reason.strip():
+        raise LedgerError("重新定基必须写明原因")
+    with account_lock(name):
+        entries = read_journal(name)
+        if not entries:
+            raise LedgerError("账户还没有任何记录，不需要重新定基")
+        last = entries[-1]
+        mark = {
+            "kind": "rebase",
+            "date": last["date"],
+            "state": last["state"],
+            "reason": reason.strip(),
+            "written_at": datetime.now().isoformat(timespec="seconds"),
+        }
+        append_journal(name, mark)
+        return mark
+
+
 def _differs(a: object, b: object) -> bool:
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a != b
     if isinstance(a, float) or isinstance(b, float):
         try:
             return abs(float(a) - float(b)) > 1e-9 * max(1.0, abs(float(a)))

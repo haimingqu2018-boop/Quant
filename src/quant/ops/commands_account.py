@@ -43,6 +43,7 @@ def register(app: typer.Typer) -> None:
         frequency: str = typer.Option("weekly", help="weekly 或 monthly"),
     ) -> None:
         """新建一个账户。配置在建账时写定，之后不能改；要换参数就另建一个账户。"""
+        from quant.config import load_costs, load_universe
         from quant.data import calendar
         from quant.paper import ledger
 
@@ -54,7 +55,8 @@ def register(app: typer.Typer) -> None:
             strategy={"lookback": lookback, "top_k": top_k, "frequency": frequency},
         )  # fmt: skip
         try:
-            folder = ledger.create_account(config)
+            # 建账时把当前的标的池和费率写进账户配置，之后不随全局文件变化
+            folder = ledger.create_account(config, load_universe(), load_costs())
         except (ledger.LedgerError, ValueError) as exc:
             _fail(str(exc))
         console.print(
@@ -68,7 +70,7 @@ def register(app: typer.Typer) -> None:
         no_fetch: bool = typer.Option(False, "--no-fetch", help="不联网更新数据"),
     ) -> None:
         """每日流程：更新数据、校验、推进账户、回放核对、出调仓清单和日报。收盘后执行。"""
-        from quant.config import load_costs, load_universe
+        from quant.config import load_universe
         from quant.execution.ticket import load_risk
         from quant.paper import daily, ledger
 
@@ -77,7 +79,7 @@ def register(app: typer.Typer) -> None:
         if not names:
             _fail("还没有任何账户，先用 quant account-create 建一个")
         results, problems, data_report = daily.run_daily(
-            day, names, load_universe(), load_costs(), load_risk(), fetch=not no_fetch
+            day, names, load_universe(), load_risk(), fetch=not no_fetch
         )
         if not no_fetch:
             print_update_report(data_report)
@@ -139,6 +141,12 @@ def register(app: typer.Typer) -> None:
                 f"净值 {record['nav']:.4f}，持仓 {record['positions'] or '无'}",
                 highlight=False,
             )
+            for item_ in state.get("receivables", []):
+                console.print(
+                    f"  应收分红：{item_['symbol']} {item_['amount']:,.2f} 元"
+                    f"（{item_['ex_date']} 除息，账面尚未转入现金）",
+                    highlight=False,
+                )
             for order in state["pending"]:
                 console.print(
                     f"  等待执行：{SIDE[order['side']]} {order['symbol']} {order['quantity']:,}"
@@ -149,33 +157,63 @@ def register(app: typer.Typer) -> None:
     @app.command("account-verify")
     def account_verify(name: str = typer.Argument(..., help="账户名")) -> None:
         """用当前的数据和代码把账户的全部历史重算一遍，与日志逐日比对。"""
-        import pandas as pd
-
-        from quant.config import load_costs, load_universe
-        from quant.market import MarketData
-        from quant.paper import ledger
+        from quant.paper import daily, ledger
 
         entries = ledger.read_journal(name)
         if not entries:
             console.print("账户还没有处理过任何交易日。")
             return
-        universe = load_universe()
-        market = MarketData.load(universe, until=pd.Timestamp(entries[-1]["date"]))
-        found = ledger.verify(name, market, universe, load_costs())
+        import pandas as pd
+
+        market = daily.load_market(name, pd.Timestamp(entries[-1]["date"]))
+        found = ledger.verify(name, market)
         if found:
             for mismatch in found:
                 console.print(f"[red]{mismatch}[/red]", highlight=False)
             raise typer.Exit(code=1)
         console.print(f"[green]{len(entries)} 个交易日全部与日志一致[/green]")
 
+    @app.command("account-rebase")
+    def account_rebase(
+        name: str = typer.Argument(..., help="账户名"),
+        reason: str = typer.Option(..., help="为什么要重新定基（会写进日志）"),
+    ) -> None:
+        """回放核对不一致、并且已经查明原因时：声明从最后一天起以日志里的状态为准。
+
+        之前的记录原样保留，只在日志末尾追加一条标记。之后的核对从这一天的状态开始。
+        """
+        from quant.paper import ledger
+
+        try:
+            mark = ledger.rebase(name, reason)
+        except ledger.LedgerError as exc:
+            _fail(str(exc))
+        console.print(f"已在 {mark['date']} 重新定基。原因：{mark['reason']}", highlight=False)
+
     # ---- 实盘的外部输入
 
     def _live_inputs(name: str, day):
+        """实盘账户某天的外部输入。日期必须是账户下一个要处理的交易日，写错日期等于没有登记。"""
         from quant.paper import ledger
 
-        config = ledger.load_config(name)
+        try:
+            config = ledger.load_config(name)
+            account = ledger.load_account(name, config)
+        except ledger.LedgerError as exc:
+            _fail(str(exc))
         if config.mode != ledger.LIVE:
             _fail(f"{name} 是模拟盘账户，成交由系统自动撮合，不需要导入")
+        if account.last_day and f"{day:%Y-%m-%d}" <= account.last_day:
+            _fail(f"{day:%Y-%m-%d} 已经处理完并记入日志（账面截至 {account.last_day}），不能再改")
+        try:
+            expected = _next_day(config.start, account.last_day)
+        except RuntimeError as exc:  # 交易日历覆盖不到
+            _fail(str(exc))
+        if day != expected:
+            _fail(
+                f"账面截至 {account.last_day or '（还没有开始）'}，下一个要处理的交易日是 "
+                f"{expected:%Y-%m-%d}，不是 {day:%Y-%m-%d}"
+            )
         return ledger, ledger.read_inputs(name, f"{day:%Y-%m-%d}")
 
     @app.command("fills-import")
@@ -187,34 +225,36 @@ def register(app: typer.Typer) -> None:
         day_text: str = typer.Option(None, "--date", help="成交日期，默认今天"),
     ) -> None:
         """导入某个交易日的实际成交。导入后执行 quant run-daily 记账。"""
-        from quant.config import load_costs, load_universe
         from quant.execution import fills as fills_module
-        from quant.market import MarketData
+        from quant.paper import daily
 
         day = _trading_day(day_text)
         ledger, inputs = _live_inputs(name, day)
-        universe, costs = load_universe(), load_costs()
+        config = ledger.load_config(name)
+        universe, costs = config.build_universe(), config.build_costs()
         account = ledger.load_account(name)
-        if account.last_day and f"{day:%Y-%m-%d}" <= account.last_day:
-            _fail(f"{day:%Y-%m-%d} 已经处理完并记入日志（账面截至 {account.last_day}），不能再导入")
-        expected = _next_day(account.last_day or ledger.load_config(name).start, account.last_day)
-        if day != expected:
-            _fail(
-                f"账面截至 {account.last_day}，下一个要处理的交易日是 {expected:%Y-%m-%d}，不是 {day:%Y-%m-%d}"
-            )
         try:
             rows = fills_module.parse_fills(file, day, universe)
         except (fills_module.FillImportError, OSError) as exc:
             _fail(str(exc))
         if not rows:
             _fail(
-                f"文件里没有 {day:%Y-%m-%d} 的成交。当天确实没有成交的话，用 quant fills-none 确认"
+                "文件里没有任何成交记录。当天确实没有成交的话，用 quant fills-none 确认；"
+                "否则检查是不是导出了空文件"
             )
-        market = MarketData.load(universe, until=day)
+        market = daily.load_market(name, day)
         fills = fills_module.consolidate(rows, day, account.pending, market, universe, costs)
-        problems = fills_module.check_against_account(fills, account, universe)
-        if problems:
-            _fail("；".join(problems))
+        # 在账户副本上用正式的记账代码试记一遍（包含当天的除权除息、资金进出、持仓修正）。
+        # 试记要用到当天的行情；收盘后先导入、再跑每日流程时行情还没更新，这时留到记账时再检查
+        checked = any(market.bar(symbol, day) is not None for symbol in universe.symbols)
+        if checked:
+            simulator = ledger.make_simulator(config, market)
+            problem = fills_module.dry_run(simulator, account, fills, day, inputs)
+            if problem:
+                _fail(
+                    f"这些成交记不进账面：{problem}。账面可能与实际不符，先用 quant reconcile 对账"
+                )
+        replaced = len(inputs.fills or [])
         inputs.fills = fills_module.fills_to_dicts(fills)
         try:
             target = ledger.write_inputs(name, f"{day:%Y-%m-%d}", inputs)
@@ -232,16 +272,32 @@ def register(app: typer.Typer) -> None:
                 "按成本模型估算" if "estimated" in fill.source else "文件",
             )  # fmt: skip
         console.print(table)
+        if replaced:
+            console.print(f"[yellow]替换了之前为这一天导入的 {replaced} 笔成交。[/yellow]")
+        if not checked:
+            console.print(
+                "[yellow]当天的行情还没有更新，这些成交能不能记进账面要等记账时才知道。[/yellow]"
+                "记不进去的话 run-daily 会停下并说明原因，改正后重新导入即可。",
+                highlight=False,
+            )
         console.print(f"已保存：{target}。执行 quant run-daily 记账。", highlight=False)
 
     @app.command("fills-none")
     def fills_none(
         name: str = typer.Argument(..., help="账户名"),
         day_text: str = typer.Option(None, "--date", help="日期，默认今天"),
+        discard: bool = typer.Option(
+            False, "--discard", help="这一天已经导入过成交时，确认要把它们作废"
+        ),
     ) -> None:
         """确认某个交易日没有任何成交（没下单，或下了单没成交）。"""
         day = _trading_day(day_text)
         ledger, inputs = _live_inputs(name, day)
+        if inputs.fills and not discard:
+            _fail(
+                f"{day:%Y-%m-%d} 已经导入了 {len(inputs.fills)} 笔成交。"
+                "确实要把它们作废、改成「没有成交」的话，加上 --discard"
+            )
         inputs.fills = []
         try:
             ledger.write_inputs(name, f"{day:%Y-%m-%d}", inputs)
@@ -253,31 +309,119 @@ def register(app: typer.Typer) -> None:
     def cash_flow(
         name: str = typer.Argument(..., help="账户名"),
         deposit: float = typer.Option(
-            0.0, help="转入的金额（转出写负数）。按当日净值折成份额，不影响净值"
+            0.0, help="转入的金额（转出写负数）。按上一交易日收盘的净值折成份额，不影响净值"
         ),
         adjust: float = typer.Option(
             0.0, help="把账面现金修正这么多，使它与券商实际现金一致。计入收益，会影响净值"
         ),
         note: str = typer.Option("", help="说明"),
         day_text: str = typer.Option(None, "--date", help="生效的交易日，默认今天"),
+        force: bool = typer.Option(
+            False, "--force", help="修正金额恰好等于账面的应收分红时，确认这不是分红提前到账"
+        ),
     ) -> None:
-        """登记资金进出或现金修正，在该交易日收盘后生效。"""
+        """登记资金进出或现金修正，在该交易日开盘前生效（当天的买入可以用到转入的钱）。
+
+        同一天可以登记多次，金额累加；登记错了就再登记一笔相反的数。
+        """
+        from itertools import combinations
+
         from quant.paper import ledger
 
         if not deposit and not adjust:
             _fail("--deposit 和 --adjust 至少写一个")
         day = _trading_day(day_text)
         key = f"{day:%Y-%m-%d}"
-        inputs = ledger.read_inputs(name, key)
-        inputs.deposit, inputs.adjustment = inputs.deposit + deposit, inputs.adjustment + adjust
-        inputs.note = "；".join(x for x in (inputs.note, note) if x)
         try:
-            ledger.load_config(name)
+            inputs = ledger.read_inputs(name, key)
+            inputs.deposit, inputs.adjustment = inputs.deposit + deposit, inputs.adjustment + adjust
+            inputs.note = "；".join(x for x in (inputs.note, note) if x)
+            account = ledger.load_account(name)
+            # 转出和负的修正都只能动用现金。按记账时的顺序（先资金进出、后现金修正）用账面现金查一遍，
+            # 免得到了那天记不进去、账户停住
+            cash = account.cash
+            if cash + inputs.deposit < 0:
+                _fail(
+                    f"账面现金只有 {cash:,.2f}，不够转出 {-inputs.deposit:,.2f}。"
+                    "要先卖出持仓，钱到账后再转出"
+                )
+            if cash + inputs.deposit + inputs.adjustment < 0:
+                _fail(f"现金修正 {inputs.adjustment:+,.2f} 之后账面现金为负，登记的数有误")
+            # 分红提前到账造成的差额不能用修正去补：到期时账面自己会把应收转入现金，补了就记了两次
+            amounts = [r.amount for r in account.receivables]
+            groups = (g for n in range(1, len(amounts) + 1) for g in combinations(amounts, n))
+            if adjust > 0 and not force and len(amounts) <= 12:
+                if any(abs(adjust - sum(g)) <= 0.01 for g in groups):
+                    _fail(
+                        f"修正金额 {adjust:,.2f} 正好等于账面上的应收分红。分红提前到账不需要修正："
+                        "账面到期会自动把它转入现金，当天的买入要用到它时也会自动提前转入。"
+                        "确实是别的原因造成的差额，加上 --force"
+                    )
             ledger.write_inputs(name, key, inputs)
         except ledger.LedgerError as exc:
             _fail(str(exc))
         console.print(
             f"已登记 {key}：资金进出合计 {inputs.deposit:+,.2f}，现金修正合计 {inputs.adjustment:+,.2f}",
+            highlight=False,
+        )
+
+    @app.command("position-adjust")
+    def position_adjust(
+        name: str = typer.Argument(..., help="账户名"),
+        position: list[str] = typer.Option(
+            ..., "--position", "-p", help="券商账户里的实际份额，写成 512100=3619，可重复"
+        ),
+        reason: str = typer.Option(..., help="为什么账面与实际不符（会写进日志）"),
+        day_text: str = typer.Option(None, "--date", help="生效的交易日，默认今天"),
+    ) -> None:
+        """把账面的持仓份额改成券商账户里的实际数。只在查明了原因之后用。
+
+        典型的情况是份额折算：账面把不足 1 份的零头舍去，有的基金是进一，会差 1 份。
+        在该交易日开盘前生效（排在当天的除权除息之后），不动现金，差出来的市值计入收益。
+        """
+        from quant.data.symbols import Symbol
+        from quant.paper import ledger
+
+        if not reason.strip():
+            _fail("持仓修正必须写明原因")
+        day = _trading_day(day_text)
+        key = f"{day:%Y-%m-%d}"
+        try:
+            config = ledger.load_config(name)
+            account = ledger.load_account(name, config)
+            inputs = ledger.read_inputs(name, key)
+            universe = config.build_universe()
+            # 差额是对着账面现在的份额算的，所以只能登记在账户下一个要处理的交易日
+            try:
+                expected = _next_day(config.start, account.last_day)
+            except RuntimeError as exc:
+                _fail(str(exc))
+            if day != expected:
+                _fail(f"持仓修正只能登记在账户下一个要处理的交易日 {expected:%Y-%m-%d}，不是 {key}")
+            lines = []
+            for item in position:
+                code, _, quantity = item.partition("=")
+                try:
+                    symbol, actual = str(Symbol.parse(code)), int(quantity)
+                except ValueError:
+                    _fail(f"持仓写成 512100=3619 这种形式：{item!r}")
+                if symbol not in universe.instruments:
+                    _fail(f"{symbol} 不在这个账户的标的池内")
+                if actual < 0:
+                    _fail("份额不能为负")
+                book = account.shares(symbol)
+                inputs.positions[symbol] = actual - book
+                lines.append(f"{symbol}：账面 {book:,} → 实际 {actual:,}（{actual - book:+,}）")
+            inputs.positions = {s: d for s, d in inputs.positions.items() if d}
+            inputs.note = "；".join(x for x in (inputs.note, f"持仓修正：{reason.strip()}") if x)
+            ledger.write_inputs(name, key, inputs)
+        except ledger.LedgerError as exc:
+            _fail(str(exc))
+        for line in lines:
+            console.print(line, highlight=False)
+        console.print(
+            f"已登记，{key} 开盘前生效。差额按账面现在的份额算；"
+            "如果这一天有份额折算，等折算记完账的第二天再修正。",
             highlight=False,
         )
 
@@ -310,21 +454,23 @@ def register(app: typer.Typer) -> None:
         table = Table(title=f"{name} 对账（账面截至 {account.last_day}）")
 
         def fmt(value, signed: bool = False) -> str:
+            if value is None:
+                return "-"
             spec = ("+" if signed else "") + (",.2f" if isinstance(value, float) else ",")
             return format(value, spec)
 
-        for column in ("项目", "账面", "券商", "差额", "结论"):
+        for column in ("项目", "账面", "券商", "差额", "结论", "说明"):
             table.add_column(column, justify="right")
         for row in rows:
             table.add_row(
                 row["item"], fmt(row["book"]), fmt(row["broker"]), fmt(row["diff"], True),
-                "[green]一致[/green]" if row["ok"] else "[red]不一致[/red]",
+                "[green]一致[/green]" if row["ok"] else "[red]不一致[/red]", row["note"],
             )  # fmt: skip
         console.print(table)
         if not all(row["ok"] for row in rows):
             console.print(
-                "现金差额如果来自分红到账时间、利息或费用差异，可以用 quant cash-flow --adjust 修正；"
-                "持仓不一致要先查明原因。",
+                "现金差额如果来自利息或费用与估算不同，可以用 quant cash-flow --adjust 修正；"
+                "分红提前到账不要修正。持仓不一致要先查明原因，查明后用 quant position-adjust 改成实际的数。",
                 highlight=False,
             )
             raise typer.Exit(code=1)
@@ -334,11 +480,11 @@ def register(app: typer.Typer) -> None:
         """汇总历史成交的质量：成交率、相对开盘价的滑点、费率，并与成本假设对照。"""
         import pandas as pd
 
-        from quant.config import load_costs
         from quant.execution import fills as fills_module
         from quant.paper import ledger
 
-        entries, costs = ledger.read_journal(name), load_costs()
+        entries = ledger.read_journal(name)
+        costs = ledger.load_config(name).build_costs()
         frames = []
         new_orders = 0
         for previous, entry in zip(entries, entries[1:], strict=False):

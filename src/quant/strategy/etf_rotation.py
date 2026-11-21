@@ -94,21 +94,29 @@ class EtfRotation:
         ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))  # 并列时按代码排序
         return pd.Series(dict(ranked), dtype="float64")
 
-    def select(self, scores: pd.Series, held: list[str]) -> list[str]:
+    def select(self, scores: pd.Series, held: list[str], slots: int | None = None) -> list[str]:
+        """选出要持有的证券。slots 是可用的名额，默认 top_k。"""
+        slots = self.top_k if slots is None else slots
         qualified = scores[scores > self.min_momentum]
+        if slots <= 0:
+            return []
         if self.hold_rank is None:
-            return list(qualified.index[: self.top_k])
+            return list(qualified.index[:slots])
         keep_zone = set(qualified.index[: self.hold_rank])
-        chosen = [s for s in held if s in keep_zone][: self.top_k]
+        chosen = [s for s in held if s in keep_zone][:slots]
         for symbol in qualified.index:
-            if len(chosen) >= self.top_k:
+            if len(chosen) >= slots:
                 break
             if symbol not in chosen:
                 chosen.append(symbol)
         return chosen
 
     def target_weights(self, view: DataView, held: list[str]) -> dict[str, float]:
-        chosen = self.select(self.scores(view), held)
+        # 持有的证券今天没有行情（停牌或数据未确认）时卖不掉，它继续占一个名额：
+        # 否则会按 top_k 只满额再买，实际持有的只数和仓位都超出设定
+        close = view.close(held) if held else pd.Series(dtype="float64")
+        frozen = [s for s in held if pd.isna(close[s])]
+        chosen = self.select(self.scores(view), held, self.top_k - len(frozen))
         return {symbol: 1.0 / self.top_k for symbol in chosen}
 
 

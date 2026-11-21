@@ -46,11 +46,19 @@ def implied_events(preclose: pd.DataFrame) -> pd.DataFrame:
 
 
 def _suspended_between(
-    prev_date: pd.Timestamp, day: pd.Timestamp, trading_days: pd.DatetimeIndex | None
+    prev_date: pd.Timestamp,
+    day: pd.Timestamp,
+    trading_days: pd.DatetimeIndex | None,
+    bar_days: pd.DatetimeIndex | None,
 ) -> bool:
-    if trading_days is None:
+    """两根行情之间是否真的停牌：中间有交易日，并且这些交易日在任何来源里都没有行情。
+
+    只凭一个来源缺一行不算停牌（那可能只是它漏了数据）。bar_days 是各来源合起来出现过行情的日期。
+    """
+    if trading_days is None or bar_days is None:
         return False
-    return bool(len(trading_days[(trading_days > prev_date) & (trading_days < day)]))
+    between = trading_days[(trading_days > prev_date) & (trading_days < day)]
+    return bool(len(between)) and not len(between.intersection(bar_days))
 
 
 def build_actions(
@@ -60,6 +68,7 @@ def build_actions(
     preclose: pd.DataFrame | None,
     sina_dividend: pd.DataFrame | None,
     trading_days: pd.DatetimeIndex | None = None,
+    bar_days: pd.DatetimeIndex | None = None,
 ) -> pd.DataFrame:
     """三个输入里 None 表示该来源不可用，空表表示该来源说没有事件。"""
     implied = implied_events(preclose) if preclose is not None else None
@@ -87,7 +96,11 @@ def build_actions(
             if float(event.rights_ratio) > 0:
                 notes.append("含配股，暂不支持")
             if implied is not None:
-                match = implied[implied["date"] >= day].head(1)
+                # 只和「除权日当天或之后的第一根行情」配对。除权日当天有行情却没有跳变，
+                # 说明通达信记的日期不对，不能拿更晚的跳变来凑（评审 B 的 F4）
+                later = preclose[preclose["date"] >= day]["date"]
+                first = later.min() if len(later) else None
+                match = implied[implied["date"] == first] if first is not None else implied.head(0)
                 if len(match) and match["date"].iloc[0] not in used_implied:
                     prev, ref = float(match["prev_close"].iloc[0]), float(match["preclose"].iloc[0])
                     expected = (prev - cash) / ratio
@@ -99,7 +112,10 @@ def build_actions(
                         and cash == 0
                         and abs(expected / ref - 1) <= _SUSPENDED_SPLIT_TOL
                         and _suspended_between(
-                            match["prev_date"].iloc[0], match["date"].iloc[0], trading_days
+                            match["prev_date"].iloc[0],
+                            match["date"].iloc[0],
+                            trading_days,
+                            bar_days,
                         )
                     )
                     if abs(expected - ref) <= _reference_tolerance(ref):
@@ -190,6 +206,8 @@ def total_return_factor(close: pd.Series, actions: pd.DataFrame) -> pd.Series:
 
     约定现金分红在除权日按除权参考价再投资：因子在除权日乘上
     拆分比例 × 上一日收盘价 /（上一日收盘价 − 现金分红）。
+    同一根行情上有多个事件生效时（除权日停牌，复牌日一起生效），按除权日先后逐个递推，
+    每处理一个事件就把基准价换成它之后的参考价。
     这只用于计算信号和画基准，账户里的分红按实际现金入账，不用这个因子。
     """
     factor = pd.Series(1.0, index=close.index)
@@ -197,13 +215,15 @@ def total_return_factor(close: pd.Series, actions: pd.DataFrame) -> pd.Series:
         return factor
     previous = close.shift(1)
     step = pd.Series(1.0, index=close.index)
-    for event in actions.itertuples():
+    bases: dict[pd.Timestamp, float] = {}
+    for event in actions.sort_values("ex_date").itertuples():
         later = close.index[close.index >= event.ex_date]
         if not len(later) or later[0] == close.index[0]:
             continue
         day = later[0]
-        base = previous.loc[day]
+        base = bases.get(day, previous.loc[day])
         if not np.isfinite(base) or base <= event.cash_per_share:
             continue
         step.loc[day] *= event.split_ratio * base / (base - event.cash_per_share)
+        bases[day] = (base - event.cash_per_share) / event.split_ratio
     return step.cumprod()

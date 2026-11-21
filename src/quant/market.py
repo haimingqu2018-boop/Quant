@@ -60,6 +60,7 @@ class MarketData:
         self._dates: dict[str, list[pd.Timestamp]] = {}
         self._closes: dict[str, list[float]] = {}
         self._actions: dict[str, list[Action]] = {}
+        self._effective: dict[str, dict[pd.Timestamp, list[Action]]] = {}
         for symbol, frame in bars.items():
             frame = frame.sort_index()
             events = actions.get(symbol, pd.DataFrame(columns=actions_module.COLUMNS))
@@ -87,6 +88,13 @@ class MarketData:
                     events["ex_date"], events["cash_per_share"], events["split_ratio"], strict=True
                 )
             ]
+            # 生效日 → 当天生效的事件（按除权日升序）。还没有等到行情的事件不在里面
+            by_day: dict[pd.Timestamp, list[Action]] = {}
+            for action in self._actions[symbol]:
+                when = self.effective_date(symbol, action.ex_date)
+                if when is not None:
+                    by_day.setdefault(when, []).append(action)
+            self._effective[symbol] = by_day
 
     @classmethod
     def load(
@@ -118,21 +126,56 @@ class MarketData:
 
     def last_close(self, symbol: str, day: pd.Timestamp, inclusive: bool = True) -> float | None:
         """day 当天（inclusive）或之前最近一个有行情的交易日的收盘价。"""
+        found = self.last_bar_on_or_before(symbol, day, inclusive)
+        return self._closes[symbol][found] if found is not None else None
+
+    def last_bar_on_or_before(
+        self, symbol: str, day: pd.Timestamp, inclusive: bool = True
+    ) -> int | None:
+        """最近一根行情在该证券日期列表里的位置；没有则 None。"""
         dates = self._dates.get(symbol)
         if not dates:
             return None
         position = bisect.bisect_right(dates, day) if inclusive else bisect.bisect_left(dates, day)
-        return self._closes[symbol][position - 1] if position > 0 else None
+        return position - 1 if position > 0 else None
 
-    def actions_between(
-        self, symbol: str, after: pd.Timestamp | None, upto: pd.Timestamp
-    ) -> list[Action]:
-        """除权日在 (after, upto] 之间的事件，按日期升序。after 为 None 时只取 upto 当天的。"""
-        events = self._actions.get(symbol)
-        if not events:
+    def effective_date(self, symbol: str, ex_date: pd.Timestamp) -> pd.Timestamp | None:
+        """事件的生效日：除权日当天或之后，这只证券第一个有行情的交易日。还没有这样的行情时为 None。"""
+        dates = self._dates.get(symbol)
+        if not dates:
+            return None
+        position = bisect.bisect_left(dates, ex_date)
+        return dates[position] if position < len(dates) else None
+
+    def last_bar_date(self, symbol: str, day: pd.Timestamp) -> pd.Timestamp | None:
+        """day 当天或之前最后一根行情的日期；没有则 None。"""
+        found = self.last_bar_on_or_before(symbol, day)
+        return self._dates[symbol][found] if found is not None else None
+
+    def pending_actions(self, symbol: str, asof: pd.Timestamp, upto: pd.Timestamp) -> list[Action]:
+        """截至 asof 还没有生效、除权日不晚于 upto 的事件，按除权日升序。
+
+        也就是除权日在「asof 当天或之前最后一根行情」之后的那些：它们会在下一根行情那天一起生效。
+        """
+        last = self.last_bar_date(symbol, asof)
+        if last is None:
             return []
-        low = after if after is not None else upto - pd.Timedelta(days=1)
-        return [e for e in events if low < e.ex_date <= upto]
+        return [e for e in self._actions.get(symbol, ()) if last < e.ex_date <= upto]
+
+    def effective_actions(
+        self, symbol: str, after: pd.Timestamp | None, day: pd.Timestamp
+    ) -> list[Action]:
+        """生效日在 (after, day] 内的事件，按除权日升序。after 为 None 时只取恰好在 day 生效的。
+
+        除权日停牌时，持仓和估值要等到复牌那天再一起调整，否则份额已折算而价格还是除权前的，
+        净值会翻倍（评审 B 的 F1）。
+        """
+        by_day = self._effective.get(symbol)
+        if not by_day:
+            return []
+        if after is None:
+            return by_day.get(day, [])
+        return [e for when, events in by_day.items() if after < when <= day for e in events]
 
     def first_bar(self, symbol: str) -> pd.Timestamp | None:
         dates = self._dates.get(symbol)
@@ -153,8 +196,11 @@ class MarketData:
                 else f"{symbol}:{bar.open:.4f},{bar.high:.4f},{bar.low:.4f},{bar.close:.4f},"
                 f"{bar.volume:.0f}"
             )
-            for event in self.actions_between(symbol, None, day):
-                parts.append(f"{symbol}:x{event.cash_per_share:.6f},{event.split_ratio:.8f}")
+            for event in self.effective_actions(symbol, None, day):
+                parts.append(
+                    f"{symbol}:x{event.ex_date:%Y%m%d},{event.cash_per_share:.6f},"
+                    f"{event.split_ratio:.8f}"
+                )
         return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
 
     # ---- 策略

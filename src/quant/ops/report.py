@@ -48,6 +48,19 @@ def _positions_html(entry: dict, market: MarketData, names: dict, day: pd.Timest
             "",
         ]
     )
+    # 已除息、账面还没转入现金的分红。它算在总资产里，但到账前不能用来买入
+    for item in state.get("receivables", []):
+        rows.append(
+            [
+                f"应收分红 {item['symbol']}（{item['ex_date']} 除息）",
+                "",
+                "",
+                h.num(item["amount"]),
+                h.pct(item["amount"] / equity if equity else 0, 1),
+                "",
+                "",
+            ]
+        )
     return h.table(["持仓", "数量", "收盘价", "市值", "占比", "浮动盈亏", "盈亏比例"], rows, (5, 6))
 
 
@@ -96,11 +109,11 @@ def _ticket_html(ticket: Ticket | None, mode: str) -> str:
 
 def _scores_html(config: ledger.AccountConfig, market: MarketData, universe: Universe,
                  day: pd.Timestamp, names: dict, held: list[str]) -> str:  # fmt: skip
-    strategy = config.build_strategy(universe)
+    strategy = config.build_strategy()
     scores = strategy.scores(market.view(day))
     if scores.empty:
         return ""
-    chosen = set(strategy.select(scores, held))
+    chosen = set(strategy.target_weights(market.view(day), held))
     is_signal = strategy.is_signal_day(day)
     mark = "入选" if is_signal else "若今天是信号日则入选"
     rows = [
@@ -126,7 +139,6 @@ def _scores_html(config: ledger.AccountConfig, market: MarketData, universe: Uni
 def build_report(
     name: str,
     market: MarketData,
-    universe: Universe,
     *,
     problems: list,
     mismatches: list,
@@ -136,6 +148,7 @@ def build_report(
     update_notes: list[str] | None = None,
 ) -> Path:
     config = ledger.load_config(name)
+    universe = config.build_universe()
     entries = ledger.read_journal(name)
     parts = [f"<h1>{h.esc(name)}：{MODE[config.mode]}日报</h1>"]
     strategy = config.strategy
@@ -173,7 +186,7 @@ def build_report(
         parts.append(_positions_html(last, market, names, day))
         parts.append("<h3>今日成交</h3>" + _fills_html(record, names))
         if record["rejected"]:
-            rows = [[f"{r['symbol']} {names.get(r['symbol'], '')}", SIDE[r["side"]], f"{r['quantity']:,}", r["reason"]]
+            rows = [[f"{r['symbol']} {names.get(r['symbol'], '')}", SIDE.get(r["side"], "—"), f"{r['quantity']:,}", r["reason"]]
                     for r in record["rejected"]]  # fmt: skip
             parts.append(
                 "<h3>未成交或有出入的委托</h3>"
@@ -185,9 +198,22 @@ def build_report(
                 if e["type"] == "dividend":
                     rows.append(
                         [
-                            "现金分红",
+                            "现金分红（应收）",
                             e["symbol"],
-                            f"每份 {e['per_share']} 元，共 {e['amount']:,.2f} 元",
+                            f"每份 {e['per_share']} 元，共 {e['amount']:,.2f} 元，"
+                            f"记账后第 {e['lag']} 个交易日转入现金",
+                        ]
+                    )
+                elif e["type"] == "dividend_received":
+                    kind = "分红到账（提前）" if e.get("early") else "分红到账"
+                    tail = "：当天的买入用到了它，说明钱已经到了" if e.get("early") else ""
+                    rows.append([kind, "", f"{e['amount']:+,.2f} 元转入现金{tail}"])
+                elif e["type"] == "position_adjustment":
+                    rows.append(
+                        [
+                            "持仓修正",
+                            e["symbol"],
+                            f"{e['before']:,} 份 → {e['after']:,} 份（{e['delta']:+,}）",
                         ]
                     )
                 elif e["type"] == "split":

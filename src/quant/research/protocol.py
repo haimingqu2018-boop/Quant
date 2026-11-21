@@ -12,6 +12,7 @@ import subprocess
 import tomllib
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -81,9 +82,12 @@ def trials_path() -> Path:
     return paths.project_root() / "research" / "trials.jsonl"
 
 
+@lru_cache(maxsize=1)
 def code_version() -> str:
+    """当前代码的版本号（Git 提交）。一次运行里只查一次：每次都要启动两个 git 进程。"""
     try:
-        root = paths.project_root()
+        # 代码所在的目录，不随 QUANT_HOME 变（那只是数据和配置的位置）
+        root = Path(__file__).resolve().parents[3]
         rev = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"], cwd=root, capture_output=True, text=True
         ).stdout.strip()

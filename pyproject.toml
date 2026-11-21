@@ -1,0 +1,53 @@
+[project]
+name = "quant"
+version = "0.1.0"
+description = "A 股中低频量化：研究、回测、模拟盘"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pandas>=2.2",
+    "numpy",
+    "pyarrow",
+    "duckdb",
+    "typer",
+    "requests",
+    # 数据源（全部免费）
+    "baostock",
+    "akshare",
+]
+
+[project.scripts]
+quant = "quant.ops.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+]
+# 仅用于数据源体检的备选库，默认不安装：uv run --group probe quant probe-sources
+probe = [
+    "mootdx",
+    "efinance",
+    "adata",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+# typer 的参数声明就是写在默认值里的
+extend-immutable-calls = ["typer.Option", "typer.Argument"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "network: 需要访问外部数据源，默认不运行；用 -m network 单独运行",
+]
+addopts = "-m 'not network'"

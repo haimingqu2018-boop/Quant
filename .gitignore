@@ -1,0 +1,23 @@
+# 环境与缓存
+/.venv/
+/.cache/
+/.tools/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# 数据与运行结果体积大、可重建，不入库。
+# 前面的斜杠不能省：不带斜杠的 data/ 会把 src/quant/data/ 这个代码目录也一起忽略掉
+/data/
+/runs/
+/logs/
+
+# 本机私有配置（账号、令牌等）
+/config/local.toml
+.env
+
+# 编辑器
+.vscode/
+.idea/
+.ipynb_checkpoints/

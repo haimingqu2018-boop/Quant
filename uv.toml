@@ -1,0 +1,10 @@
+# uv 的项目级设置。存在本文件时，pyproject.toml 里的 [tool.uv] 不生效，相关设置都写在这里。
+
+# C 盘空间不足，缓存放在项目目录内（与 .venv 同盘，安装时可硬链接，不重复占空间）
+cache-dir = ".cache/uv"
+
+# pypi.org 在本机网络下很慢，默认走国内镜像
+[[index]]
+name = "aliyun"
+url = "https://mirrors.aliyun.com/pypi/simple/"
+default = true

@@ -63,8 +63,8 @@ def query(call: Callable[[], Any], retries: int = _RETRIES, pause: float = 2.0) 
     raise RuntimeError(f"重试 {retries} 次后仍失败：{last}")
 
 
-def _history(bs: Any, symbol: Symbol, start: date | None, end: date | None) -> pd.DataFrame:
-    frame = query(
+def _history_all(bs: Any, symbol: Symbol, start: date | None, end: date | None) -> pd.DataFrame:
+    return query(
         lambda: bs.query_history_k_data_plus(
             symbol.baostock,
             _FIELDS,
@@ -74,7 +74,11 @@ def _history(bs: Any, symbol: Symbol, start: date | None, end: date | None) -> p
             adjustflag="3",  # 不复权
         )
     )
+
+
+def _history(bs: Any, symbol: Symbol, start: date | None, end: date | None) -> pd.DataFrame:
     # 停牌日也有一行（价格沿用前收、无成交），其他来源没有这一行，这里去掉以便对齐
+    frame = _history_all(bs, symbol, start, end)
     return frame[frame["tradestatus"] == "1"]
 
 
@@ -99,14 +103,16 @@ def fetch_daily(
 
 def fetch_daily_and_preclose(
     symbol: Symbol, kind: str, bs: Any
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """一次查询同时得到日线和前收盘价序列。
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """一次查询同时得到日线、前收盘价序列和停牌日。
 
     除权除息日的前收盘价是调整后的参考价，与上一交易日收盘价不相等就说明当天有事件。
+    停牌日用来区分「当天没有行情是因为停牌」和「数据没取到」。
     """
     if kind == "cbond":
         raise LookupError("BaoStock 不提供可转债日线")
-    frame = _history(bs, symbol, None, None)
+    everything = _history_all(bs, symbol, None, None)
+    frame = everything[everything["tradestatus"] == "1"]
     if frame.empty:
         raise LookupError(f"BaoStock 没有返回 {symbol} 的数据")
     preclose = pd.DataFrame(
@@ -116,7 +122,14 @@ def fetch_daily_and_preclose(
             "preclose": pd.to_numeric(frame["preclose"], errors="coerce"),
         }
     )
-    return finalize_daily(frame, str(symbol), NAME), preclose.dropna().reset_index(drop=True)
+    suspended = pd.DataFrame(
+        {"date": pd.to_datetime(everything.loc[everything["tradestatus"] == "0", "date"])}
+    ).reset_index(drop=True)
+    return (
+        finalize_daily(frame, str(symbol), NAME),
+        preclose.dropna().reset_index(drop=True),
+        suspended,
+    )
 
 
 def fetch_basic(symbols: list[Symbol], bs: Any) -> pd.DataFrame:

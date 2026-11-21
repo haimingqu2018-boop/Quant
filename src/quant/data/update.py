@@ -84,9 +84,10 @@ def update_raw(universe: Universe, report: UpdateReport, use_package: bool = Tru
 
         def bao_daily(symbol: Symbol, kind: str) -> pd.DataFrame:
             # 同一次查询顺带得到前收盘价序列，用来核对除权除息
-            frame, preclose = bao.fetch_daily_and_preclose(symbol, kind, bs)
+            frame, preclose, suspended = bao.fetch_daily_and_preclose(symbol, kind, bs)
             if kind != "index":
                 store.write_reference("preclose", str(symbol), preclose)
+                store.write_reference("suspended", str(symbol), suspended)
                 refs(symbol)["baostock_preclose"] = len(preclose)
             return frame
 

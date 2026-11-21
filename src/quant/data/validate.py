@@ -11,7 +11,7 @@ from datetime import date
 import pandas as pd
 
 from quant.config import Universe
-from quant.data import actions, calendar, curate
+from quant.data import actions, calendar, curate, store
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,18 @@ def validate(
         ok = frame[frame["status"] == curate.OK]
         last = frame["date"].max()
         if last < expected:
-            add(level, symbol, f"数据只到 {last:%Y-%m-%d}，应当到 {expected:%Y-%m-%d}")
+            # 缺的这几天如果 BaoStock 明确标为停牌，就不是数据问题
+            gap = days[days > last]
+            halted = store.read_reference("suspended", symbol)
+            halted_days = set(halted["date"]) if halted is not None else set()
+            if len(gap) and all(d in halted_days for d in gap):
+                add(
+                    "warning",
+                    symbol,
+                    f"{gap[0]:%Y-%m-%d} 起停牌，最后一个有行情的交易日是 {last:%Y-%m-%d}",
+                )
+            else:
+                add(level, symbol, f"数据只到 {last:%Y-%m-%d}，应当到 {expected:%Y-%m-%d}")
         else:
             today = frame[frame["date"] == expected].iloc[0]
             if today["status"] != curate.OK:
@@ -82,12 +93,16 @@ def validate(
         if len(ok):
             span = days[(days >= ok["date"].min()) & (days <= expected)]
             missing = span.difference(pd.DatetimeIndex(frame["date"]))
+            # BaoStock 明确标为停牌的日子不是数据问题，不必每天提醒
+            halted = store.read_reference("suspended", symbol)
+            if halted is not None:
+                missing = missing.difference(pd.DatetimeIndex(halted["date"]))
             if len(missing):
                 sample = "、".join(d.strftime("%Y-%m-%d") for d in missing[-3:])
                 add(
                     "warning",
                     symbol,
-                    f"上市以来有 {len(missing)} 个交易日没有任何来源的数据（停牌或缺失）：{sample}",
+                    f"上市以来有 {len(missing)} 个交易日既没有行情、也没有停牌记录：{sample}",
                 )
 
         if is_benchmark:

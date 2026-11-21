@@ -91,6 +91,7 @@ class Simulator:
         day: pd.Timestamp,
         broker_fills: list[Fill] | None = None,
         deposit: float = 0.0,
+        adjustment: float = 0.0,
         allow_signal: bool = True,
     ) -> DayRecord:
         """推进一个交易日。broker_fills 不为 None 时用真实成交代替模拟撮合。"""
@@ -104,9 +105,13 @@ class Simulator:
         if broker_fills is None:
             fills, rejected = self._execute(account, day)
         else:
-            fills, rejected = self._apply_broker_fills(account, broker_fills), []
-            account.pending = []
+            fills, rejected = self._apply_broker_fills(account, broker_fills)
 
+        if adjustment:
+            # 账面现金与券商实际现金的差额修正（分红到账时间、利息、费用差异等）。
+            # 它改变净值，不改变份额：这些钱是账户自己挣到或花掉的，不是外部投入
+            account.cash = round(account.cash + adjustment, 2)
+            events.append({"type": "adjustment", "amount": adjustment})
         equity, stale = self.equity(account, day)
         nav = equity / account.units
         if deposit:
@@ -265,7 +270,10 @@ class Simulator:
         account.pending = remaining
         return fills, rejected
 
-    def _apply_broker_fills(self, account: Account, broker_fills: list[Fill]) -> list[Fill]:
+    def _apply_broker_fills(
+        self, account: Account, broker_fills: list[Fill]
+    ) -> tuple[list[Fill], list[dict]]:
+        """记入真实成交。没有成交完的委托按剩余数量顺延，与模拟撮合的做法一致。"""
         applied = []
         for fill in sorted(broker_fills, key=lambda f: (f.side != rules.SELL, f.symbol)):
             instrument = self.universe.instruments.get(fill.symbol)
@@ -273,7 +281,29 @@ class Simulator:
                 raise ValueError(f"成交记录里的 {fill.symbol} 不在标的池内")
             account.apply_fill(fill, instrument.t0)
             applied.append(fill)
-        return applied
+        done: dict[tuple[str, str], int] = {}
+        for fill in applied:
+            done[(fill.symbol, fill.side)] = done.get((fill.symbol, fill.side), 0) + fill.quantity
+        remaining, notes = [], []
+        for order in account.pending:
+            filled = min(done.get((order.symbol, order.side), 0), order.quantity)
+            done[(order.symbol, order.side)] = done.get((order.symbol, order.side), 0) - filled
+            if order.side == rules.SELL and order.close_position:
+                left = account.shares(order.symbol)
+            else:
+                left = order.quantity - filled
+                if order.side == rules.SELL:
+                    left = min(left, account.shares(order.symbol))
+            if left > 0:
+                remaining.append(Order(**{**asdict(order), "quantity": left}))
+                notes.append({"symbol": order.symbol, "side": order.side, "quantity": left,
+                              "reason": "实际没有成交完，其余顺延"})  # fmt: skip
+        for (symbol, side), extra in sorted(done.items()):
+            if extra > 0:
+                notes.append({"symbol": symbol, "side": side, "quantity": extra,
+                              "reason": "计划外的成交（不在调仓清单里，或数量超出）"})  # fmt: skip
+        account.pending = remaining
+        return applied, notes
 
     def equity(self, account: Account, day: pd.Timestamp) -> tuple[float, list[str]]:
         """总资产，以及当天没有行情、只能按上一个收盘价估值的持仓。"""

@@ -1,0 +1,244 @@
+"""账户日报：一个自包含的 HTML 文件，回答「今天发生了什么、明天要做什么、有没有需要处理的问题」。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+
+import pandas as pd
+
+from quant import paths
+from quant.backtest import metrics
+from quant.config import Universe
+from quant.execution.ticket import Ticket
+from quant.market import MarketData
+from quant.ops import html as h
+from quant.paper import ledger
+
+SIDE = {"buy": "买入", "sell": "卖出"}
+MODE = {"paper": "模拟盘", "live": "实盘（人工下单）"}
+
+
+def reports_dir(name: str) -> Path:
+    return paths.project_root() / "reports" / name
+
+
+def _positions_html(entry: dict, market: MarketData, names: dict, day: pd.Timestamp) -> str:
+    state, record = entry["state"], entry["record"]
+    equity = record["equity"]
+    rows = []
+    for symbol, position in state["positions"].items():
+        price = market.last_close(symbol, day) or 0.0
+        value = position["shares"] * price
+        pnl = value - position["cost"]
+        stale = "（停牌，按最近收盘价）" if symbol in record["stale"] else ""
+        rows.append([
+            f"{symbol} {names.get(symbol, '')}{stale}", f"{position['shares']:,}", h.num(price, 3),
+            h.num(value), h.pct(value / equity if equity else 0, 1),
+            (h.num(pnl), pnl), (h.pct(pnl / position["cost"] if position["cost"] else 0), pnl),
+        ])  # fmt: skip
+    rows.append(
+        [
+            "现金",
+            "",
+            "",
+            h.num(state["cash"]),
+            h.pct(state["cash"] / equity if equity else 0, 1),
+            "",
+            "",
+        ]
+    )
+    return h.table(["持仓", "数量", "收盘价", "市值", "占比", "浮动盈亏", "盈亏比例"], rows, (5, 6))
+
+
+def _fills_html(record: dict, names: dict) -> str:
+    if not record["fills"]:
+        return '<p class="muted">今天没有成交。</p>'
+    rows = [
+        [f"{f['symbol']} {names.get(f['symbol'], '')}", SIDE[f["side"]], f"{f['quantity']:,}",
+         h.num(f["price"], 4), h.num(f["amount"]),
+         h.num(f["commission"] + f["stamp_duty"] + f["transfer_fee"]),
+         h.num(f["open_price"], 3) if f["open_price"] else "-",
+         "模拟" if f["source"] == "sim" else ("实际成交（费用为估算）" if "estimated" in f["source"] else "实际成交")]
+        for f in record["fills"]
+    ]  # fmt: skip
+    return h.table(["成交", "方向", "数量", "成交价", "金额", "费用", "当日开盘价", "来源"], rows)
+
+
+def _ticket_html(ticket: Ticket | None, mode: str) -> str:
+    if ticket is None or not ticket.lines:
+        return '<p class="muted">下一个交易日没有要执行的委托。</p>'
+    rows = [
+        [f"{line.symbol[:6]} {line.name}", SIDE[line.side], f"{line.quantity:,}",
+         h.num(line.reference_price, 3), h.num(line.limit_price, 3), h.num(line.amount), line.note]
+        for line in ticket.lines
+    ]  # fmt: skip
+    out = []
+    for reason in ticket.blocked:
+        out.append(f'<p class="warn"><b>不出清单：</b>{h.esc(reason)}</p>')
+    for warning in ticket.warnings:
+        out.append(f'<p class="warn">{h.esc(warning)}</p>')
+    title = f"{ticket.trade_date} 开盘执行（信号日 {ticket.signal_date}）"
+    if mode == ledger.PAPER:
+        title += "。模拟盘按次日开盘价自动撮合，不需要操作"
+    elif ticket.blocked:
+        title += "。以下内容仅供参考，不要照此下单"
+    out.append(f"<p>{h.esc(title)}</p>")
+    out.append(
+        h.table(
+            ["证券", "方向", "数量", "信号日收盘价", "建议限价", "估算金额", "备注"],
+            rows,
+            css="text",
+        )
+    )
+    return "".join(out)
+
+
+def _scores_html(config: ledger.AccountConfig, market: MarketData, universe: Universe,
+                 day: pd.Timestamp, names: dict, held: list[str]) -> str:  # fmt: skip
+    strategy = config.build_strategy(universe)
+    scores = strategy.scores(market.view(day))
+    if scores.empty:
+        return ""
+    chosen = set(strategy.select(scores, held))
+    rows = [
+        [str(i), f"{symbol} {names.get(symbol, '')}", universe.instruments[symbol].asset_class,
+         (h.pct(score), score), "入选" if symbol in chosen else ("持有中" if symbol in held else "")]
+        for i, (symbol, score) in enumerate(scores.items(), 1)
+    ]  # fmt: skip
+    return (
+        f"<h3>动量排名（过去 {strategy.lookback} 个交易日的复权涨幅，截至 {day:%Y-%m-%d} 收盘）</h3>"
+        + h.table(["名次", "证券", "资产类别", "涨幅", ""], rows, (3,))
+    )
+
+
+def build_report(
+    name: str,
+    market: MarketData,
+    universe: Universe,
+    *,
+    problems: list,
+    mismatches: list,
+    ticket: Ticket | None,
+    names: dict[str, str],
+    halted: str = "",
+    update_notes: list[str] | None = None,
+) -> Path:
+    config = ledger.load_config(name)
+    entries = ledger.read_journal(name)
+    parts = [f"<h1>{h.esc(name)}：{MODE[config.mode]}日报</h1>"]
+    strategy = config.strategy
+    parts.append(
+        f'<p class="muted">生成于 {datetime.now():%Y-%m-%d %H:%M}。策略：ETF 动量轮动，'
+        f"回看 {strategy.get('lookback')} 个交易日，持有 {strategy.get('top_k', 1)} 只，"
+        f"{'每周' if strategy.get('frequency', 'weekly') == 'weekly' else '每月'}调仓。"
+        "本报告不构成投资建议。</p>"
+    )
+    if halted:
+        parts.append(f'<p class="warn"><b>今天的流程没有执行完：</b>{h.esc(halted)}</p>')
+    errors = [p for p in problems if p.level == "error"]
+    if errors or mismatches:
+        items = "".join(f"<li>{h.esc(p)}</li>" for p in errors)
+        items += "".join(f"<li>回放核对不一致：{h.esc(m)}</li>" for m in mismatches)
+        parts.append(
+            f'<section class="card"><h3 class="fail">需要处理</h3><ul>{items}</ul></section>'
+        )
+
+    if entries:
+        last = entries[-1]
+        record, day = last["record"], pd.Timestamp(last["date"])
+        nav = ledger.nav_series(entries, config.start)
+        summary = metrics.summarize(nav)
+        previous = entries[-2]["record"]["nav"] if len(entries) > 1 else 1.0
+        parts.append(f"<h2>{last['date']} 收盘</h2>")
+        parts.append(h.kpis([
+            ("总资产（元）", h.num(record["equity"])),
+            ("当日涨跌", h.pct(record["nav"] / previous - 1)),
+            ("累计收益", h.pct(record["nav"] - 1)),
+            ("最大回撤", h.pct(summary.get("max_drawdown", 0.0))),
+            ("累计投入本金（元）", h.num(last["state"]["contributed"])),
+            ("已运行交易日", str(len(entries))),
+        ]))  # fmt: skip
+        parts.append(_positions_html(last, market, names, day))
+        parts.append("<h3>今日成交</h3>" + _fills_html(record, names))
+        if record["rejected"]:
+            rows = [[f"{r['symbol']} {names.get(r['symbol'], '')}", SIDE[r["side"]], f"{r['quantity']:,}", r["reason"]]
+                    for r in record["rejected"]]  # fmt: skip
+            parts.append(
+                "<h3>未成交或有出入的委托</h3>"
+                + h.table(["证券", "方向", "数量", "原因"], rows, css="text")
+            )
+        if record["events"]:
+            rows = []
+            for e in record["events"]:
+                if e["type"] == "dividend":
+                    rows.append(
+                        [
+                            "现金分红",
+                            e["symbol"],
+                            f"每份 {e['per_share']} 元，共 {e['amount']:,.2f} 元",
+                        ]
+                    )
+                elif e["type"] == "split":
+                    rows.append(
+                        [
+                            "份额折算",
+                            e["symbol"],
+                            f"比例 {e['ratio']}，{e['before']:,} 份 → {e['after']:,} 份",
+                        ]
+                    )
+                elif e["type"] == "deposit":
+                    rows.append(["资金进出", "", f"{e['amount']:+,.2f} 元"])
+                else:
+                    rows.append(["现金修正", "", f"{e['amount']:+,.2f} 元"])
+            parts.append("<h3>今日事件</h3>" + h.table(["类型", "证券", "内容"], rows, css="text"))
+        parts.append("<h2>下一个交易日</h2>" + _ticket_html(ticket, config.mode))
+        parts.append(
+            _scores_html(config, market, universe, day, names, sorted(last["state"]["positions"]))
+        )
+
+        if len(entries) > 1:
+            parts.append("<h2>运行以来</h2>")
+            series = {"账户净值": nav}
+            bench = market.bars.get(universe.benchmark)
+            if bench is not None:
+                closes = bench["close"]
+                base = closes[closes.index < pd.Timestamp(config.start)]
+                window = closes[
+                    (closes.index >= pd.Timestamp(config.start)) & (closes.index <= day)
+                ]
+                if len(base) and len(window):
+                    series["沪深300 指数（不含分红）"] = pd.concat(
+                        [pd.Series([1.0], index=[nav.index[0]]), window / base.iloc[-1]]
+                    )
+            parts.append(h.line_chart(series, title="净值"))
+            fees = sum(f["commission"] + f["stamp_duty"] + f["transfer_fee"]
+                       for e in entries for f in e["record"]["fills"])  # fmt: skip
+            trades = sum(len(e["record"]["fills"]) for e in entries)
+            parts.append(
+                f'<p class="muted">累计成交 {trades} 笔，费用 {fees:,.2f} 元；'
+                f"年化波动 {h.pct(summary.get('annual_volatility'))}。</p>"
+            )
+        check = "回放核对：用当前的数据和代码把全部历史重算了一遍，"
+        check += (
+            "与日志完全一致。" if not mismatches else f"发现 {len(mismatches)} 处不一致，见上。"
+        )
+        parts.append(f'<p class="muted">{check}</p>')
+    else:
+        parts.append('<p class="muted">账户还没有处理过任何交易日。</p>')
+
+    warnings = [p for p in problems if p.level != "error"]
+    notes = [*(update_notes or []), *[str(p) for p in warnings]]
+    if notes:
+        parts.append(
+            "<h2>数据提醒</h2><ul>" + "".join(f"<li>{h.esc(n)}</li>" for n in notes) + "</ul>"
+        )
+
+    folder = reports_dir(name)
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = entries[-1]["date"] if entries else f"{datetime.now():%Y-%m-%d}"
+    content = h.page(f"{name} 日报 {stamp}", "".join(parts))
+    target = folder / f"{stamp}.html"
+    target.write_text(content, encoding="utf-8")
+    (folder / "latest.html").write_text(content, encoding="utf-8")
+    return target

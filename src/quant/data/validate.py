@@ -1,0 +1,120 @@
+"""数据校验：决定当天的数据能不能用来算信号。
+
+返回的问题分两级：error 表示当天流程必须停下，不产生信号；warning 只进日报。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+import pandas as pd
+
+from quant.config import Universe
+from quant.data import actions, calendar, curate
+
+
+@dataclass(frozen=True)
+class Problem:
+    level: str  # error | warning
+    subject: str
+    message: str
+
+    def __str__(self) -> str:
+        return f"[{'错误' if self.level == 'error' else '提醒'}] {self.subject}：{self.message}"
+
+
+def has_errors(problems: list[Problem]) -> bool:
+    return any(p.level == "error" for p in problems)
+
+
+def validate(
+    universe: Universe,
+    asof: date,
+    failures: dict[str, dict[str, int | str]] | None = None,
+    recent_days: int = 250,
+) -> list[Problem]:
+    problems: list[Problem] = []
+
+    def add(level: str, subject: str, message: str) -> None:
+        problems.append(Problem(level, subject, message))
+
+    try:
+        expected = calendar.latest_trading_day(asof)
+        days = calendar.trading_days(end=expected)
+    except calendar.CalendarError as exc:
+        return [Problem("error", "交易日历", str(exc))]
+    recent_start = days[-recent_days] if len(days) > recent_days else days[0]
+
+    for symbol in [*universe.symbols, universe.benchmark]:
+        is_benchmark = symbol == universe.benchmark
+        level = "warning" if is_benchmark else "error"
+        frame = curate.read_curated(symbol, only_ok=False)
+        frame = frame[frame["date"] <= expected]
+        if frame.empty:
+            add(level, symbol, "清洗层没有数据")
+            continue
+        ok = frame[frame["status"] == curate.OK]
+        last = frame["date"].max()
+        if last < expected:
+            add(level, symbol, f"数据只到 {last:%Y-%m-%d}，应当到 {expected:%Y-%m-%d}")
+        else:
+            today = frame[frame["date"] == expected].iloc[0]
+            if today["status"] != curate.OK:
+                add(
+                    level,
+                    symbol,
+                    f"{expected:%Y-%m-%d} 的数据未获确认（{today['status']}，"
+                    f"{int(today['n_sources'])} 个来源，{int(today['n_agree'])} 个一致）",
+                )
+        pending = frame[(frame["status"] != curate.OK) & (frame["date"] < expected)]
+        recent_pending = pending[pending["date"] >= recent_start]
+        if len(recent_pending):
+            sample = "、".join(d.strftime("%Y-%m-%d") for d in recent_pending["date"].tail(3))
+            add(
+                "warning",
+                symbol,
+                f"近 {recent_days} 个交易日里有 {len(recent_pending)} 天待查：{sample}",
+            )
+        if len(pending) > len(recent_pending):
+            add("warning", symbol, f"更早的历史里有 {len(pending) - len(recent_pending)} 天待查")
+
+        if len(ok):
+            span = days[(days >= ok["date"].min()) & (days <= expected)]
+            missing = span.difference(pd.DatetimeIndex(frame["date"]))
+            if len(missing):
+                sample = "、".join(d.strftime("%Y-%m-%d") for d in missing[-3:])
+                add(
+                    "warning",
+                    symbol,
+                    f"上市以来有 {len(missing)} 个交易日没有任何来源的数据（停牌或缺失）：{sample}",
+                )
+
+        if is_benchmark:
+            continue
+        instrument = universe.instruments[symbol]
+        events = actions.read_actions(symbol)
+        events = events[events["ex_date"] <= expected]
+        unresolved = events[events["status"] != actions.OK]
+        if len(unresolved):
+            sample = "、".join(d.strftime("%Y-%m-%d") for d in unresolved["ex_date"].tail(3))
+            add("error", symbol, f"有 {len(unresolved)} 条除权除息记录未获确认：{sample}")
+        if len(ok) >= 2 and ok["date"].iloc[-1] == expected:
+            previous, current = ok.iloc[-2], ok.iloc[-1]
+            if not (events["ex_date"] == expected).any():
+                change = current["close"] / previous["close"] - 1
+                limit = instrument.limit_pct(expected.date())
+                if abs(change) > limit + 0.002:
+                    add(
+                        "error",
+                        symbol,
+                        f"当日涨跌幅 {change:.2%} 超过涨跌幅限制 {limit:.0%}，数据可疑",
+                    )
+
+        if failures is not None:
+            failed = {k for k, v in failures.get(symbol, {}).items() if isinstance(v, str)}
+            if {"tdx_xdxr", "baostock_preclose"} <= failed:
+                add("error", symbol, "除权除息的两个来源今天都没取到，无法判断当天是否有除权除息")
+            elif failed:
+                add("warning", symbol, "配套数据来源未取到：" + "、".join(sorted(failed)))
+    return problems

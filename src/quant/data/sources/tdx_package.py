@@ -120,4 +120,9 @@ def fetch_daily(
             data = archive.read(member)
         except KeyError:
             raise LookupError(f"日线包里没有 {symbol}") from None
-    return finalize_daily(parse_day(data, kind), str(symbol), NAME, start, end)
+    frame = parse_day(data, kind)
+    if kind != "index":
+        # 停牌日包里有一条占位记录（成交量为 0，开高低收都等于前收盘价），其他来源没有这一行
+        flat = (frame["open"] == frame["close"]) & (frame["high"] == frame["low"])
+        frame = frame[~((frame["volume"] == 0) & flat)]
+    return finalize_daily(frame, str(symbol), NAME, start, end)

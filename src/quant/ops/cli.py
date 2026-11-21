@@ -161,5 +161,13 @@ def fetch_daily(
         )
 
 
+def _register_commands() -> None:
+    from quant.ops import commands_data
+
+    commands_data.register(app)
+
+
+_register_commands()
+
 if __name__ == "__main__":
     app()

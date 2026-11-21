@@ -1,0 +1,160 @@
+"""读取并校验 config 目录下的配置。配置错误在这里就报出来，不带到计算里去。"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from quant import paths
+from quant.data.schema import KINDS
+from quant.data.symbols import Symbol
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def _read(path: Path) -> dict:
+    if not path.exists():
+        raise ConfigError(f"找不到配置文件：{path}")
+    with open(path, "rb") as handle:
+        return tomllib.load(handle)
+
+
+def _ratio(value: object, name: str, upper: float = 1.0) -> float:
+    if not isinstance(value, int | float) or isinstance(value, bool) or not 0 <= value <= upper:
+        raise ConfigError(f"{name} 应是 0 到 {upper} 之间的小数，实际为 {value!r}")
+    return float(value)
+
+
+# ---------------------------------------------------------------- 标的池
+
+
+@dataclass(frozen=True)
+class Instrument:
+    symbol: str
+    kind: str
+    asset_class: str
+    t0: bool
+    limits: tuple[tuple[date, float], ...]  # (生效日期, 涨跌幅限制)，按日期升序
+
+    def limit_pct(self, day: date) -> float:
+        current = None
+        for start, pct in self.limits:
+            if start <= day:
+                current = pct
+        if current is None:
+            raise ConfigError(f"{self.symbol} 在 {day} 没有适用的涨跌幅限制")
+        return current
+
+
+@dataclass(frozen=True)
+class Universe:
+    instruments: dict[str, Instrument]
+    benchmark: str
+    benchmark_kind: str
+
+    @property
+    def symbols(self) -> list[str]:
+        return list(self.instruments)
+
+    def kind_of(self, symbol: str) -> str:
+        if symbol == self.benchmark:
+            return self.benchmark_kind
+        return self.instruments[symbol].kind
+
+
+def load_universe(path: Path | None = None) -> Universe:
+    path = path or paths.config_dir() / "universe_etf.toml"
+    raw = _read(path)
+    instruments: dict[str, Instrument] = {}
+    for item in raw.get("etf", []):
+        symbol = str(Symbol.parse(item["symbol"]))
+        if symbol in instruments:
+            raise ConfigError(f"标的池里 {symbol} 重复")
+        limits = []
+        for rule in item.get("limit", []):
+            limits.append((date.fromisoformat(rule["from"]), _ratio(rule["pct"], "涨跌幅限制")))
+        if not limits:
+            raise ConfigError(f"{symbol} 没有配置涨跌幅限制")
+        if limits != sorted(limits):
+            raise ConfigError(f"{symbol} 的涨跌幅限制没有按生效日期排列")
+        if not isinstance(item.get("t0"), bool):
+            raise ConfigError(f"{symbol} 的 t0 应是 true 或 false")
+        instruments[symbol] = Instrument(
+            symbol=symbol,
+            kind=item.get("kind", "fund"),
+            asset_class=str(item.get("asset_class", "")),
+            t0=item["t0"],
+            limits=tuple(limits),
+        )
+    if not instruments:
+        raise ConfigError(f"{path} 里没有任何标的")
+    benchmark = raw.get("benchmark") or {}
+    if "symbol" not in benchmark:
+        raise ConfigError("没有配置业绩基准")
+    kind = benchmark.get("kind", "index")
+    for name in [kind, *(i.kind for i in instruments.values())]:
+        if name not in KINDS:
+            raise ConfigError(f"未知品种：{name}")
+    return Universe(instruments, str(Symbol.parse(benchmark["symbol"])), kind)
+
+
+# ---------------------------------------------------------------- 成本
+
+
+@dataclass(frozen=True)
+class FeeSchedule:
+    commission_rate: float
+    commission_min: float
+    stamp_duty_rate: float  # 仅卖出
+    transfer_fee_rate: float  # 买卖都收
+
+
+@dataclass(frozen=True)
+class CostModel:
+    fees: dict[str, FeeSchedule]
+    slippage_rate: float
+    max_participation: float
+
+    def with_changes(self, **changes: object) -> CostModel:
+        """敏感性分析用：返回改了个别参数的副本。fees 的键可写成 fund.commission_min 这种形式。"""
+        fees = dict(self.fees)
+        top = {"slippage_rate": self.slippage_rate, "max_participation": self.max_participation}
+        for key, value in changes.items():
+            if key in top:
+                top[key] = float(value)
+                continue
+            kind, _, field = key.partition(".")
+            if kind not in fees or field not in FeeSchedule.__dataclass_fields__:
+                raise ConfigError(f"未知的成本参数：{key}")
+            fees[kind] = FeeSchedule(**{**fees[kind].__dict__, field: float(value)})
+        return CostModel(fees, **top)
+
+
+def load_costs(path: Path | None = None) -> CostModel:
+    raw = _read(path or paths.config_dir() / "costs.toml")
+    fees = {}
+    for kind in ("fund", "stock", "cbond"):
+        section = raw.get(kind)
+        if section is None:
+            raise ConfigError(f"成本配置缺少 [{kind}]")
+        minimum = section.get("commission_min")
+        if not isinstance(minimum, int | float) or minimum < 0:
+            raise ConfigError(f"{kind}.commission_min 应是非负数")
+        fees[kind] = FeeSchedule(
+            commission_rate=_ratio(section.get("commission_rate"), f"{kind}.commission_rate", 0.01),
+            commission_min=float(minimum),
+            stamp_duty_rate=_ratio(section.get("stamp_duty_rate"), f"{kind}.stamp_duty_rate", 0.01),
+            transfer_fee_rate=_ratio(
+                section.get("transfer_fee_rate"), f"{kind}.transfer_fee_rate", 0.01
+            ),
+        )
+    execution = raw.get("execution") or {}
+    return CostModel(
+        fees=fees,
+        slippage_rate=_ratio(execution.get("slippage_rate"), "slippage_rate", 0.05),
+        max_participation=_ratio(execution.get("max_participation"), "max_participation"),
+    )

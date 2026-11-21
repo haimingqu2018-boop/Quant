@@ -49,6 +49,35 @@ def fetch_daily_sina(
     return finalize_daily(parse_sina(response.json()), str(symbol), SINA, start, end)
 
 
+def parse_fund_dividend(frame: pd.DataFrame) -> pd.DataFrame:
+    """新浪给的是「累计分红」，相邻两行之差才是单次分红。累计值不变的行不是现金分红，去掉。"""
+    if frame is None or frame.empty:
+        return pd.DataFrame(columns=["ex_date", "cash_per_share"])
+    out = pd.DataFrame(
+        {
+            "ex_date": pd.to_datetime(frame["日期"]),
+            "cumulative": pd.to_numeric(frame["累计分红"], errors="coerce"),
+        }
+    ).sort_values("ex_date")
+    out["cash_per_share"] = out["cumulative"].diff().fillna(out["cumulative"]).round(6)
+    out = out[out["cash_per_share"] > 1e-9]
+    return out[["ex_date", "cash_per_share"]].reset_index(drop=True)
+
+
+def fetch_fund_dividend_sina(symbol: Symbol) -> pd.DataFrame:
+    import akshare as ak
+
+    return parse_fund_dividend(ak.fund_etf_dividend_sina(symbol=symbol.prefixed))
+
+
+def fetch_calendar_sina() -> pd.DatetimeIndex:
+    """新浪的交易日历，从 1990 年到当年年底。"""
+    import akshare as ak
+
+    frame = ak.calendar_trade_date_hist_sina()
+    return pd.DatetimeIndex(pd.to_datetime(frame["trade_date"])).sort_values()
+
+
 def parse_tencent(payload: dict, key: str, kind: str) -> pd.DataFrame:
     data = payload.get("data")
     node = data.get(key) if isinstance(data, dict) else None

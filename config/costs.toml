@@ -1,0 +1,24 @@
+# 交易成本。这里的数字是假设值，不是平安证券对你账户的实际费率，拿到实际费率后改这里。
+# 所有比例都是小数：0.00025 即万分之 2.5。
+
+[fund]
+commission_rate = 0.00025
+commission_min = 5.0
+stamp_duty_rate = 0.0        # 卖出时收
+transfer_fee_rate = 0.0      # 买卖都收
+
+[stock]
+commission_rate = 0.00025
+commission_min = 5.0
+stamp_duty_rate = 0.0005
+transfer_fee_rate = 0.00001
+
+[cbond]
+commission_rate = 0.00005
+commission_min = 1.0
+stamp_duty_rate = 0.0
+transfer_fee_rate = 0.0
+
+[execution]
+slippage_rate = 0.0005       # 单边滑点，买入按开盘价上浮、卖出按开盘价下浮
+max_participation = 0.05     # 单只证券当日成交不超过其成交量的比例

@@ -149,17 +149,12 @@ def line_chart(
             f'<text x="{left - 6}" y="{yy + 4:.1f}" font-size="11" text-anchor="end" '
             f'fill="#57606a">{label}</text>'
         )
-    years = range(start.year, end.year + 1)
-    stride = max(1, len(years) // 12)
-    for year in years:
-        day = pd.Timestamp(year=year, month=1, day=1)
-        if day < start or (year - start.year) % stride:
-            continue
+    for day, label in _time_ticks(start, end):
         xx = x(day)
         parts.append(
             f'<line x1="{xx:.1f}" y1="{top}" x2="{xx:.1f}" y2="{top + plot_h}" stroke="#f3f4f6"/>'
             f'<text x="{xx:.1f}" y="{top + plot_h + 15}" font-size="11" text-anchor="middle" '
-            f'fill="#57606a">{year}</text>'
+            f'fill="#57606a">{label}</text>'
         )
     for i, (name, data) in enumerate(series.items()):
         step = max(1, len(data) // 1500)  # 点太多时抽稀，文件不至于过大
@@ -187,3 +182,19 @@ def _log_ticks(low: float, high: float) -> list[float]:
     candidates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 15, 20]
     ticks = [c for c in candidates if low <= c <= high]
     return ticks or _nice_ticks(low, high)
+
+
+def _time_ticks(start: pd.Timestamp, end: pd.Timestamp) -> list[tuple[pd.Timestamp, str]]:
+    """横轴刻度随时间跨度变化：几年的按年，一两年的按月，几周的按周。"""
+    span = (end - start).days
+    if span > 800:
+        years = range(start.year + 1, end.year + 1)
+        stride = max(1, len(years) // 12)
+        return [(pd.Timestamp(year=y, month=1, day=1), str(y)) for y in list(years)[::stride]]
+    if span > 100:
+        months = pd.date_range(start, end, freq="MS")
+        stride = max(1, len(months) // 12)
+        return [(m, f"{m:%Y-%m}") for m in months[::stride]]
+    days = pd.date_range(start, end, freq="D")
+    stride = max(1, len(days) // 8)
+    return [(d, f"{d:%m-%d}") for d in days[stride // 2 :: stride]]

@@ -129,6 +129,16 @@ def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
     validation_table = _grid_table(
         market, universe, costs, protocol, validation, "验证期网格（只作对照，不用于选参）"
     )
+    equal_validation = metrics.summarize(next(iter(validation_refs.values())))["annual_return"]
+    beat = int((validation_table["annual_return"] > equal_validation).sum())
+    positive = int((validation_table["annual_return"] > 0).sum())
+    robust_html = (
+        f'<p class="warn">同一组网格的 {len(validation_table)} 组参数在验证期里，年化收益高于等权基准的有 '
+        f"{beat} 组，为正的有 {positive} 组。选定的参数通过了检验，但它周围的参数大多没有通过，"
+        "这说明结论依赖于具体的回看天数，而不是「动量轮动」这个思路普遍有效。</p>"
+        if beat < len(validation_table) * 0.6
+        else ""
+    )
 
     # 3. 研究期（设计期 + 验证期）连续运行，用来画图和做敏感性分析
     full_result, full_summary = rp.run_trial(
@@ -211,6 +221,7 @@ def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
         h.table(["验证期标准", "结论", "依据"], check_rows, css="text"),
         "</section>",
         fragile_html,
+        robust_html,
         "<h2>一、研究规程</h2>",
         "<ul>",
         f"<li>设计期 {design[0]:%Y-%m-%d} 至 {design[1]:%Y-%m-%d}：在 {len(design_table)} 组参数里选参。</li>",
@@ -246,7 +257,7 @@ def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
         h.table(["", *METRIC_HEADERS], summary_rows, color_columns=(1,)),
         f'<p class="muted">最大回撤发生在 {info["peak"]} 至 {info["trough"]}，'
         f"{'于 ' + info['recovered'] + ' 回到前高' if info['recovered'] else '到研究期结束时尚未回到前高'}。"
-        f"期间收到现金分红 {info['dividends']:,.2f} 元；未能成交的委托 {info['rejected_orders']} 笔次。</p>",
+        f"期间收到现金分红 {info['dividends']:,.2f} 元；没有按计划数量完全成交的委托 {info["rejected_orders"]} 笔次（涨跌停、现金不足少买等）。</p>",
         h.line_chart(navs, log=True, title="净值（对数坐标）"),
         h.line_chart(dd, percent=True, height=240, title="回撤"),
         "<h3>分年度收益</h3>",

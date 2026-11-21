@@ -101,14 +101,25 @@ def _scores_html(config: ledger.AccountConfig, market: MarketData, universe: Uni
     if scores.empty:
         return ""
     chosen = set(strategy.select(scores, held))
+    is_signal = strategy.is_signal_day(day)
+    mark = "入选" if is_signal else "若今天是信号日则入选"
     rows = [
         [str(i), f"{symbol} {names.get(symbol, '')}", universe.instruments[symbol].asset_class,
-         (h.pct(score), score), "入选" if symbol in chosen else ("持有中" if symbol in held else "")]
+         (h.pct(score), score),
+         " ".join(x for x in (mark if symbol in chosen else "", "持有中" if symbol in held else "") if x)]
         for i, (symbol, score) in enumerate(scores.items(), 1)
     ]  # fmt: skip
+    note = (
+        ""
+        if is_signal
+        else (
+            '<p class="muted">今天不是信号日，排名只供参考；持仓和委托以最近一个信号日的结果为准。</p>'
+        )
+    )
     return (
         f"<h3>动量排名（过去 {strategy.lookback} 个交易日的复权涨幅，截至 {day:%Y-%m-%d} 收盘）</h3>"
-        + h.table(["名次", "证券", "资产类别", "涨幅", ""], rows, (3,))
+        + note
+        + h.table(["名次", "证券", "资产类别", "涨幅", ""], rows, (3,), css="text")
     )
 
 

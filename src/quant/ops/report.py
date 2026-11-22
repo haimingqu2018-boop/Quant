@@ -114,7 +114,9 @@ def risk_lines(snapshot: dict, names: dict | None = None) -> list[tuple[str, str
     state = snapshot["drawdown"]
     if state is not None:
         text = f"从最高净值 {state['peak']:.4f} 回撤 {state['depth']:.2%}"
-        text += f"（最高点已过去 {state['age']} 个交易日）；这一档的仓位系数 {state['tier_scale']:.0%}"
+        text += (
+            f"（最高点已过去 {state['age']} 个交易日）；这一档的仓位系数 {state['tier_scale']:.0%}"
+        )
         if state["to_next_tier"] is not None:
             text += f"；再回撤 {state['to_next_tier']:.2%} 到下一档"
         rows.append(("回撤规则", text))

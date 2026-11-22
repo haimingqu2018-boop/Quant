@@ -39,7 +39,10 @@ def register(app: typer.Typer) -> None:
             None, "--param", "-P", help="策略的其他参数，键=值，可重复"
         ),
         risk: list[str] = typer.Option(
-            None, "--risk", "-R", help="风险覆盖层的规则，例如 vol_target=0.12，可重复；不写则不启用"
+            None,
+            "--risk",
+            "-R",
+            help="风险覆盖层的规则，例如 vol_target=0.12，可重复；不写则不启用",
         ),
         cash: float = typer.Option(None, help="初始资金，默认取研究规程里的值"),
         unseal: bool = typer.Option(False, "--unseal", help="允许结束日期落在封存期内"),

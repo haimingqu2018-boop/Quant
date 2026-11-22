@@ -111,8 +111,10 @@ def create_account(
         config.risk = dict(risk)
     if costs is not None:
         config.costs = config_module.costs_to_dict(costs)
-    config.build_strategy()  # 参数不合法、缺标的池时在这里就报错
+    # 参数不合法、缺标的池时在这里就报错（保持各自原来的异常类型）
+    config.build_universe()
     config.build_costs()
+    config.build_strategy()
     SimConfig(**config.sim)
     config.build_overlay()
     folder.mkdir(parents=True, exist_ok=True)
@@ -316,7 +318,8 @@ class NeedsFills(LedgerError):
     """实盘账户在有挂起委托的交易日必须先导入成交，或明确确认当天没有成交。"""
 
 
-DEFAULT_FLAGS = {"signal": True, "execution": True}
+DEFAULT_FLAGS = {"signal": True, "execution": True, "frozen": False, "no_ticket": False}
+NO_TICKET_REASON = "没有出过这一天的调仓清单，按无成交处理"
 
 
 def _step(
@@ -327,16 +330,30 @@ def _step(
     inputs: DayInputs,
     flags: dict[str, bool] | None = None,
 ):
-    """flags 是当天生效的开关（见 quant.control）：signal 管是否产生新委托，execution 管是否撮合。"""
+    """flags 是当天生效的开关（见 quant.control），逐日记在日志里：
+
+    - frozen：量化关闭。撤掉挂单，不撮合、不出信号。
+    - signal：是否产生新委托。execution：是否执行挂着的委托。
+    - no_ticket（只对实盘有意义）：这一天的调仓清单从来没有出过。
+
+    实盘账户有委托挂着时，原则上必须先有成交输入才记账。三种情况例外，按「今天没有撮合」处理：
+    量化关闭、执行开关关闭、这一天的清单没有出过——这三种情况下系统都没有让用户去下单。
+    用户自己下了单的话照常导入成交，导入的成交照记。
+    """
     flags = DEFAULT_FLAGS | (flags or {})
-    broker_fills = None
+    broker_fills, allow_execution, reason = None, flags["execution"], "执行开关关闭"
     if mode == LIVE:
-        if inputs.fills is None and account.pending:
+        if inputs.fills is not None or flags["frozen"] or not account.pending:
+            broker_fills = [Fill(**f) for f in (inputs.fills or [])]
+        elif not flags["execution"]:
+            pass  # 不撮合，委托留着
+        elif flags["no_ticket"]:
+            allow_execution, reason = False, NO_TICKET_REASON
+        else:
             raise NeedsFills(
                 f"{day:%Y-%m-%d} 有 {len(account.pending)} 笔委托在等待结果。"
                 "请先用 quant fills-import 导入当天的成交；当天确实没有成交的话，用 quant fills-none 确认。"
             )
-        broker_fills = [Fill(**f) for f in (inputs.fills or [])]
     return simulator.step(
         account,
         day,
@@ -344,8 +361,10 @@ def _step(
         deposit=inputs.deposit,
         adjustment=inputs.adjustment,
         allow_signal=flags["signal"],
-        allow_execution=flags["execution"],
+        allow_execution=allow_execution,
         position_adjustments=inputs.positions,
+        freeze=flags["frozen"],
+        skip_reason=reason,
     )
 
 
@@ -369,13 +388,16 @@ def advance(
     market: MarketData,
     code: str = "",
     controls: dict[str, bool] | None = None,
+    ticket_issued=None,
 ) -> list[dict]:
     """把账户推进到 upto（含），返回新追加的日志条目。已经处理过的日子不会重算。
 
-    controls 是这次运行生效的开关（signal、execution），原样记进每一天的日志条目，
+    controls 是这次运行生效的开关（signal、execution、frozen），原样记进每一天的日志条目，
     日后重放核对用的是日志里记的值。
+    ticket_issued（可选）：给一个日期字符串，回答「这一天的调仓清单出过没有」。不给时一律当作出过，
+    实盘账户有委托挂着就必须有成交输入。
     """
-    flags = DEFAULT_FLAGS | (controls or {})
+    base = DEFAULT_FLAGS | (controls or {})
     with account_lock(name):
         timeline = config_timeline(name)
         config = timeline[0][1]  # 模式、起始日、初始资金不会变，取建账时的
@@ -389,6 +411,10 @@ def advance(
         for day in days:
             key = f"{day:%Y-%m-%d}"
             inputs = read_inputs(name, key)
+            flags = dict(base)
+            if config.mode == LIVE and ticket_issued is not None:
+                waiting = bool(account.pending) and inputs.fills is None
+                flags["no_ticket"] = waiting and not ticket_issued(key)
             record = _step(simulators.on(key), account, day, config.mode, inputs, flags)
             entry = {
                 "kind": "day",
@@ -483,10 +509,34 @@ def _flatten(value: object, prefix: str = "") -> dict[str, object]:
     return {prefix: value}
 
 
+def _universe_changes(old: dict, new: dict) -> list[str]:
+    """标的池的差别只说变了什么：加了谁、去掉了谁、谁的设定改了。"""
+    lines = []
+    for key in ("benchmark", "benchmark_kind"):
+        if old.get(key) != new.get(key):
+            lines.append(f"universe.{key}：{old.get(key)} → {new.get(key)}")
+    before = {i["symbol"]: i for i in old.get("instruments", [])}
+    after = {i["symbol"]: i for i in new.get("instruments", [])}
+    added, removed = sorted(set(after) - set(before)), sorted(set(before) - set(after))
+    if added:
+        lines.append(f"universe：加入 {'、'.join(added)}")
+    if removed:
+        lines.append(f"universe：移出 {'、'.join(removed)}")
+    for symbol in sorted(set(before) & set(after)):
+        a, b = _flatten(before[symbol]), _flatten(after[symbol])
+        for key in sorted(set(a) | set(b)):
+            if a.get(key) != b.get(key):
+                lines.append(f"universe.{symbol}.{key}：{a.get(key)} → {b.get(key)}")
+    return lines
+
+
 def describe_changes(old: AccountConfig, new: AccountConfig) -> list[str]:
     """逐项列出两份配置的差别，写成「sim.price_band：0.02 → 0.03」。"""
     lines = []
     for section in RECONFIGURABLE:
+        if section == "universe":
+            lines += _universe_changes(old.universe, new.universe)
+            continue
         before, after = _flatten(getattr(old, section)), _flatten(getattr(new, section))
         for key in sorted(set(before) | set(after)):
             a, b = before.get(key, "（无）"), after.get(key, "（无）")
@@ -495,11 +545,27 @@ def describe_changes(old: AccountConfig, new: AccountConfig) -> list[str]:
     return lines
 
 
-def reconfigure(name: str, changes: dict[str, dict], reason: str) -> dict:
-    """中途调整账户配置。changes 给出被调整的那几段（strategy、sim、costs、universe）的完整新内容。
+def validate_config(config: AccountConfig) -> Universe:
+    """把配置的每一段都构造一遍，逐项通过类型和范围检查。不合法时抛 LedgerError。"""
+    try:
+        universe = config.build_universe()
+        config.build_costs()
+        config.build_strategy()
+        SimConfig(**config.sim)
+        config.build_overlay()
+    except LedgerError:
+        raise
+    except (TypeError, ValueError, KeyError, AttributeError) as exc:
+        raise LedgerError(f"配置不合法：{exc}") from None
+    return universe
 
-    从账户已处理到的那一天之后生效，之前的记录不动。调整本身记在日志里，重放时每一天用当时生效的配置。
-    模式、初始资金、起始日不能改。
+
+def reconfigure(name: str, changes: dict[str, dict], reason: str, after: str | None = None) -> dict:
+    """中途调整账户配置。changes 给出被调整的那几段（strategy、sim、costs、universe、risk）的完整新内容。
+
+    从 after 那一天之后生效（默认是账户已处理到的那一天），之前的记录不动。after 不能早于已处理到的那一天。
+    调整本身记在日志里，重放时每一天用当时生效的配置。挂着的委托不重算：它们是按旧配置生成的，
+    从生效日起按新配置的限价和费率执行。模式、初始资金、起始日不能改。
     """
     if not reason.strip():
         raise LedgerError("调整配置必须写明原因")
@@ -511,13 +577,9 @@ def reconfigure(name: str, changes: dict[str, dict], reason: str) -> dict:
         account = load_account(name, current)
         updated = replace(current, **changes)
         try:
-            universe = updated.build_universe()
-            updated.build_costs()
-            updated.build_strategy()
-            SimConfig(**updated.sim)
-            updated.build_overlay()
-        except (TypeError, ValueError, KeyError) as exc:
-            raise LedgerError(f"新的配置不合法，没有改动：{type(exc).__name__}: {exc}") from None
+            universe = validate_config(updated)
+        except LedgerError as exc:
+            raise LedgerError(f"新的{exc}。没有改动") from None
         in_use = set(account.positions) | {o.symbol for o in account.pending}
         dropped = sorted(in_use - set(universe.symbols))
         if dropped:
@@ -525,9 +587,18 @@ def reconfigure(name: str, changes: dict[str, dict], reason: str) -> dict:
         diff = describe_changes(current, updated)
         if not diff:
             raise LedgerError("新的配置与现在的完全相同，没有需要调整的")
+        booked = account.last_day or ""
+        effective = booked if after is None else after
+        if effective < booked:
+            raise LedgerError(f"{booked} 及以前已经记账，调整不能从 {effective} 之后就生效")
+        marks = config_marks(name)
+        if marks and effective < marks[-1]["after"]:
+            raise LedgerError(
+                f"已经有一次调整从 {marks[-1]['after']} 之后生效，新的调整不能比它更早"
+            )
         mark = {
             "kind": "config",
-            "after": account.last_day or "",
+            "after": effective,
             "config": changes,
             "diff": diff,
             "reason": reason.strip(),

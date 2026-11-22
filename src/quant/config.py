@@ -29,6 +29,13 @@ def _ratio(value: object, name: str, upper: float = 1.0) -> float:
     return float(value)
 
 
+def _positive_ratio(value: object, name: str) -> float:
+    out = _ratio(value, name)
+    if out <= 0:
+        raise ConfigError(f"{name} 必须大于 0")
+    return out
+
+
 # ---------------------------------------------------------------- 标的池
 
 
@@ -189,15 +196,32 @@ def universe_to_dict(universe: Universe) -> dict:
     }
 
 
+_UNIVERSE_KEYS = {"benchmark", "benchmark_kind", "instruments"}
+_INSTRUMENT_KEYS = {"symbol", "kind", "asset_class", "t0", "t0_from", "limits"}
+
+
 def universe_from_dict(data: dict) -> Universe:
+    """多出不认识的键时报错：写错的键不能悄悄留在账户配置里没人读。"""
+    unknown = sorted(set(data) - _UNIVERSE_KEYS)
+    if unknown:
+        raise ConfigError(f"标的池配置里有不认识的项：{unknown}")
+    if not isinstance(data.get("instruments"), list) or not data["instruments"]:
+        raise ConfigError("标的池里没有任何证券")
     instruments = {}
     for item in data["instruments"]:
+        if not isinstance(item, dict) or set(item) - _INSTRUMENT_KEYS:
+            raise ConfigError(f"标的池里有一项写得不对：{item!r}")
+        if item["kind"] not in KINDS or not isinstance(item["t0"], bool):
+            raise ConfigError(f"{item['symbol']} 的品种或 t0 写得不对")
+        limits = tuple((date.fromisoformat(s), _ratio(p, "涨跌幅限制")) for s, p in item["limits"])
+        if not limits or list(limits) != sorted(limits):
+            raise ConfigError(f"{item['symbol']} 的涨跌幅限制为空或没有按生效日期排列")
         instruments[item["symbol"]] = Instrument(
             symbol=item["symbol"],
             kind=item["kind"],
             asset_class=item["asset_class"],
             t0=item["t0"],
-            limits=tuple((date.fromisoformat(s), float(p)) for s, p in item["limits"]),
+            limits=limits,
             t0_from=date.fromisoformat(item["t0_from"]) if item.get("t0_from") else None,
         )
     return Universe(instruments, data["benchmark"], data["benchmark_kind"])
@@ -228,7 +252,7 @@ def costs_from_dict(data: dict) -> CostModel:
     return CostModel(
         fees=fees,
         slippage_rate=_ratio(data["slippage_rate"], "slippage_rate", 0.05),
-        max_participation=_ratio(data["max_participation"], "max_participation"),
+        max_participation=_positive_ratio(data["max_participation"], "max_participation"),
     )
 
 

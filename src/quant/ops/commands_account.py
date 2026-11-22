@@ -98,9 +98,10 @@ def register(app: typer.Typer) -> None:
         account: list[str] = typer.Option(None, "--account", "-a", help="只处理指定账户，默认全部"),
         no_fetch: bool = typer.Option(False, "--no-fetch", help="不联网更新数据"),
     ) -> None:
-        """每日流程：更新数据、校验、推进账户、回放核对、出调仓清单和日报。收盘后执行。
+        """每日流程：更新数据、校验、回放核对、推进账户、出调仓清单和日报。收盘后执行。
 
         每个环节做不做由 config/control.toml 决定（quant control 查看）。
+        退出码：0 正常；1 有事情需要处理；3 没有出错，但按开关的设定没有完整运行（冻结、暂停记账等）。
         """
         from quant import control
         from quant.config import load_universe
@@ -114,13 +115,17 @@ def register(app: typer.Typer) -> None:
             _fail(f"控制面配置有错，今天什么都不做：{exc}")
         if not controls.master:
             console.print(
-                "[yellow]总开关处于关闭状态（config/control.toml 的 master.enabled），今天什么都不做。"
-                "账户停在原处，打开后会把漏掉的交易日按顺序补上。[/yellow]"
+                "[yellow]量化总开关处于关闭状态（config/control.toml 的 master.enabled）："
+                "全部账户冻结，只估值记账，不出信号、不执行。[/yellow]"
             )
-            return
         names = account or ledger.list_accounts()
         if not names:
             _fail("还没有任何账户，先用 quant account-create 建一个")
+        for unknown in controls.unknown_accounts(ledger.list_accounts()):
+            console.print(
+                f"[yellow]control.toml 里给账户 {unknown} 写了覆盖，但没有这个账户（名字拼错了？）[/yellow]",
+                highlight=False,
+            )
         results, problems, data_report = daily.run_daily(
             day, names, load_universe(), load_risk(), fetch=not no_fetch, controls=controls
         )
@@ -129,12 +134,15 @@ def register(app: typer.Typer) -> None:
         elif not controls.fetch:
             console.print("[yellow]联网更新已关闭（stages.fetch），只用本地已有的数据。[/yellow]")
         print_problems(problems, day)
-        if not controls.validate:
-            console.print(
-                "[yellow]数据校验这道闸已关闭（stages.validate）：错误不再拦住账户。[/yellow]"
-            )
+        limited = not controls.master
         failed = False
+        summary = []
         for result in results:
+            switches = controls.for_account(result.account)
+            limited |= not switches.normal
+            summary.append({"account": result.account, "advanced": result.advanced,
+                            "halted": result.halted, "skipped": result.skipped,
+                            "flags": switches.step_flags()})  # fmt: skip
             if result.skipped:
                 console.print(
                     f"[yellow]跳过[/yellow] {result.account}：{result.skipped}", highlight=False
@@ -166,8 +174,15 @@ def register(app: typer.Typer) -> None:
                 if result.ticket_file:
                     console.print(f"  调仓清单：{result.ticket_file}", highlight=False)
             failed |= not result.ok
-        if failed:
-            raise typer.Exit(code=1)
+        code = 1 if failed else (3 if limited else 0)
+        _log_run({"date": str(day), "exit": code, "fetch": not no_fetch and controls.fetch,
+                  "master": controls.master, "accounts": summary})  # fmt: skip
+        if code:
+            if code == 3:
+                console.print(
+                    "[yellow]没有出错，但按开关的设定没有完整运行（退出码 3）。quant control 查看。[/yellow]"
+                )
+            raise typer.Exit(code=code)
 
     @app.command("account-status")
     def account_status(name: str = typer.Argument(None, help="账户名；不写则列出全部账户")) -> None:
@@ -185,9 +200,18 @@ def register(app: typer.Typer) -> None:
                 _fail(str(exc))
             console.print(
                 f"[bold]{item}[/bold]（{config.mode}），起始 {config.start}，"
-                f"初始资金 {config.initial_cash:,.0f}，策略参数 {config.strategy}",
+                f"初始资金 {config.initial_cash:,.0f}",
                 highlight=False,
             )
+            console.print(f"  策略：{config.build_strategy().summary()}", highlight=False)
+            rules = config.build_overlay().describe()
+            console.print("  风控规则：" + ("；".join(rules) or "没有启用"), highlight=False)
+            for mark in ledger.config_marks(item):
+                console.print(
+                    f"  配置调整（{mark['after'] or '起始日'} 之后生效）：{'；'.join(mark['diff'])}"
+                    f"。原因：{mark['reason']}",
+                    highlight=False,
+                )
             if not entries:
                 console.print("  还没有处理过任何交易日")
                 continue
@@ -198,6 +222,9 @@ def register(app: typer.Typer) -> None:
                 f"净值 {record['nav']:.4f}，持仓 {record['positions'] or '无'}",
                 highlight=False,
             )
+            flags = last.get("controls") or {}
+            if flags.get("frozen"):
+                console.print("  这一天是在量化关闭（冻结）的状态下记的", highlight=False)
             for item_ in state.get("receivables", []):
                 console.print(
                     f"  应收分红：{item_['symbol']} {item_['amount']:,.2f} 元"
@@ -257,7 +284,7 @@ def register(app: typer.Typer) -> None:
         setting: list[str] = typer.Option(
             None,
             "--set",
-            help="任意一项，写成 sim.price_band=0.03 或 costs.fund.commission_min=0，可重复",
+            help="任意一项，写成 sim.price_band=0.03 或 costs.fees.fund.commission_min=0，可重复",
         ),
         use_global_universe: bool = typer.Option(
             False, "--use-global-universe", help="把标的池换成现在 config/universe_etf.toml 里的"
@@ -265,16 +292,20 @@ def register(app: typer.Typer) -> None:
         use_global_costs: bool = typer.Option(
             False, "--use-global-costs", help="把费率换成现在 config/costs.toml 里的"
         ),
+        effective_from: str = typer.Option(
+            None, "--from", help="从哪个交易日起生效；不写则从账户还没记账的第一天起"
+        ),
     ) -> None:
-        """中途调整账户的策略参数、撮合设定、费率或标的池。
+        """中途调整账户的策略参数、撮合设定、费率、标的池或风控规则。
 
-        从账户已处理到的那一天之后生效，之前的记录不动；调整记在日志里，重放时按当时生效的配置算。
-        模式、初始资金、起始日不能改。
+        从账户还没记账的第一天起生效（或 --from 指定的那一天），之前的记录不动；调整记在日志里，
+        重放时按当时生效的配置算。先套用 --use-global-*，再套用 --set。模式、初始资金、起始日不能改。
         """
         import copy
 
         from quant import config as config_module
         from quant.config import load_costs, load_universe
+        from quant.data import calendar
         from quant.ops import params as params_module
         from quant.paper import ledger
 
@@ -289,6 +320,11 @@ def register(app: typer.Typer) -> None:
                 changes[key] = copy.deepcopy(getattr(current, key))
             return changes[key]
 
+        # 先换成全局的，再套用逐项的修改：两者同时给出时都生效
+        if use_global_universe:
+            changes["universe"] = config_module.universe_to_dict(load_universe())
+        if use_global_costs:
+            changes["costs"] = config_module.costs_to_dict(load_costs())
         for key, value in (("lookback", lookback), ("top_k", top_k), ("frequency", frequency)):
             if value is not None:
                 section("strategy")[key] = value
@@ -303,18 +339,20 @@ def register(app: typer.Typer) -> None:
                 params_module.assign(section(head[0]), path.split(".", 1)[1], raw)
         except ValueError as exc:
             _fail(str(exc))
-        if use_global_universe:
-            changes["universe"] = config_module.universe_to_dict(load_universe())
-        if use_global_costs:
-            changes["costs"] = config_module.costs_to_dict(load_costs())
         if not changes:
             _fail("没有指定任何要改的项")
         try:
-            mark = ledger.reconfigure(name, changes, reason)
-        except ledger.LedgerError as exc:
+            after = None
+            if effective_from is not None:
+                first = parse_day(effective_from)
+                if not calendar.is_trading_day(first):
+                    _fail(f"{first} 不是交易日")
+                after = f"{calendar.prev_trading_day(first):%Y-%m-%d}"
+            mark = ledger.reconfigure(name, changes, reason, after)
+        except (ledger.LedgerError, calendar.CalendarError) as exc:
             _fail(str(exc))
         since = mark["after"] or "起始日"
-        console.print(f"已调整，{since} 之后生效：", highlight=False)
+        console.print(f"已调整，{since} 之后的交易日生效：", highlight=False)
         for line in mark["diff"]:
             console.print(f"  {line}", highlight=False)
 
@@ -683,3 +721,17 @@ def _next_day(anchor: str, last_day: str | None):
     if last_day is None:
         return pd.Timestamp(anchor)
     return calendar.next_trading_day(pd.Timestamp(last_day).date())
+
+
+def _log_run(entry: dict) -> None:
+    """每次执行每日流程都在 logs/runs.jsonl 留一行：哪天、各账户怎样、退出码。"""
+    import json
+    from datetime import datetime
+
+    from quant import paths
+
+    target = paths.logs_dir() / "runs.jsonl"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    line = {"time": datetime.now().isoformat(timespec="seconds"), **entry}
+    with open(target, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(line, ensure_ascii=False) + "\n")

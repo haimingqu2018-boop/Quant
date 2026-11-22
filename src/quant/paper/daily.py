@@ -96,6 +96,10 @@ def make_ticket(
     )  # fmt: skip
 
 
+def ticket_path(name: str, day: str) -> Path:
+    return ledger.account_dir(name) / "tickets" / f"{day}.csv"
+
+
 def run_account(
     name: str,
     asof: date,
@@ -108,6 +112,7 @@ def run_account(
     switches = controls.for_account(name)
     result = DailyResult(account=name)
     config = ledger.load_config(name)
+    live = config.mode == ledger.LIVE
     try:
         upto = calendar.latest_trading_day(asof)
     except calendar.CalendarError as exc:
@@ -116,14 +121,25 @@ def run_account(
     market = load_market(name, upto)
     own = set(config.build_universe().symbols)
     own_errors = [p for p in problems if p.level == "error" and p.subject in own | {"交易日历"}]
-    if not switches.signal:
-        result.notices.append("信号开关关闭：不产生新委托，持仓保持不动（已有的委托照常执行）")
-    if not switches.execution:
+    if switches.frozen:
         result.notices.append(
-            "执行开关关闭：模拟盘不撮合、委托顺延；实盘不出调仓清单"
-            if config.mode == ledger.PAPER
-            else "执行开关关闭：不出调仓清单。账户里挂着委托时，仍要确认当天没有成交才会往下记账"
+            "量化已关闭（冻结）：照常估值记账，挂着的委托已撤销，不出信号、不执行"
         )
+    else:
+        if not switches.signal:
+            result.notices.append(
+                "信号开关关闭：不产生新委托；关闭前已经挂着的委托只再执行一次，没成交的不再顺延"
+            )
+        if not switches.execution:
+            result.notices.append(
+                "执行开关关闭：不出调仓清单，没有成交输入的日子按无成交记账"
+                if live
+                else "执行开关关闭：不撮合，挂着的委托留着"
+            )
+        if live and not limits.trading_enabled:
+            result.notices.append(
+                "出清单的开关关闭（config/risk.toml 的 trading_enabled）：不出调仓清单"
+            )
 
     # 先核对已有的历史。历史对不上时不再往后推进，否则会把有问题的状态继续写进日志
     try:
@@ -137,28 +153,39 @@ def run_account(
         )
     elif result.halted:
         pass
-    elif not switches.enabled:
-        result.skipped = "按开关的设定，这个账户今天不记账（config/control.toml）"
-    elif own_errors and controls.validate:
+    elif not switches.advance:
+        result.skipped = (
+            "记账环节已关闭（stages.advance），这个账户停在原处。"
+            "再打开时会把漏掉的交易日补上，补的时候按那时的开关算"
+        )
+    elif own_errors:
         result.halted = "数据校验没有通过，今天不推进账户、不产生信号。问题解决后重新执行即可。"
     else:
-        if own_errors:
-            result.notices.append(
-                f"数据校验这道闸已关闭：有 {len(own_errors)} 个校验错误没有拦住账户，见下面的列表"
-            )
+        behind = ledger.next_day(name, market.trading_days)
         try:
-            added = ledger.advance(name, upto, market, code_version(), switches.step_flags())
+            added = ledger.advance(
+                name, upto, market, code_version(), switches.step_flags(),
+                ticket_issued=(lambda day: ticket_path(name, day).exists()) if live else None,
+            )  # fmt: skip
             result.advanced = [e["date"] for e in added]
+            if len(added) > 1 and not switches.normal:
+                result.notices.append(
+                    f"这次补记了 {len(added)} 个交易日（{added[0]['date']} 起），都是按现在的开关记的"
+                )
+            elif len(added) > 1 and behind is not None:
+                result.notices.append(f"这次补记了 {len(added)} 个交易日（{added[0]['date']} 起）")
         except ledger.NeedsFills as exc:
             result.halted = str(exc)
         except Exception as exc:  # noqa: BLE001 账户推进出错时要留下日报而不是直接崩掉
             result.halted = f"推进账户时出错：{type(exc).__name__}: {exc}"
 
-    if not result.mismatches:
+    if not result.mismatches and not result.skipped:
         try:
             result.ticket = make_ticket(name, market, limits)
         except calendar.CalendarError as exc:
             result.halted = result.halted or f"无法确定下一个交易日：{exc}"
+        except Exception as exc:  # noqa: BLE001 做清单出错同样只停这一个账户
+            result.halted = result.halted or f"生成调仓清单时出错：{type(exc).__name__}: {exc}"
         if result.ticket is not None and not switches.execution:
             result.ticket.blocked.append("执行开关关闭（config/control.toml），这张清单不能用")
         # 账户因为缺成交而停住时，清单仍然有效（它就是在等这张清单的结果）；
@@ -166,7 +193,7 @@ def run_account(
         waiting_for_fills = "委托在等待结果" in result.halted
         if result.ticket is not None and result.halted and not waiting_for_fills:
             result.ticket.blocked.append("今天的流程没有执行完（原因见日报顶部），这张清单不能用")
-        if result.ticket is not None and config.mode == ledger.LIVE and result.ticket.actionable:
+        if result.ticket is not None and live and result.ticket.actionable:
             result.ticket_file = ticket_module.write_ticket(
                 result.ticket, ledger.account_dir(name) / "tickets"
             )
@@ -187,12 +214,17 @@ def run_daily(
     fetch: bool = True,
     controls: control.Controls | None = None,
 ) -> tuple[list[DailyResult], list, update.UpdateReport]:
-    """controls 为 None 时全部按打开处理。总开关关着时什么都不做。"""
+    """controls 为 None 时全部按打开处理。一个账户出错只停它自己，其余账户照常。"""
     controls = controls or control.Controls()
-    if not controls.master:
-        return [], [], update.UpdateReport()
     fetch = fetch and controls.fetch
-    scope = data_universe(universe, accounts)
+    broken: dict[str, str] = {}
+    universes = []
+    for name in accounts:
+        try:
+            universes.append(account_universe(name))
+        except Exception as exc:  # noqa: BLE001 配置或日志读不出来的账户，单独标出来
+            broken[name] = f"账户的配置或日志读不出来：{type(exc).__name__}: {exc}"
+    scope = merge_universes(universe, universes)
     data_report = update.update_all(scope, fetch=fetch)
     problems = validate.validate(scope, asof, data_report.references if fetch else None)
     notes = [
@@ -201,8 +233,13 @@ def run_daily(
     notes += [f"未取到：{line}" for line in data_report.failures]
     results = []
     for name in accounts:
+        if name in broken:
+            results.append(DailyResult(account=name, halted=broken[name]))
+            continue
         try:
             results.append(run_account(name, asof, limits, problems, notes, controls))
-        except ledger.LedgerError as exc:  # 例如日志损坏：这个账户停住，其余账户照常
-            results.append(DailyResult(account=name, halted=str(exc)))
+        except Exception as exc:  # noqa: BLE001 这个账户停住，其余账户照常
+            results.append(
+                DailyResult(account=name, halted=f"处理账户时出错：{type(exc).__name__}: {exc}")
+            )
     return results, problems, data_report

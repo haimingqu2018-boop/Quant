@@ -100,3 +100,31 @@ def quant_home(tmp_path, monkeypatch):
     calendar._load.cache_clear()
     yield tmp_path
     calendar._load.cache_clear()
+
+
+@pytest.fixture
+def project(quant_home):
+    """走命令行的测试用的小工程：项目的正式配置（标的池换成 3 只）、一个模拟盘账户 acct、写进原始层的合成行情。
+
+    返回（行情，交易日）。行情与每日流程从清洗层读到的是同一份。
+    """
+    import shutil
+    from pathlib import Path
+
+    import r1util
+
+    shutil.copytree(Path(__file__).parents[1] / "config", quant_home / "config")
+    (quant_home / "config" / "universe_etf.toml").write_text(
+        '[benchmark]\nsymbol = "000300.SH"\nkind = "index"\n'
+        + "".join(
+            f'[[etf]]\nsymbol = "{s}"\nasset_class = "x"\n'
+            f"t0 = {'true' if s == '518880.SH' else 'false'}\n"
+            f'limit = [{{ from = "1990-01-01", pct = 0.10 }}]\n'
+            for s in r1util.SYMBOLS
+        ),
+        encoding="utf-8",
+    )
+    market, days = r1util.account()
+    r1util.write_raw(market)
+    r1util.write_symbol("000300.SH", market.bars[r1util.SYMBOLS[0]])
+    return market, days

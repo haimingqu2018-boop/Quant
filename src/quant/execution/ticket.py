@@ -206,16 +206,17 @@ def build_ticket(
         )  # fmt: skip
 
     if not limits.trading_enabled:
-        ticket.blocked.append("总开关处于关闭状态（config/risk.toml 的 trading_enabled）")
+        ticket.blocked.append("出清单的开关处于关闭状态（config/risk.toml 的 trading_enabled）")
     if equity:
-        # 单笔和整张清单占总资产的比例。总资产取信号日收盘后的数
+        # 单笔和整张清单占总资产的比例。总资产取信号日收盘后的数。
+        # 取默认值（1.0、2.0）时不检查：买入金额按限价估算，满仓买一只本来就会略高于总资产
         for line in ticket.lines:
-            if line.amount > limits.max_order_pct * equity + 1e-6:
+            if limits.max_order_pct < 1 and line.amount > limits.max_order_pct * equity + 1e-6:
                 ticket.blocked.append(
                     f"{line.symbol} 的委托金额 {line.amount:,.0f} 元超过总资产的 {limits.max_order_pct:.0%}"
                 )
         turnover = sum(line.amount for line in ticket.lines)
-        if turnover > limits.max_turnover_pct * equity + 1e-6:
+        if limits.max_turnover_pct < 2 and turnover > limits.max_turnover_pct * equity + 1e-6:
             ticket.blocked.append(
                 f"清单买卖金额合计 {turnover:,.0f} 元超过总资产的 {limits.max_turnover_pct:.0%}"
             )

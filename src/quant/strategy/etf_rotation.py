@@ -66,19 +66,27 @@ class EtfRotation:
         trend_ma: int | None = None,
         fallback: str | None = None,
     ) -> None:
-        lookbacks = [lookback] if isinstance(lookback, int) else list(lookback)
-        if not lookbacks or any(not isinstance(n, int) or n < 1 for n in lookbacks) or top_k < 1:
-            raise ValueError("lookback 和 top_k 必须是正整数")
-        if isinstance(top_k, bool) or not isinstance(top_k, int):
-            raise ValueError("top_k 必须是正整数")
-        if hold_rank is not None and hold_rank < top_k:
-            raise ValueError("hold_rank 不能小于 top_k")
+        lookbacks = [lookback] if not isinstance(lookback, list | tuple) else list(lookback)
+
+        def whole(value: object) -> bool:
+            return isinstance(value, int) and not isinstance(value, bool)
+
+        if not lookbacks or any(not whole(n) or n < 1 for n in lookbacks):
+            raise ValueError(f"lookback 应是正整数（或正整数的列表），实际为 {lookback!r}")
+        if not whole(top_k) or top_k < 1:
+            raise ValueError(f"top_k 应是正整数，实际为 {top_k!r}")
+        if isinstance(min_momentum, bool) or not isinstance(min_momentum, int | float):
+            raise ValueError(f"min_momentum 应是一个数，实际为 {min_momentum!r}")
+        if not math.isfinite(min_momentum):
+            raise ValueError("min_momentum 不能是无穷大或空值")
+        if hold_rank is not None and (not whole(hold_rank) or hold_rank < top_k):
+            raise ValueError("hold_rank 应是不小于 top_k 的整数")
         if weighting not in WEIGHTINGS:
             raise ValueError(f"weighting 只能是 {WEIGHTINGS}")
-        if vol_lookback < 2:
-            raise ValueError("vol_lookback 至少为 2")
-        if trend_ma is not None and trend_ma < 2:
-            raise ValueError("trend_ma 至少为 2")
+        if not whole(vol_lookback) or vol_lookback < 2:
+            raise ValueError("vol_lookback 应是不小于 2 的整数")
+        if trend_ma is not None and (not whole(trend_ma) or trend_ma < 2):
+            raise ValueError("trend_ma 应是不小于 2 的整数")
         if fallback is not None and fallback not in symbols:
             raise ValueError(f"fallback {fallback!r} 不在标的池内")
         self.schedule = schedule.parse(frequency)  # 写法不对时在这里报错

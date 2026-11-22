@@ -42,7 +42,10 @@ def _alternating(n, base_return, swing, start=2.0):
 
 
 def _market(series: dict[str, list[float]], days=LONG):
-    bars = {s: make_bars({d: (p, p) for d, p in zip(days, prices, strict=True)}) for s, prices in series.items()}
+    bars = {
+        s: make_bars({d: (p, p) for d, p in zip(days, prices, strict=True)})
+        for s, prices in series.items()
+    }
     return make_market(bars, days=days)
 
 
@@ -87,7 +90,9 @@ def test_max_weight_caps_and_leaves_the_rest_in_cash():
 def test_class_cap_scales_members_of_the_class_proportionally():
     view = _market({"A": [2.0] * 80, "B": [2.0] * 80, "C": [2.0] * 80}).view(LONG[-1])
     universe = _classed_universe({"A": "股票", "B": "股票", "C": "债券"})
-    weights, steps = ro.apply({"A": 0.5, "B": 0.3, "C": 0.2}, view, universe, ro.Overlay(class_cap=0.4))
+    weights, steps = ro.apply(
+        {"A": 0.5, "B": 0.3, "C": 0.2}, view, universe, ro.Overlay(class_cap=0.4)
+    )
     # 股票合计 0.8 → 0.4：A 0.25、B 0.15；债券 0.2 不动
     assert weights == pytest.approx({"A": 0.25, "B": 0.15, "C": 0.2})
     assert steps == [{"rule": "class_cap", "limit": 0.4, "classes": {"股票": 0.8}}]
@@ -103,12 +108,22 @@ def test_vol_target_scales_down_to_the_target_and_never_up():
     assert sigma == pytest.approx(0.01 * math.sqrt(20 / 19) * math.sqrt(244), rel=1e-6)
     assert ro.portfolio_volatility({"A": 1.0}, view, 20) == pytest.approx(sigma)
     assert ro.portfolio_volatility({"A": 0.5}, view, 20) == pytest.approx(sigma / 2)  # 另一半是现金
-    weights, steps = ro.apply({"A": 1.0}, view, universe, ro.Overlay(vol_target=0.08, vol_lookback=20))
+    weights, steps = ro.apply(
+        {"A": 1.0}, view, universe, ro.Overlay(vol_target=0.08, vol_lookback=20)
+    )
     assert weights == pytest.approx({"A": 0.08 / sigma})
-    assert steps[0]["rule"] == "vol_target" and steps[0]["scale"] == pytest.approx(0.08 / sigma, abs=1e-6)
+    assert steps[0]["rule"] == "vol_target" and steps[0]["scale"] == pytest.approx(
+        0.08 / sigma, abs=1e-6
+    )
     # 波动低于目标时不加仓
-    assert ro.apply({"A": 0.4}, view, universe, ro.Overlay(vol_target=0.08, vol_lookback=20)) == ({"A": 0.4}, [])
-    assert ro.apply({"B": 1.0}, view, universe, ro.Overlay(vol_target=0.08, vol_lookback=20)) == ({"B": 1.0}, [])
+    assert ro.apply({"A": 0.4}, view, universe, ro.Overlay(vol_target=0.08, vol_lookback=20)) == (
+        {"A": 0.4},
+        [],
+    )
+    assert ro.apply({"B": 1.0}, view, universe, ro.Overlay(vol_target=0.08, vol_lookback=20)) == (
+        {"B": 1.0},
+        [],
+    )
 
 
 def test_vol_target_uses_the_covariance_of_the_portfolio():
@@ -158,7 +173,9 @@ def test_rules_apply_in_order_and_only_ever_reduce():
     # 手算：A 截到 0.5；股票 0.8 → 0.6（A 0.375、B 0.225）；波动只来自 A；再乘 0.5
     sigma = 0.375 * 0.01 * math.sqrt(20 / 19) * math.sqrt(244)
     scale = 0.04 / sigma
-    assert weights == pytest.approx({"A": 0.375 * scale * 0.5, "B": 0.225 * scale * 0.5, "C": 0.1 * scale * 0.5})
+    assert weights == pytest.approx(
+        {"A": 0.375 * scale * 0.5, "B": 0.225 * scale * 0.5, "C": 0.1 * scale * 0.5}
+    )
     rng = np.random.default_rng(0)
     for _ in range(200):
         w = rng.dirichlet(np.ones(3)) * rng.uniform(0.2, 1.0)
@@ -197,7 +214,9 @@ def test_inactive_overlay_changes_nothing(quant_home):
 
     def run(overlay):
         strategy = strategies.build(universe.symbols, SPEC)
-        result = run_backtest(market, universe, costs, strategy, days[30], days[-1], overlay=overlay)
+        result = run_backtest(
+            market, universe, costs, strategy, days[30], days[-1], overlay=overlay
+        )
         return [r.to_dict() for r in result.records]
 
     plain = run(None)
@@ -208,7 +227,9 @@ def test_inactive_overlay_changes_nothing(quant_home):
 def test_account_with_overlay_matches_backtest_replays_and_resumes(quant_home):
     market, days = _random_market()
     universe, costs = make_universe("A", "B", "C", "D"), make_costs(slippage_rate=0.0005)
-    config = ledger.AccountConfig("risky", ledger.PAPER, 50000.0, f"{days[30]:%Y-%m-%d}", dict(SPEC))
+    config = ledger.AccountConfig(
+        "risky", ledger.PAPER, 50000.0, f"{days[30]:%Y-%m-%d}", dict(SPEC)
+    )
     ledger.create_account(config, universe, costs, RISK)
     for day in days[30:]:  # 一天一天推进：每天都从日志恢复状态，行情也只到当天
         ledger.advance("risky", day, market.truncated(day))
@@ -224,7 +245,9 @@ def test_account_with_overlay_matches_backtest_replays_and_resumes(quant_home):
     assert all("risk_state" in e["state"] for e in journal)
     # 任何一天的目标权重都没有超过策略原本给的
     for note, entry in ((e["record"]["risk"], e) for e in journal if e["record"]["risk"]):
-        assert all(w <= note["raw"].get(s, 0.0) + 1e-6 for s, w in entry["record"]["signal"].items())
+        assert all(
+            w <= note["raw"].get(s, 0.0) + 1e-6 for s, w in entry["record"]["signal"].items()
+        )
 
 
 def _crash_market():
@@ -254,7 +277,9 @@ def test_drawdown_rule_checked_on_signal_days_cuts_and_later_reenters(quant_home
     assert by_day[first_half].signal == {"A": 0.5} and by_day[first_zero].signal == {}
     cleared = next(r for r in records if r.date > f"{first_zero:%Y-%m-%d}" and not r.positions)
     # 清仓后净值不动。最高点 20 个交易日没被刷新后重新起算，之后的周五重新满仓
-    back = next(d for d in fridays if d > pd.Timestamp(cleared.date) and by_day[d].signal == {"A": 1.0})
+    back = next(
+        d for d in fridays if d > pd.Timestamp(cleared.date) and by_day[d].signal == {"A": 1.0}
+    )
     assert account.shares("A") > 0
     age_at_reset = [r for r in records if r.date == f"{back:%Y-%m-%d}"][0]
     assert age_at_reset.risk["steps"] == []
@@ -266,7 +291,9 @@ def test_daily_drawdown_check_cuts_between_signals_and_never_adds(quant_home):
     market, days = _crash_market()
     universe = make_universe("A", "B")
     plan = {days[4]: {"A": 0.6, "B": 0.3}}  # 只在第一个周五出一次信号
-    overlay = ro.Overlay(drawdown_tiers=((0.03, 0.5), (0.06, 0.0)), drawdown_reset=100, drawdown_check="daily")
+    overlay = ro.Overlay(
+        drawdown_tiers=((0.03, 0.5), (0.06, 0.0)), drawdown_reset=100, drawdown_check="daily"
+    )
     simulator = Simulator(market, universe, make_costs(), Scripted(plan), overlay=overlay)
     account = Account.open(100000)
     records = [simulator.step(account, day) for day in days]
@@ -309,7 +336,9 @@ def test_signal_switch_off_also_stops_risk_cuts(quant_home):
     market, days = _crash_market()
     plan = {days[4]: {"A": 0.9}}
     overlay = ro.Overlay(drawdown_tiers=((0.03, 0.0),), drawdown_check="daily")
-    simulator = Simulator(market, make_universe("A", "B"), make_costs(), Scripted(plan), overlay=overlay)
+    simulator = Simulator(
+        market, make_universe("A", "B"), make_costs(), Scripted(plan), overlay=overlay
+    )
     account = Account.open(100000)
     for day in days[:6]:
         simulator.step(account, day)
@@ -332,8 +361,12 @@ def test_var_and_es_by_hand():
         prices.append(price)
     view = _market({"A": prices}, days).view(days[-1])
     # 20 个日收益，置信度 90%：最差的 floor(20 × 0.1) = 2 天是 -5%、-4%。VaR = 4%，ES = 4.5%
-    assert risk_metrics.historical_var_es({"A": 1.0}, view, 20, 0.90) == pytest.approx((0.04, 0.045))
-    assert risk_metrics.historical_var_es({"A": 0.5}, view, 20, 0.90) == pytest.approx((0.02, 0.0225))
+    assert risk_metrics.historical_var_es({"A": 1.0}, view, 20, 0.90) == pytest.approx(
+        (0.04, 0.045)
+    )
+    assert risk_metrics.historical_var_es({"A": 0.5}, view, 20, 0.90) == pytest.approx(
+        (0.02, 0.0225)
+    )
     # 95%：floor(20 × 0.05) = 1 天
     assert risk_metrics.historical_var_es({"A": 1.0}, view, 20, 0.95) == pytest.approx((0.05, 0.05))
     assert risk_metrics.historical_var_es({"A": 1.0}, view, 21, 0.95) is None  # 只有 20 个日收益
@@ -351,7 +384,9 @@ def test_correlation_concentration_and_snapshot():
     assert risk_metrics.correlation(view, ["A", "B"], 200) is None
     universe = _classed_universe({"A": "股票", "B": "股票", "C": "债券"})
     focus = risk_metrics.concentration({"A": 0.5, "B": 0.2, "C": 0.1}, universe)
-    assert focus["max_symbol"] == "A" and focus["by_class"] == pytest.approx({"股票": 0.7, "债券": 0.1})
+    assert focus["max_symbol"] == "A" and focus["by_class"] == pytest.approx(
+        {"股票": 0.7, "债券": 0.1}
+    )
     assert focus["cash"] == pytest.approx(0.2)
     equity = 10000.0
     positions = {"A": int(5000 / a[-1]), "C": 1000}
@@ -360,10 +395,16 @@ def test_correlation_concentration_and_snapshot():
                                  universe, LONG[-1], overlay)  # fmt: skip
     assert snap["weights"]["C"] == pytest.approx(0.2)
     assert snap["var"] is None and snap["volatility"] is not None  # 250 天的历史不够，60 天的够
-    assert snap["drawdown"]["depth"] == pytest.approx(0.05) and snap["drawdown"]["to_next_tier"] == pytest.approx(0.05)
+    assert snap["drawdown"]["depth"] == pytest.approx(0.05) and snap["drawdown"][
+        "to_next_tier"
+    ] == pytest.approx(0.05)
     assert snap["drawdown"]["tier_scale"] == 1.0
     empty = risk_metrics.snapshot({}, equity, 1.0, None, market, universe, LONG[-1], ro.Overlay())
-    assert empty["volatility"] == 0.0 and empty["concentration"]["cash"] == 1.0 and empty["drawdown"] is None
+    assert (
+        empty["volatility"] == 0.0
+        and empty["concentration"]["cash"] == 1.0
+        and empty["drawdown"] is None
+    )
 
 
 # ---------------------------------------------------------------- 事前检查与命令行
@@ -389,7 +430,9 @@ def test_order_and_turnover_percentage_limits(quant_home):
 
     assert blocked() == []
     # 买 A 4000 × 2.04 = 8160 元（40.8%），买 B 2000 × 4.08 = 8160 元
-    assert len(blocked(max_order_pct=0.4)) == 2 and "超过总资产的 40%" in blocked(max_order_pct=0.4)[0]
+    assert (
+        len(blocked(max_order_pct=0.4)) == 2 and "超过总资产的 40%" in blocked(max_order_pct=0.4)[0]
+    )
     assert blocked(max_order_pct=0.41) == []
     assert blocked(max_turnover_pct=0.8) == ["清单买卖金额合计 16,320 元超过总资产的 80%"]
     assert blocked(max_turnover_pct=0.82) == []
@@ -402,15 +445,27 @@ def test_risk_commands_and_account_options(quant_home):
     shutil.copytree(Path(__file__).parents[1] / "config", quant_home / "config")
     made = runner.invoke(app, ["account-create", "r1", "--lookback", "20", "--top-k", "2", "--start", "2026-03-02",
                                "-R", "vol_target=0.12", "-R", "drawdown_tiers=[[0.1,0.5],[0.15,0]]"])  # fmt: skip
-    assert made.exit_code == 0 and "组合年化波动目标 12%" in made.output and "回撤 10% 时仓位降到" in made.output
+    assert (
+        made.exit_code == 0
+        and "组合年化波动目标 12%" in made.output
+        and "回撤 10% 时仓位降到" in made.output
+    )
     assert ledger.load_config("r1").risk["vol_target"] == 0.12
-    plain = runner.invoke(app, ["account-create", "r2", "--lookback", "20", "--top-k", "2", "--start", "2026-03-02"])
-    assert "风控规则：没有启用" in plain.output and not ledger.load_config("r2").build_overlay().active
+    plain = runner.invoke(
+        app, ["account-create", "r2", "--lookback", "20", "--top-k", "2", "--start", "2026-03-02"]
+    )
+    assert (
+        "风控规则：没有启用" in plain.output and not ledger.load_config("r2").build_overlay().active
+    )
     bad = runner.invoke(app, ["account-create", "r3", "--lookback", "20", "--top-k", "2", "--start", "2026-03-02",
                               "-R", "vol_targte=0.12"])  # fmt: skip
     assert bad.exit_code == 1 and "不认识的项" in bad.output and "r3" not in ledger.list_accounts()
-    changed = runner.invoke(app, ["account-reconfigure", "r2", "--set", "risk.max_weight=0.4", "--reason", "测试"])
+    changed = runner.invoke(
+        app, ["account-reconfigure", "r2", "--set", "risk.max_weight=0.4", "--reason", "测试"]
+    )
     assert changed.exit_code == 0 and "risk.max_weight：1.0 → 0.4" in changed.output
-    refused = runner.invoke(app, ["account-reconfigure", "r2", "--set", "risk.max_weight=4", "--reason", "x"])
+    refused = runner.invoke(
+        app, ["account-reconfigure", "r2", "--set", "risk.max_weight=4", "--reason", "x"]
+    )
     assert refused.exit_code == 1 and ledger.load_config("r2").risk["max_weight"] == 0.4
     assert "还没有处理过任何交易日" in runner.invoke(app, ["risk", "r2"]).output

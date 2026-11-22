@@ -52,6 +52,34 @@ class SimConfig:
     dividend_lag: int = 7  # 现金分红在除息生效日之后第几个交易日到账
     min_carry_fraction: float = 0.05  # 没买够的买单，剩余金额不到总资产的这个比例就放弃
 
+    def __post_init__(self) -> None:
+        """撮合设定逐项检查类型和范围。写进账户配置之前就拦住没法用的值，而不是等记账时出错。"""
+
+        def number(name: str, low: float, high: float, low_open: bool = False) -> None:
+            value = getattr(self, name)
+            ok = isinstance(value, int | float) and not isinstance(value, bool)
+            ok = (
+                ok
+                and value == value
+                and (low < value if low_open else low <= value)
+                and value <= high
+            )
+            if not ok:
+                bound = "大于" if low_open else "不小于"
+                raise ValueError(
+                    f"sim.{name} 应是{bound} {low}、不大于 {high} 的数，实际为 {value!r}"
+                )
+
+        number("cash_buffer", 0.0, 0.5)
+        number("rebalance_band", 0.0, 1.0)
+        number("price_band", 0.0, 1.0, low_open=True)
+        if self.sell_band is not None:
+            number("sell_band", 0.0, 1.0, low_open=True)
+        number("min_carry_fraction", 0.0, 1.0)
+        lag = self.dividend_lag
+        if isinstance(lag, bool) or not isinstance(lag, int) or not 1 <= lag <= 30:
+            raise ValueError(f"sim.dividend_lag 应是 1 到 30 的整数，实际为 {lag!r}")
+
 
 @dataclass
 class DayRecord:
@@ -109,17 +137,22 @@ class Simulator:
         allow_signal: bool = True,
         allow_execution: bool = True,
         position_adjustments: dict[str, int] | None = None,
+        freeze: bool = False,
+        skip_reason: str = "执行开关关闭",
     ) -> DayRecord:
         """推进一个交易日。broker_fills 不为 None 时用真实成交代替模拟撮合。
 
+        allow_execution=False：今天不撮合，挂着的委托留着（skip_reason 写进记录）。
+        allow_signal=False：不出新信号、风控也不减仓；今天收盘后还没成交的委托不再顺延。
+        freeze=True：量化关闭。开盘前撤掉全部挂单，不撮合、不出信号，只做估值和记账。
         在账户的副本上算，全部成功之后才写回：中途出错时传进来的账户原样不动。
         """
         if account.last_day is not None and day <= pd.Timestamp(account.last_day):
             raise ValueError(f"{day:%Y-%m-%d} 不晚于账户已处理到的 {account.last_day}")
         trial = Account.from_dict(account.to_dict())
         record = self._step(
-            trial, day, broker_fills, deposit, adjustment, allow_signal, allow_execution,
-            position_adjustments or {},
+            trial, day, broker_fills, deposit, adjustment, allow_signal and not freeze,
+            allow_execution and not freeze, position_adjustments or {}, freeze, skip_reason,
         )  # fmt: skip
         account.__dict__.update(trial.__dict__)
         return record
@@ -134,6 +167,8 @@ class Simulator:
         allow_signal: bool,
         allow_execution: bool,
         position_adjustments: dict[str, int],
+        freeze: bool = False,
+        skip_reason: str = "执行开关关闭",
     ) -> DayRecord:
         previous = pd.Timestamp(account.last_day) if account.last_day else None
         today = f"{day:%Y-%m-%d}"
@@ -160,6 +195,14 @@ class Simulator:
             events.append({"type": "position_adjustment", "symbol": symbol, "delta": int(delta),
                            "before": before, "after": after})  # fmt: skip
 
+        cancelled: list[dict] = []
+        if freeze and account.pending:
+            cancelled = [
+                {"symbol": o.symbol, "side": o.side, "quantity": o.quantity,
+                 "reason": "量化已关闭，撤销挂着的委托"}
+                for o in account.pending
+            ]  # fmt: skip
+            account.pending = []
         if broker_fills is not None:
             fills, rejected, early = self._apply_broker_fills(account, broker_fills, day)
             if early:
@@ -169,13 +212,22 @@ class Simulator:
             fills, rejected = self._execute(account, day)
             self._prune_buys(account, day, rejected)
         else:
-            # 执行开关关着：今天不撮合，挂着的委托原样留到下一个交易日
+            # 今天不撮合，挂着的委托原样留着
             fills = []
             rejected = [
                 {"symbol": o.symbol, "side": o.side, "quantity": o.quantity,
-                 "reason": "执行开关关闭，今天不撮合，顺延"}
+                 "reason": f"{skip_reason}，今天不撮合"}
                 for o in account.pending
             ]  # fmt: skip
+        rejected = cancelled + rejected
+        if not allow_signal and not freeze and account.pending:
+            # 信号开关关着：不会再有新信号来取代这些委托，没成交的到此为止
+            rejected += [
+                {"symbol": o.symbol, "side": o.side, "quantity": o.quantity,
+                 "reason": "信号开关关闭，没成交的委托不再顺延"}
+                for o in account.pending
+            ]  # fmt: skip
+            account.pending = []
 
         equity, stale = self.equity(account, day)
         nav = equity / account.units

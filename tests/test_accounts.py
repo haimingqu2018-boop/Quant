@@ -454,7 +454,7 @@ def test_ticket_gives_a_limit_price_inside_the_band(quant_home):
 @pytest.mark.parametrize(
     ("limits", "expected"),
     [
-        (_limits(trading_enabled=False), "总开关"),
+        (_limits(trading_enabled=False), "出清单的开关"),
         (_limits(max_order_amount=1000.0), "单笔上限"),
         (_limits(max_orders=0), "笔数"),
     ],

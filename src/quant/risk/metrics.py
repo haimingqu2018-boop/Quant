@@ -33,7 +33,10 @@ def daily_returns(view: DataView, symbols: list[str], lookback: int) -> pd.DataF
 
 
 def historical_var_es(
-    weights: dict[str, float], view: DataView, lookback: int = VAR_LOOKBACK, level: float = VAR_LEVEL
+    weights: dict[str, float],
+    view: DataView,
+    lookback: int = VAR_LOOKBACK,
+    level: float = VAR_LEVEL,
 ) -> tuple[float, float] | None:
     symbols = sorted(s for s, w in weights.items() if w > 0)
     if not symbols:
@@ -47,7 +50,9 @@ def historical_var_es(
     return float(max(losses[k - 1], 0.0)), float(max(losses[:k].mean(), 0.0))
 
 
-def correlation(view: DataView, symbols: list[str], lookback: int = VOL_LOOKBACK) -> pd.DataFrame | None:
+def correlation(
+    view: DataView, symbols: list[str], lookback: int = VOL_LOOKBACK
+) -> pd.DataFrame | None:
     if len(symbols) < 2:
         return None
     returns = daily_returns(view, symbols, lookback)
@@ -69,7 +74,9 @@ def concentration(weights: dict[str, float], universe: Universe) -> dict:
     }
 
 
-def holdings_weights(positions: dict[str, int], market: MarketData, day: pd.Timestamp, equity: float) -> dict:
+def holdings_weights(
+    positions: dict[str, int], market: MarketData, day: pd.Timestamp, equity: float
+) -> dict:
     """持仓市值占总资产的比例。当天没有行情的用最近一个收盘价。"""
     out = {}
     for symbol, shares in positions.items():
@@ -99,7 +106,9 @@ def snapshot(
         "date": f"{day:%Y-%m-%d}",
         "weights": weights,
         "concentration": concentration(weights, universe),
-        "volatility": risk_overlay.portfolio_volatility(weights, view, VOL_LOOKBACK) if held else 0.0,
+        "volatility": risk_overlay.portfolio_volatility(weights, view, VOL_LOOKBACK)
+        if held
+        else 0.0,
         "var": var[0] if var else None,
         "es": var[1] if var else None,
         "var_amount": var[0] * equity if var else None,

@@ -103,6 +103,7 @@ class Simulator:
         deposit: float = 0.0,
         adjustment: float = 0.0,
         allow_signal: bool = True,
+        allow_execution: bool = True,
         position_adjustments: dict[str, int] | None = None,
     ) -> DayRecord:
         """推进一个交易日。broker_fills 不为 None 时用真实成交代替模拟撮合。
@@ -113,8 +114,9 @@ class Simulator:
             raise ValueError(f"{day:%Y-%m-%d} 不晚于账户已处理到的 {account.last_day}")
         trial = Account.from_dict(account.to_dict())
         record = self._step(
-            trial, day, broker_fills, deposit, adjustment, allow_signal, position_adjustments or {}
-        )
+            trial, day, broker_fills, deposit, adjustment, allow_signal, allow_execution,
+            position_adjustments or {},
+        )  # fmt: skip
         account.__dict__.update(trial.__dict__)
         return record
 
@@ -126,6 +128,7 @@ class Simulator:
         deposit: float,
         adjustment: float,
         allow_signal: bool,
+        allow_execution: bool,
         position_adjustments: dict[str, int],
     ) -> DayRecord:
         previous = pd.Timestamp(account.last_day) if account.last_day else None
@@ -153,13 +156,22 @@ class Simulator:
             events.append({"type": "position_adjustment", "symbol": symbol, "delta": int(delta),
                            "before": before, "after": after})  # fmt: skip
 
-        if broker_fills is None:
-            fills, rejected = self._execute(account, day)
-        else:
+        if broker_fills is not None:
             fills, rejected, early = self._apply_broker_fills(account, broker_fills, day)
             if early:
                 events.append({"type": "dividend_received", "amount": early, "early": True})
-        self._prune_buys(account, day, rejected)
+            self._prune_buys(account, day, rejected)
+        elif allow_execution:
+            fills, rejected = self._execute(account, day)
+            self._prune_buys(account, day, rejected)
+        else:
+            # 执行开关关着：今天不撮合，挂着的委托原样留到下一个交易日
+            fills = []
+            rejected = [
+                {"symbol": o.symbol, "side": o.side, "quantity": o.quantity,
+                 "reason": "执行开关关闭，今天不撮合，顺延"}
+                for o in account.pending
+            ]  # fmt: skip
 
         equity, stale = self.equity(account, day)
         nav = equity / account.units

@@ -20,7 +20,7 @@ import json
 import os
 import time
 from collections.abc import Iterator
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -110,11 +110,41 @@ def create_account(
     return folder
 
 
-def load_config(name: str) -> AccountConfig:
+def base_config(name: str) -> AccountConfig:
+    """建账时写下的配置（account.json），不含之后的调整。"""
     target = account_dir(name) / "account.json"
     if not target.exists():
         raise LedgerError(f"没有名为 {name} 的账户")
     return AccountConfig(**json.loads(target.read_text(encoding="utf-8")))
+
+
+RECONFIGURABLE = ("strategy", "sim", "costs", "universe")
+
+
+def config_timeline(name: str) -> list[tuple[str, AccountConfig]]:
+    """账户配置随时间的变化：[(哪一天之后生效, 配置)]，按先后排列，第一项是建账时的配置。
+
+    中途的调整记在日志里（kind = "config"），每条记录带着被调整的那几段的完整新内容。
+    """
+    timeline = [("", base_config(name))]
+    for mark in _read_lines(name):
+        if mark.get("kind") == "config":
+            timeline.append((mark["after"], replace(timeline[-1][1], **mark["config"])))
+    return timeline
+
+
+def config_on(timeline: list[tuple[str, AccountConfig]], day: str) -> AccountConfig:
+    """某个交易日生效的配置。"""
+    current = timeline[0][1]
+    for after, config in timeline[1:]:
+        if day > after:
+            current = config
+    return current
+
+
+def load_config(name: str) -> AccountConfig:
+    """账户现在生效的配置：建账时的配置加上之后的全部调整。"""
+    return config_timeline(name)[-1][1]
 
 
 def list_accounts() -> list[str]:
@@ -272,7 +302,19 @@ class NeedsFills(LedgerError):
     """实盘账户在有挂起委托的交易日必须先导入成交，或明确确认当天没有成交。"""
 
 
-def _step(simulator: Simulator, account: Account, day: pd.Timestamp, mode: str, inputs: DayInputs):
+DEFAULT_FLAGS = {"signal": True, "execution": True}
+
+
+def _step(
+    simulator: Simulator,
+    account: Account,
+    day: pd.Timestamp,
+    mode: str,
+    inputs: DayInputs,
+    flags: dict[str, bool] | None = None,
+):
+    """flags 是当天生效的开关（见 quant.control）：signal 管是否产生新委托，execution 管是否撮合。"""
+    flags = DEFAULT_FLAGS | (flags or {})
     broker_fills = None
     if mode == LIVE:
         if inputs.fills is None and account.pending:
@@ -287,16 +329,44 @@ def _step(simulator: Simulator, account: Account, day: pd.Timestamp, mode: str, 
         broker_fills=broker_fills,
         deposit=inputs.deposit,
         adjustment=inputs.adjustment,
+        allow_signal=flags["signal"],
+        allow_execution=flags["execution"],
         position_adjustments=inputs.positions,
     )
 
 
-def advance(name: str, upto: pd.Timestamp, market: MarketData, code: str = "") -> list[dict]:
-    """把账户推进到 upto（含），返回新追加的日志条目。已经处理过的日子不会重算。"""
+class _Simulators:
+    """按配置的时间线给出每一天该用的模拟器。配置中途调整过的账户，前后两段用各自的配置。"""
+
+    def __init__(self, timeline: list[tuple[str, AccountConfig]], market: MarketData) -> None:
+        self.timeline, self.market = timeline, market
+        self._built: dict[int, Simulator] = {}
+
+    def on(self, day: str) -> Simulator:
+        index = max(i for i, (after, _) in enumerate(self.timeline) if i == 0 or day > after)
+        if index not in self._built:
+            self._built[index] = make_simulator(self.timeline[index][1], self.market)
+        return self._built[index]
+
+
+def advance(
+    name: str,
+    upto: pd.Timestamp,
+    market: MarketData,
+    code: str = "",
+    controls: dict[str, bool] | None = None,
+) -> list[dict]:
+    """把账户推进到 upto（含），返回新追加的日志条目。已经处理过的日子不会重算。
+
+    controls 是这次运行生效的开关（signal、execution），原样记进每一天的日志条目，
+    日后重放核对用的是日志里记的值。
+    """
+    flags = DEFAULT_FLAGS | (controls or {})
     with account_lock(name):
-        config = load_config(name)
+        timeline = config_timeline(name)
+        config = timeline[0][1]  # 模式、起始日、初始资金不会变，取建账时的
         account = load_account(name, config)
-        simulator = make_simulator(config, market)
+        simulators = _Simulators(timeline, market)
         first = pd.Timestamp(config.start)
         after = pd.Timestamp(account.last_day) if account.last_day else first - pd.Timedelta(days=1)
         days = market.trading_days[(market.trading_days > after) & (market.trading_days <= upto)]
@@ -305,13 +375,14 @@ def advance(name: str, upto: pd.Timestamp, market: MarketData, code: str = "") -
         for day in days:
             key = f"{day:%Y-%m-%d}"
             inputs = read_inputs(name, key)
-            record = _step(simulator, account, day, config.mode, inputs)
+            record = _step(simulators.on(key), account, day, config.mode, inputs, flags)
             entry = {
                 "kind": "day",
                 "date": key,
                 "record": record.to_dict(),
                 "state": account.to_dict(),
                 "inputs": asdict(inputs),
+                "controls": dict(flags),
                 "meta": {"written_at": datetime.now().isoformat(timespec="seconds"), "code": code},
             }
             append_journal(name, entry)
@@ -335,8 +406,10 @@ def verify(name: str, market: MarketData, limit: int = 10) -> list[Mismatch]:
 
     完全一致说明：代码没有用到未来数据、历史数据没有被来源改写、日志没有被改动。
     不一致时返回最早的若干处差异。做过重新定基的账户从定基那天的状态开始重算。
+    每一天用那一天生效的配置和日志里记下的开关来算。
     """
-    config = load_config(name)
+    timeline = config_timeline(name)
+    config = timeline[0][1]
     entries = read_journal(name)
     mark = rebase_point(name)
     if mark is not None:
@@ -344,13 +417,16 @@ def verify(name: str, market: MarketData, limit: int = 10) -> list[Mismatch]:
         entries = [e for e in entries if e["date"] > mark["date"]]
     else:
         account = Account.open(config.initial_cash)
-    simulator = make_simulator(config, market)
+    simulators = _Simulators(timeline, market)
     found: list[Mismatch] = []
     for entry in entries:
         day = pd.Timestamp(entry["date"])
         inputs = DayInputs(**entry["inputs"])
         try:
-            record = _step(simulator, account, day, config.mode, inputs).to_dict()
+            simulator = simulators.on(entry["date"])
+            record = _step(
+                simulator, account, day, config.mode, inputs, entry.get("controls")
+            ).to_dict()
         except Exception as exc:  # noqa: BLE001 重算失败本身就是一种不一致
             found.append(Mismatch(entry["date"], "重算失败", "-", f"{type(exc).__name__}: {exc}"))
             break
@@ -382,6 +458,73 @@ def rebase(name: str, reason: str) -> dict:
         }
         append_journal(name, mark)
         return mark
+
+
+def _flatten(value: object, prefix: str = "") -> dict[str, object]:
+    if isinstance(value, dict):
+        out: dict[str, object] = {}
+        for key, item in value.items():
+            out.update(_flatten(item, f"{prefix}.{key}" if prefix else str(key)))
+        return out
+    return {prefix: value}
+
+
+def describe_changes(old: AccountConfig, new: AccountConfig) -> list[str]:
+    """逐项列出两份配置的差别，写成「sim.price_band：0.02 → 0.03」。"""
+    lines = []
+    for section in RECONFIGURABLE:
+        before, after = _flatten(getattr(old, section)), _flatten(getattr(new, section))
+        for key in sorted(set(before) | set(after)):
+            a, b = before.get(key, "（无）"), after.get(key, "（无）")
+            if a != b:
+                lines.append(f"{section}.{key}：{a} → {b}")
+    return lines
+
+
+def reconfigure(name: str, changes: dict[str, dict], reason: str) -> dict:
+    """中途调整账户配置。changes 给出被调整的那几段（strategy、sim、costs、universe）的完整新内容。
+
+    从账户已处理到的那一天之后生效，之前的记录不动。调整本身记在日志里，重放时每一天用当时生效的配置。
+    模式、初始资金、起始日不能改。
+    """
+    if not reason.strip():
+        raise LedgerError("调整配置必须写明原因")
+    unknown = set(changes) - set(RECONFIGURABLE)
+    if unknown:
+        raise LedgerError(f"只能调整 {list(RECONFIGURABLE)}，不能调整 {sorted(unknown)}")
+    with account_lock(name):
+        current = load_config(name)
+        account = load_account(name, current)
+        updated = replace(current, **changes)
+        try:
+            universe = updated.build_universe()
+            updated.build_costs()
+            updated.build_strategy()
+            SimConfig(**updated.sim)
+        except (TypeError, ValueError, KeyError) as exc:
+            raise LedgerError(f"新的配置不合法，没有改动：{type(exc).__name__}: {exc}") from None
+        in_use = set(account.positions) | {o.symbol for o in account.pending}
+        dropped = sorted(in_use - set(universe.symbols))
+        if dropped:
+            raise LedgerError(f"{dropped} 还有持仓或挂单，不能从标的池里移出")
+        diff = describe_changes(current, updated)
+        if not diff:
+            raise LedgerError("新的配置与现在的完全相同，没有需要调整的")
+        mark = {
+            "kind": "config",
+            "after": account.last_day or "",
+            "config": changes,
+            "diff": diff,
+            "reason": reason.strip(),
+            "written_at": datetime.now().isoformat(timespec="seconds"),
+        }
+        append_journal(name, mark)
+        return mark
+
+
+def config_marks(name: str) -> list[dict]:
+    """历次配置调整的记录。"""
+    return [e for e in _read_lines(name) if e.get("kind") == "config"]
 
 
 def _differs(a: object, b: object) -> bool:

@@ -162,11 +162,12 @@ def fetch_daily(
 
 
 def _register_commands() -> None:
-    from quant.ops import commands_account, commands_data, commands_research
+    from quant.ops import commands_account, commands_control, commands_data, commands_research
 
     commands_data.register(app)
     commands_research.register(app)
     commands_account.register(app)
+    commands_control.register(app)
 
 
 _register_commands()

@@ -69,30 +69,58 @@ def register(app: typer.Typer) -> None:
         account: list[str] = typer.Option(None, "--account", "-a", help="只处理指定账户，默认全部"),
         no_fetch: bool = typer.Option(False, "--no-fetch", help="不联网更新数据"),
     ) -> None:
-        """每日流程：更新数据、校验、推进账户、回放核对、出调仓清单和日报。收盘后执行。"""
+        """每日流程：更新数据、校验、推进账户、回放核对、出调仓清单和日报。收盘后执行。
+
+        每个环节做不做由 config/control.toml 决定（quant control 查看）。
+        """
+        from quant import control
         from quant.config import load_universe
         from quant.execution.ticket import load_risk
         from quant.paper import daily, ledger
 
         day = parse_day(asof) or date.today()
+        try:
+            controls = control.load()
+        except control.ControlError as exc:
+            _fail(f"控制面配置有错，今天什么都不做：{exc}")
+        if not controls.master:
+            console.print(
+                "[yellow]总开关处于关闭状态（config/control.toml 的 master.enabled），今天什么都不做。"
+                "账户停在原处，打开后会把漏掉的交易日按顺序补上。[/yellow]"
+            )
+            return
         names = account or ledger.list_accounts()
         if not names:
             _fail("还没有任何账户，先用 quant account-create 建一个")
         results, problems, data_report = daily.run_daily(
-            day, names, load_universe(), load_risk(), fetch=not no_fetch
+            day, names, load_universe(), load_risk(), fetch=not no_fetch, controls=controls
         )
-        if not no_fetch:
+        if not no_fetch and controls.fetch:
             print_update_report(data_report)
+        elif not controls.fetch:
+            console.print("[yellow]联网更新已关闭（stages.fetch），只用本地已有的数据。[/yellow]")
         print_problems(problems, day)
+        if not controls.validate:
+            console.print(
+                "[yellow]数据校验这道闸已关闭（stages.validate）：错误不再拦住账户。[/yellow]"
+            )
         failed = False
         for result in results:
+            if result.skipped:
+                console.print(
+                    f"[yellow]跳过[/yellow] {result.account}：{result.skipped}", highlight=False
+                )
+                continue
             status = "[green]正常[/green]" if result.ok else "[red]需要处理[/red]"
             days = (
                 f"推进了 {len(result.advanced)} 个交易日" if result.advanced else "没有新的交易日"
             )
             console.print(
-                f"{status} {result.account}：{days}。日报：{result.report}", highlight=False
+                f"{status} {result.account}：{days}。日报：{result.report or '（已关闭）'}",
+                highlight=False,
             )
+            for notice in result.notices:
+                console.print(f"  [yellow]{notice}[/yellow]", highlight=False)
             if result.halted:
                 console.print(f"  [red]{result.halted}[/red]", highlight=False)
             for mismatch in result.mismatches:
@@ -189,6 +217,79 @@ def register(app: typer.Typer) -> None:
         except ledger.LedgerError as exc:
             _fail(str(exc))
         console.print(f"已在 {mark['date']} 重新定基。原因：{mark['reason']}", highlight=False)
+
+    @app.command("account-reconfigure")
+    def account_reconfigure(
+        name: str = typer.Argument(..., help="账户名"),
+        reason: str = typer.Option(..., help="为什么要调整（会写进日志）"),
+        lookback: int = typer.Option(None, help="动量回看的交易日数"),
+        top_k: int = typer.Option(None, help="持有只数"),
+        frequency: str = typer.Option(None, help="调仓频率"),
+        setting: list[str] = typer.Option(
+            None,
+            "--set",
+            help="任意一项，写成 sim.price_band=0.03 或 costs.fund.commission_min=0，可重复",
+        ),
+        use_global_universe: bool = typer.Option(
+            False, "--use-global-universe", help="把标的池换成现在 config/universe_etf.toml 里的"
+        ),
+        use_global_costs: bool = typer.Option(
+            False, "--use-global-costs", help="把费率换成现在 config/costs.toml 里的"
+        ),
+    ) -> None:
+        """中途调整账户的策略参数、撮合设定、费率或标的池。
+
+        从账户已处理到的那一天之后生效，之前的记录不动；调整记在日志里，重放时按当时生效的配置算。
+        模式、初始资金、起始日不能改。
+        """
+        import copy
+        import json
+
+        from quant import config as config_module
+        from quant.config import load_costs, load_universe
+        from quant.paper import ledger
+
+        try:
+            current = ledger.load_config(name)
+        except ledger.LedgerError as exc:
+            _fail(str(exc))
+        changes: dict[str, dict] = {}
+
+        def section(key: str) -> dict:
+            if key not in changes:
+                changes[key] = copy.deepcopy(getattr(current, key))
+            return changes[key]
+
+        for key, value in (("lookback", lookback), ("top_k", top_k), ("frequency", frequency)):
+            if value is not None:
+                section("strategy")[key] = value
+        for item in setting or []:
+            path, _, raw = item.partition("=")
+            parts = path.split(".")
+            if not raw or len(parts) < 2 or parts[0] not in ledger.RECONFIGURABLE:
+                _fail(f"--set 写成 sim.price_band=0.03 这种形式：{item!r}")
+            try:
+                value = json.loads(raw)
+            except json.JSONDecodeError:
+                value = raw  # 不是数字、true/false 的就按字符串
+            target = section(parts[0])
+            for part in parts[1:-1]:
+                target = target.setdefault(part, {})
+            target[parts[-1]] = value
+        if use_global_universe:
+            changes["universe"] = config_module.universe_to_dict(load_universe())
+        if use_global_costs:
+            changes["costs"] = config_module.costs_to_dict(load_costs())
+        if not changes:
+            _fail("没有指定任何要改的项")
+        try:
+            mark = ledger.reconfigure(name, changes, reason)
+        except ledger.LedgerError as exc:
+            _fail(str(exc))
+        since = mark["after"] or "起始日"
+        console.print(f"已调整，{since} 之后生效：", highlight=False)
+        for line in mark["diff"]:
+            console.print(f"  {line}", highlight=False)
 
     # ---- 实盘的外部输入
 

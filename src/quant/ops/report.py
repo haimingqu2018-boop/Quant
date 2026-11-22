@@ -146,6 +146,7 @@ def build_report(
     names: dict[str, str],
     halted: str = "",
     update_notes: list[str] | None = None,
+    notices: list[str] | None = None,
 ) -> Path:
     config = ledger.load_config(name)
     universe = config.build_universe()
@@ -160,6 +161,9 @@ def build_report(
     )
     if halted:
         parts.append(f'<p class="warn"><b>今天的流程没有执行完：</b>{h.esc(halted)}</p>')
+    for notice in notices or []:
+        if notice:
+            parts.append(f'<p class="warn"><b>开关状态：</b>{h.esc(notice)}</p>')
     errors = [p for p in problems if p.level == "error"]
     if errors or mismatches:
         items = "".join(f"<li>{h.esc(p)}</li>" for p in errors)

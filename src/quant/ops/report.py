@@ -196,11 +196,18 @@ def _ticket_html(ticket: Ticket | None, mode: str) -> str:
 
 
 def _scores_html(config: ledger.AccountConfig, market: MarketData, universe: Universe,
-                 day: pd.Timestamp, names: dict, held: list[str]) -> str:  # fmt: skip
+                 day: pd.Timestamp, names: dict, held: list[str],
+                 is_signal: bool | None = None) -> str:  # fmt: skip
+    """策略今天想持有什么。is_signal 给的是记账时记下的判断；不给时问策略。
+
+    凡是拿到目标权重的证券都要出现在表里，包括不在排名里的兜底品种；
+    一只都没有时也要写明「目标是全部现金」，不能整段不出。
+    """
     strategy = config.build_strategy()
     view = market.view(day)
     weights = strategy.target_weights(view, held)
-    is_signal = strategy.is_signal_day(day)
+    if is_signal is None:
+        is_signal = strategy.is_signal_day(day)
     note = (
         ""
         if is_signal
@@ -208,34 +215,66 @@ def _scores_html(config: ledger.AccountConfig, market: MarketData, universe: Uni
             '<p class="muted">今天不是信号日，下面的内容只供参考；持仓和委托以最近一个信号日的结果为准。</p>'
         )
     )
+
+    def label(symbol: str) -> str:
+        return f"{symbol} {names.get(symbol, '')}"
+
+    def kind(symbol: str) -> str:
+        return universe.instruments[symbol].asset_class
+
     if not hasattr(strategy, "scores"):
-        # 没有排名的策略（固定权重等）：只列目标权重
-        rows = [
-            [f"{symbol} {names.get(symbol, '')}", universe.instruments[symbol].asset_class,
-             h.pct(weight, 1), "持有中" if symbol in held else ""]
-            for symbol, weight in sorted(weights.items())
-        ]  # fmt: skip
+        # 没有排名的策略（固定权重等）：列出设定的每一只。当天没有行情的拿不到目标权重，要写明它没有被移出
+        rows = []
+        for symbol, weight in sorted(getattr(strategy, "weights", weights).items()):
+            remark = "持有中" if symbol in held else ""
+            if symbol not in weights:
+                remark = "今天没有行情，" + ("已持有的不动" if symbol in held else "暂不买入")
+            rows.append([label(symbol), kind(symbol), h.pct(weight, 1), remark])
         return (
             f"<h3>目标权重（截至 {day:%Y-%m-%d} 收盘）</h3>"
             + note
             + h.table(["证券", "资产类别", "目标权重", ""], rows, css="text")
         )
     scores = strategy.scores(view)
-    if scores.empty:
-        return ""
     mark = "入选" if is_signal else "若今天是信号日则入选"
+    fallback = getattr(strategy, "fallback", None)
+
+    def remark(symbol: str) -> str:
+        parts = []
+        if symbol in weights:
+            parts.append(f"{mark}，权重 {weights[symbol]:.1%}")
+            if symbol == fallback:
+                parts.append(
+                    "含空出名额的部分" if symbol in scores.index else "空出的名额给它（兜底）"
+                )
+        if symbol in held:
+            parts.append("持有中")
+        return " ".join(parts)
+
     rows = [
-        [str(i), f"{symbol} {names.get(symbol, '')}", universe.instruments[symbol].asset_class,
-         (h.pct(score), score),
-         " ".join(x for x in (
-             f"{mark}，权重 {weights[symbol]:.1%}" if symbol in weights else "",
-             "持有中" if symbol in held else "") if x)]
+        [str(i), label(symbol), kind(symbol), (h.pct(score), score), remark(symbol)]
         for i, (symbol, score) in enumerate(scores.items(), 1)
-    ]  # fmt: skip
+    ]
+    # 拿到权重但不在排名里的（兜底品种不受动量和趋势过滤限制）
+    rows += [
+        ["—", label(symbol), kind(symbol), "—", remark(symbol)]
+        for symbol in sorted(weights)
+        if symbol not in scores.index
+    ]
+    title = f"<h3>动量排名（{strategy.score_label()}，截至 {day:%Y-%m-%d} 收盘）</h3>"
+    if not rows:
+        return (
+            title
+            + note
+            + '<p class="muted">今天没有证券满足入选条件（行情不够回看期，或都被过滤掉了），目标是全部持有现金。</p>'
+        )
+    cash = 1.0 - sum(weights.values())
+    tail = f'<p class="muted">目标里留作现金的部分：{cash:.1%}。</p>' if cash > 1e-9 else ""
     return (
-        f"<h3>动量排名（{strategy.score_label()}，截至 {day:%Y-%m-%d} 收盘）</h3>"
+        title
         + note
         + h.table(["名次", "证券", "资产类别", "涨幅", ""], rows, (3,), css="text")
+        + tail
     )
 
 
@@ -334,9 +373,16 @@ def build_report(
                     rows.append(["现金修正", "", f"{e['amount']:+,.2f} 元"])
             parts.append("<h3>今日事件</h3>" + h.table(["类型", "证券", "内容"], rows, css="text"))
         parts.append("<h2>下一个交易日</h2>" + _ticket_html(ticket, config.mode))
-        parts.append(
-            _scores_html(config, market, universe, day, names, sorted(last["state"]["positions"]))
-        )
+        try:
+            # 是不是信号日用记账时记下的判断；这一天没有问过（开关关着、或更早的日志）时现在问
+            parts.append(
+                _scores_html(config, market, universe, day, names,
+                             sorted(last["state"]["positions"]), last.get("signal_day"))
+            )  # fmt: skip
+        except Exception as exc:  # noqa: BLE001 这一段只是说明，算不出来不能让整份日报出不来
+            parts.append(
+                f'<p class="warn">「策略想持有什么」这一段没有算出来：{h.esc(type(exc).__name__)}: {h.esc(exc)}</p>'
+            )
         parts.append(risk_html(last, market, universe, config.build_overlay(), names))
 
         if len(entries) > 1:

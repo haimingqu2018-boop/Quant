@@ -147,10 +147,31 @@ def is_last_trading_day_of_month(day: date) -> bool:
     return is_last_trading_day_until(stamp, stamp + pd.offsets.MonthEnd(0))
 
 
-def trading_day_index(day: date | pd.Timestamp) -> int:
-    """交易日在整个日历里的序号（从 0 起）。不是交易日时报错。"""
-    days = load()
-    position = int(days.searchsorted(_stamp(day)))
-    if position >= len(days) or days[position] != _stamp(day):
-        raise CalendarError(f"{_stamp(day):%Y-%m-%d} 不是交易日")
-    return position
+def covered(day: date | pd.Timestamp) -> pd.DatetimeIndex:
+    """整个日历；day 不在日历覆盖的范围里时报 CalendarError。"""
+    return _covered(_stamp(day))
+
+
+def _year_so_far(day: date | pd.Timestamp) -> pd.DatetimeIndex:
+    stamp = _stamp(day)
+    days = _covered(stamp)
+    if stamp not in days:
+        raise CalendarError(f"{stamp:%Y-%m-%d} 不是交易日")
+    return days[(days >= pd.Timestamp(stamp.year, 1, 1)) & (days <= stamp)]
+
+
+def trading_day_of_year(day: date | pd.Timestamp) -> int:
+    """交易日是当年的第几个交易日（从 0 起）。不是交易日时报错。
+
+    每年重新数：日历里更早年份的日子被更正时，之后各年的序号不跟着变。
+    """
+    return len(_year_so_far(day)) - 1
+
+
+def trading_week_of_year(day: date | pd.Timestamp) -> int:
+    """交易日所在的周是当年第几个有交易日的周（从 0 起）。整周休市的周不占序号。
+
+    跨年的那一周：落在新年里的几天算新年的第 0 周。
+    """
+    days = _year_so_far(day)
+    return len((days - pd.to_timedelta(days.day_of_week, unit="D")).unique()) - 1

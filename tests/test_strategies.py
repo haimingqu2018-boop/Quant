@@ -53,16 +53,18 @@ def test_weekly_on_a_given_weekday_falls_back_when_that_day_is_closed(holiday_ca
     # 周三：没有哪个周三休市
     assert _days("weekly:3", end="05-13".replace("05-13", "2026-05-13")) == [
         "04-01", "04-08", "04-15", "04-22", "04-29", "05-06", "05-13"]  # fmt: skip
-    # 周一：4 月 6 日休市，那一周没有「不晚于周一」的交易日；5 月 4 日同理
-    assert _days("weekly:1", end="2026-05-18") == ["04-13", "04-20", "04-27", "05-11", "05-18"]
-    # 周二：5 月 4、5 日都休市，那一周没有；4 月 7 日照常
-    assert _days("weekly:2", end="2026-05-19") == ["04-07", "04-14", "04-21", "04-28", "05-12",
-                                                   "05-19"]  # fmt: skip
+    # 周一：4 月 6 日休市，那一周到周一为止没有交易日，落在那一周的第一个交易日（4 月 7 日）；
+    # 5 月 4、5 日休市的那一周同理，落在 5 月 6 日
+    assert _days("weekly:1", end="2026-05-18") == ["04-07", "04-13", "04-20", "04-27", "05-06",
+                                                   "05-11", "05-18"]  # fmt: skip
+    # 周二：4 月 7 日照常；5 月 4、5 日都休市，那一周落在 5 月 6 日
+    assert _days("weekly:2", end="2026-05-19") == ["04-07", "04-14", "04-21", "04-28", "05-06",
+                                                   "05-12", "05-19"]  # fmt: skip
 
 
-def test_biweekly_takes_every_other_week_from_a_fixed_origin(holiday_calendar):
+def test_biweekly_takes_every_other_week_counted_within_the_year(holiday_calendar):
     days = _days("biweekly")
-    # 1990-01-01 那一周记为第 0 周，偶数周算数：2026-04-06 那一周是偶数周
+    # 每年里有交易日的周从 0 数起，偶数周算数：2026-01-01 那一周是第 0 周，4 月 6 日那一周是第 14 周
     assert days == ["04-10", "04-24", "05-08", "05-22", "06-05", "06-18"]
     # 与从哪天开始问无关：换一个起点，同一天的答案不变
     assert set(_days("biweekly", start="2026-04-20")) <= set(days)
@@ -88,7 +90,7 @@ def test_monthly_and_quarterly(holiday_calendar):
 
 def test_every_n_trading_days_counts_on_the_calendar_not_from_the_account(holiday_calendar):
     days = schedule.signal_days("every:5", pd.Timestamp("2026-04-01"), pd.Timestamp("2026-06-30"))
-    index = [calendar.trading_day_index(d) for d in days]
+    index = [calendar.trading_day_of_year(d) for d in days]
     assert all(i % 5 == 0 for i in index) and all(
         b - a == 5 for a, b in zip(index, index[1:], strict=False)
     )

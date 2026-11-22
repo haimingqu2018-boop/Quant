@@ -69,6 +69,13 @@ def register(app: typer.Typer) -> None:
         market = MarketData.load(universe, until=last)
         try:
             params = params_module.strategy_spec(strategy, lookback, top_k, frequency, param)
+            missing = strategies.required(params)
+            if missing:
+                raise ValueError(
+                    f"{strategy} 策略要写明 {'、'.join(missing)}（例如 -P {missing[0]}=…）"
+                )
+            # 记进试验日志的是整理之后的参数：写法不同、意思相同的试验看得出是同一个
+            params = strategies.normalise(universe.symbols, params)
             described = strategies.build(universe.symbols, params).summary()
             rules: dict = {}
             for path, raw in params_module.pairs(risk):
@@ -128,6 +135,7 @@ def register(app: typer.Typer) -> None:
 
         频率的写法：daily；weekly；weekly:1 到 weekly:5（每周不晚于星期几的最后一个交易日）；
         biweekly；monthly；monthly:N（每月第 N 个交易日）；quarterly；every:N（每 N 个交易日）。
+        交易日历只排到交易所已经公布的那一年年底，超出的部分不列，并且会说明。
         """
         from datetime import date, timedelta
 
@@ -140,10 +148,11 @@ def register(app: typer.Typer) -> None:
         last = parse_day(end) or first + timedelta(days=60)
         try:
             parsed = schedule.parse(frequency)
-            days = schedule.signal_days(frequency, pd.Timestamp(first), pd.Timestamp(last))
+            found = schedule.preview(frequency, pd.Timestamp(first), pd.Timestamp(last))
         except (ValueError, calendar.CalendarError) as exc:
             console.print(f"[red]{exc}[/red]", highlight=False)
             raise typer.Exit(code=1) from None
+        days = found.days
         table = Table(
             title=f"{frequency}（{parsed.describe()}），{first} 至 {last}，共 {len(days)} 个信号日"
         )
@@ -156,3 +165,14 @@ def register(app: typer.Typer) -> None:
                 trade = "超出交易日历"
             table.add_row(f"{day:%Y-%m-%d}", "一二三四五六日"[day.weekday()], trade)
         console.print(table)
+        for day in found.undecided:
+            console.print(
+                f"[yellow]{day:%Y-%m-%d} 是不是信号日现在定不了：要等之后的开市安排公布（更新交易日历）[/yellow]",
+                highlight=False,
+            )
+        if found.cut:
+            console.print(
+                f"[yellow]交易日历只排到 {found.known_until:%Y-%m-%d}，这之后的没有列出，"
+                "不代表没有信号日[/yellow]",
+                highlight=False,
+            )

@@ -157,7 +157,11 @@ def load_costs(path: Path | None = None) -> CostModel:
         if section is None:
             raise ConfigError(f"成本配置缺少 [{kind}]")
         minimum = section.get("commission_min")
-        if not isinstance(minimum, int | float) or minimum < 0:
+        if (
+            isinstance(minimum, bool)
+            or not isinstance(minimum, int | float)
+            or not 0 <= minimum < float("inf")
+        ):
             raise ConfigError(f"{kind}.commission_min 应是非负数")
         fees[kind] = FeeSchedule(
             commission_rate=_ratio(section.get("commission_rate"), f"{kind}.commission_rate", 0.01),
@@ -236,7 +240,10 @@ def costs_to_dict(costs: CostModel) -> dict:
 
 
 def costs_from_dict(data: dict) -> CostModel:
-    """多出不认识的键、数值不在合理范围时报错：写错的键不能悄悄留在配置里没人读。"""
+    """多出不认识的键、数值不在合理范围时报错：写错的键不能悄悄留在配置里没人读。
+
+    范围与 load_costs 相同（三个费率在 0 到 0.01 之间）：把「万 2.5」敲成 2.5 这种错在这里拦下。
+    """
     unknown = sorted(set(data) - {"fees", "slippage_rate", "max_participation"})
     if unknown:
         raise ConfigError(f"费率配置里有不认识的项：{unknown}（各品种的费率在 fees 下面）")
@@ -244,11 +251,24 @@ def costs_from_dict(data: dict) -> CostModel:
     for kind, values in data["fees"].items():
         if kind not in KINDS:
             raise ConfigError(f"费率配置里有未知品种：{kind}")
-        schedule = FeeSchedule(**values)
-        for name, value in schedule.__dict__.items():
-            if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
-                raise ConfigError(f"fees.{kind}.{name} 应是不小于 0 的数，实际为 {value!r}")
-        fees[kind] = schedule
+        if not isinstance(values, dict) or set(values) != set(FeeSchedule.__dataclass_fields__):
+            raise ConfigError(
+                f"fees.{kind} 应当恰好有这几项：{list(FeeSchedule.__dataclass_fields__)}"
+            )
+        minimum = values["commission_min"]
+        if (
+            isinstance(minimum, bool)
+            or not isinstance(minimum, int | float)
+            or not 0 <= minimum < float("inf")
+        ):
+            raise ConfigError(f"fees.{kind}.commission_min 应是不小于 0 的数，实际为 {minimum!r}")
+        fees[kind] = FeeSchedule(
+            commission_min=float(minimum),
+            **{
+                name: _ratio(values[name], f"fees.{kind}.{name}", 0.01)
+                for name in ("commission_rate", "stamp_duty_rate", "transfer_fee_rate")
+            },
+        )
     return CostModel(
         fees=fees,
         slippage_rate=_ratio(data["slippage_rate"], "slippage_rate", 0.05),

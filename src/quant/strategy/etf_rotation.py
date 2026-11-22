@@ -4,10 +4,17 @@ rotation（动量轮动）的规则，全部参数都在构造函数里，没有
 
 1. 每个信号日收盘后，计算标的池里每只 ETF 过去 lookback 个交易日的复权涨幅（含分红）。
    lookback 给出多个时，得分是各回看期涨幅的简单平均。
-2. 涨幅不高于 min_momentum 的不要；设了 trend_ma 时，复权价不高于自己 N 日均价的也不要。
-   剩下的取得分最高的 top_k 只。
+2. 涨幅不高于 min_momentum 的不要；设了 trend_ma 时，复权价不高于自己最近 N 根行情均价的也不要
+   （N 根里含当天；不满 N 根的也不要）。剩下的取得分最高的 top_k 只。
 3. 每只占 1/top_k（weighting = equal），或者把入选的那部分权重按波动率倒数分配（inverse_vol）。
+   inverse_vol 时，算不出波动率的（行情不够 vol_lookback + 1 根，或价格几乎没动）各自保持 1/top_k，
+   其余的在它们合计的份额里按波动率倒数分配；只有一只算得出时就是等权。
 4. 不足 top_k 只时，空出来的部分留作现金；设了 fallback 时给那只证券（例如国债 ETF）。
+   fallback 不受 min_momentum 和 trend_ma 的限制，只要求当天有行情；它自己也可以凭排名入选，
+   那时两部分权重相加。持有的证券停牌占着名额时，那个名额不算「空出来的」。
+
+权重与实际持仓：账户的 rebalance_band（默认 5 个百分点）决定权重偏离多少才调仓。
+inverse_vol 每个信号日的权重都略有不同，fixed 的持仓会随涨跌漂移，偏离没超过这个带宽时都不动。
 
 可选的降低换手的设置：
 - hold_rank：已持有的 ETF 只要排名还在前 hold_rank 名内且合格，就继续持有，不因排名小幅波动而换仓。
@@ -46,11 +53,17 @@ class EtfRotation:
         "hold_rank": (None, "已持有的只要还在前几名内就不换；不设则每次都取前 top_k 名"),
         "weighting": (
             "equal",
-            "equal：每只 1/top_k；inverse_vol：入选的那部分权重按波动率倒数分配",
+            "equal：每只 1/top_k；inverse_vol：入选的那部分权重按波动率倒数分配，算不出波动率的保持 1/top_k",
         ),
         "vol_lookback": (20, "inverse_vol 用多少个交易日的日收益率算波动率"),
-        "trend_ma": (None, "趋势过滤：复权价要高于自己过去 N 个交易日的均价才入选；不设则不过滤"),
-        "fallback": (None, "名额没用完时，剩下的权重给这只证券（例如国债 ETF）；不设则留现金"),
+        "trend_ma": (
+            None,
+            "趋势过滤：复权价要高于自己最近 N 根行情（含当天）的均价才入选；不设则不过滤",
+        ),
+        "fallback": (
+            None,
+            "名额没用完时，剩下的权重给这只证券（例如国债 ETF），不受动量和趋势过滤限制；不设则留现金",
+        ),
     }
 
     def __init__(
@@ -73,6 +86,9 @@ class EtfRotation:
 
         if not lookbacks or any(not whole(n) or n < 1 for n in lookbacks):
             raise ValueError(f"lookback 应是正整数（或正整数的列表），实际为 {lookback!r}")
+        if len(set(lookbacks)) != len(lookbacks):
+            raise ValueError(f"lookback 里有重复的回看期：{lookback!r}")
+        lookbacks = sorted(lookbacks)  # [60, 20] 与 [20, 60] 是同一个策略，统一成从短到长
         if not whole(top_k) or top_k < 1:
             raise ValueError(f"top_k 应是正整数，实际为 {top_k!r}")
         if isinstance(min_momentum, bool) or not isinstance(min_momentum, int | float):
@@ -91,11 +107,11 @@ class EtfRotation:
             raise ValueError(f"fallback {fallback!r} 不在标的池内")
         self.schedule = schedule.parse(frequency)  # 写法不对时在这里报错
         self.symbols = list(symbols)
-        self.lookback = lookback if isinstance(lookback, int) else lookbacks
+        self.lookback = lookbacks[0] if len(lookbacks) == 1 else lookbacks
         self.lookbacks = lookbacks
         self.top_k = top_k
         self.min_momentum = min_momentum
-        self.frequency = frequency
+        self.frequency = self.schedule.text
         self.hold_rank = hold_rank
         self.weighting = weighting
         self.vol_lookback = vol_lookback
@@ -204,14 +220,16 @@ class EtfRotation:
         chosen = self.select(self.scores(view), held, slots)
         weights = {symbol: 1.0 / self.top_k for symbol in chosen}
         if self.weighting == "inverse_vol" and len(chosen) > 1:
-            # 入选的这几只合计仍占 len(chosen)/top_k，只是在它们之间按波动率倒数重新分配。
-            # 有任何一只算不出波动率（历史不够，或价格几乎没动）时当天退回等权，不猜：
-            # 波动率接近 0 的品种会按倒数拿走几乎全部权重，那不是想要的结果
+            # 算得出波动率的那几只，在它们合计的份额（只数 / top_k）里按波动率倒数重新分配。
+            # 算不出的（上市不久、历史不够，或价格几乎没动）各自保持 1/top_k，不猜：
+            # 波动率接近 0 的品种会按倒数拿走几乎全部权重，那不是想要的结果。
+            # 这样一只新上市的证券入选时，其余几只之间的比例不会突然变成等权
             vol = self._volatility(view, chosen)
-            if all(math.isfinite(v) and v > 1e-6 for v in vol.values()):
-                total = sum(1.0 / v for v in vol.values())
-                budget = len(chosen) / self.top_k
-                weights = {s: budget * (1.0 / vol[s]) / total for s in chosen}
+            known = [s for s in chosen if math.isfinite(vol[s]) and vol[s] > 1e-6]
+            if len(known) > 1:
+                total = sum(1.0 / vol[s] for s in known)
+                budget = len(known) / self.top_k
+                weights.update({s: budget * (1.0 / vol[s]) / total for s in known})
         spare = (slots - len(chosen)) / self.top_k
         if self.fallback is not None and spare > 1e-12 and self.fallback not in frozen:
             if pd.notna(view.close([self.fallback])[self.fallback]):
@@ -227,7 +245,10 @@ class FixedWeights:
     title = "固定权重"
     PARAMS = {
         "weights": (None, "各证券的目标权重，合计不超过 1，例如 {510300.SH: 0.6, 511010.SH: 0.4}"),
-        "frequency": ("monthly", "再平衡的频率"),
+        "frequency": (
+            "monthly",
+            "再平衡的频率。偏离目标不到账户的 rebalance_band（默认 5 个百分点）时不动",
+        ),
     }
 
     def __init__(
@@ -248,7 +269,7 @@ class FixedWeights:
         self.schedule = schedule.parse(frequency)
         self.symbols = list(symbols)
         self.weights = dict(sorted(clean.items()))
-        self.frequency = frequency
+        self.frequency = self.schedule.text
 
     def params(self) -> dict:
         return {"strategy": self.name, "weights": self.weights, "frequency": self.frequency}
@@ -298,3 +319,25 @@ def build(symbols: list[str], spec: dict):
     if unknown:
         raise ValueError(f"{kind} 策略不认识这些参数：{unknown}。可用的：{list(cls.PARAMS)}")
     return cls(symbols, **params)
+
+
+def normalise(symbols: list[str], spec: dict) -> dict:
+    """把写法不同、意思相同的参数整理成同一个样子，并把正在生效的调仓频率写明。
+
+    写进账户配置的是整理之后的：`[60, 20]` 与 `[20, 60]` 不会被当成两份不同的配置；
+    没写频率的账户把当时的默认值记下来，日后默认值变了也不影响它（重放同样不受影响）。
+    参数不合法时与 build 一样报 ValueError。
+    """
+    strategy = build(symbols, spec)
+    out = dict(spec)
+    out["frequency"] = strategy.frequency
+    if strategy.kind == EtfRotation.kind and "lookback" in out:
+        out["lookback"] = strategy.lookback
+    return out
+
+
+def required(spec: dict) -> list[str]:
+    """这份「类型 + 参数」里还缺哪些必须明确给出的参数（有默认值但不该靠默认值的那几个）。"""
+    kind = spec.get("type", EtfRotation.kind)
+    needed = {EtfRotation.kind: ("lookback", "top_k"), FixedWeights.kind: ("weights",)}
+    return [name for name in needed.get(kind, ()) if name not in spec]

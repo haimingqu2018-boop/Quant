@@ -103,6 +103,25 @@ def quant_home(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def write_calendar(tmp_path, monkeypatch):
+    """返回一个函数：把给定的交易日写成交易日历（可以反复调用，模拟日历被更新）。"""
+    from quant.data import calendar
+
+    monkeypatch.setenv("QUANT_HOME", str(tmp_path))
+
+    def write(days) -> pd.DatetimeIndex:
+        days = pd.DatetimeIndex(days).sort_values()
+        target = calendar.calendar_path()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame({"date": days}).to_parquet(target, index=False)
+        calendar._load.cache_clear()
+        return days
+
+    yield write
+    calendar._load.cache_clear()
+
+
+@pytest.fixture
 def project(quant_home):
     """走命令行的测试用的小工程：项目的正式配置（标的池换成 3 只）、一个模拟盘账户 acct、写进原始层的合成行情。
 

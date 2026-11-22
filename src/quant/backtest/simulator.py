@@ -139,12 +139,15 @@ class Simulator:
         position_adjustments: dict[str, int] | None = None,
         freeze: bool = False,
         skip_reason: str = "执行开关关闭",
+        signal_day: bool | None = None,
     ) -> DayRecord:
         """推进一个交易日。broker_fills 不为 None 时用真实成交代替模拟撮合。
 
         allow_execution=False：今天不撮合，挂着的委托留着（skip_reason 写进记录）。
         allow_signal=False：不出新信号、风控也不减仓；今天收盘后还没成交的委托不再顺延。
         freeze=True：量化关闭。开盘前撤掉全部挂单，不撮合、不出信号，只做估值和记账。
+        signal_day：今天是不是信号日。不给时问策略；重放账户日志时给的是当时记下的判断
+        （「本周、本月剩余的开市安排」事后可能变，重放不能重新判断）。
         在账户的副本上算，全部成功之后才写回：中途出错时传进来的账户原样不动。
         """
         if account.last_day is not None and day <= pd.Timestamp(account.last_day):
@@ -153,6 +156,7 @@ class Simulator:
         record = self._step(
             trial, day, broker_fills, deposit, adjustment, allow_signal and not freeze,
             allow_execution and not freeze, position_adjustments or {}, freeze, skip_reason,
+            signal_day,
         )  # fmt: skip
         account.__dict__.update(trial.__dict__)
         return record
@@ -169,6 +173,7 @@ class Simulator:
         position_adjustments: dict[str, int],
         freeze: bool = False,
         skip_reason: str = "执行开关关闭",
+        signal_day: bool | None = None,
     ) -> DayRecord:
         previous = pd.Timestamp(account.last_day) if account.last_day else None
         today = f"{day:%Y-%m-%d}"
@@ -250,7 +255,9 @@ class Simulator:
         drawdown = None
         if self.overlay.uses_drawdown:
             drawdown = risk_overlay.update_drawdown(account.risk_state, nav, self.overlay)
-        if allow_signal and self.strategy.is_signal_day(day):
+        if allow_signal and signal_day is None:
+            signal_day = self.strategy.is_signal_day(day)
+        if allow_signal and signal_day:
             view = self.market.view(day)
             weights = self.strategy.target_weights(view, sorted(account.positions))
             self._check_weights(weights)

@@ -112,9 +112,10 @@ def create_account(
     if costs is not None:
         config.costs = config_module.costs_to_dict(costs)
     # 参数不合法、缺标的池时在这里就报错（保持各自原来的异常类型）
-    config.build_universe()
+    symbols = config.build_universe().symbols
     config.build_costs()
-    config.build_strategy()
+    # 策略参数整理成统一的写法，并把正在生效的调仓频率写明：日后默认值变了不影响这个账户
+    config.strategy = strategies.normalise(symbols, config.strategy)
     SimConfig(**config.sim)
     config.build_overlay()
     folder.mkdir(parents=True, exist_ok=True)
@@ -329,6 +330,7 @@ def _step(
     mode: str,
     inputs: DayInputs,
     flags: dict[str, bool] | None = None,
+    signal_day: bool | None = None,
 ):
     """flags 是当天生效的开关（见 quant.control），逐日记在日志里：
 
@@ -339,6 +341,8 @@ def _step(
     实盘账户有委托挂着时，原则上必须先有成交输入才记账。三种情况例外，按「今天没有撮合」处理：
     量化关闭、执行开关关闭、这一天的清单没有出过——这三种情况下系统都没有让用户去下单。
     用户自己下了单的话照常导入成交，导入的成交照记。
+
+    signal_day：今天是不是信号日。记账时由 advance 问策略并记进日志，重放时用日志里记的。
     """
     flags = DEFAULT_FLAGS | (flags or {})
     broker_fills, allow_execution, reason = None, flags["execution"], "执行开关关闭"
@@ -365,7 +369,15 @@ def _step(
         position_adjustments=inputs.positions,
         freeze=flags["frozen"],
         skip_reason=reason,
+        signal_day=signal_day,
     )
+
+
+def scheduled(simulator: Simulator, day: pd.Timestamp, flags: dict[str, bool]) -> bool | None:
+    """这一天按调仓频率是不是信号日。信号开关关着或量化关闭时不问（也就不需要日历），记为 None。"""
+    if flags["frozen"] or not flags["signal"]:
+        return None
+    return bool(simulator.strategy.is_signal_day(day))
 
 
 class _Simulators:
@@ -393,7 +405,8 @@ def advance(
     """把账户推进到 upto（含），返回新追加的日志条目。已经处理过的日子不会重算。
 
     controls 是这次运行生效的开关（signal、execution、frozen），原样记进每一天的日志条目，
-    日后重放核对用的是日志里记的值。
+    日后重放核对用的是日志里记的值。「这一天是不是信号日」也在记账时判断一次并记下（signal_day）：
+    周末、月末类的频率要用到交易所事先公布的开市安排，公布之后可能变，重放不重新判断。
     ticket_issued（可选）：给一个日期字符串，回答「这一天的调仓清单出过没有」。不给时一律当作出过，
     实盘账户有委托挂着就必须有成交输入。
     """
@@ -415,7 +428,9 @@ def advance(
             if config.mode == LIVE and ticket_issued is not None:
                 waiting = bool(account.pending) and inputs.fills is None
                 flags["no_ticket"] = waiting and not ticket_issued(key)
-            record = _step(simulators.on(key), account, day, config.mode, inputs, flags)
+            simulator = simulators.on(key)
+            signal_day = scheduled(simulator, day, flags)
+            record = _step(simulator, account, day, config.mode, inputs, flags, signal_day)
             entry = {
                 "kind": "day",
                 "date": key,
@@ -423,6 +438,7 @@ def advance(
                 "state": account.to_dict(),
                 "inputs": asdict(inputs),
                 "controls": dict(flags),
+                "signal_day": signal_day,
                 "meta": {"written_at": datetime.now().isoformat(timespec="seconds"), "code": code},
             }
             append_journal(name, entry)
@@ -464,9 +480,11 @@ def verify(name: str, market: MarketData, limit: int = 10) -> list[Mismatch]:
         inputs = DayInputs(**entry["inputs"])
         try:
             simulator = simulators.on(entry["date"])
+            # 是不是信号日用当时记下的判断；这一项是后来才开始记的，更早的条目里没有，照旧重新判断
             record = _step(
-                simulator, account, day, config.mode, inputs, entry.get("controls")
-            ).to_dict()
+                simulator, account, day, config.mode, inputs, entry.get("controls"),
+                entry.get("signal_day"),
+            ).to_dict()  # fmt: skip
         except Exception as exc:  # noqa: BLE001 重算失败本身就是一种不一致
             found.append(Mismatch(entry["date"], "重算失败", "-", f"{type(exc).__name__}: {exc}"))
             break
@@ -580,6 +598,11 @@ def reconfigure(name: str, changes: dict[str, dict], reason: str, after: str | N
             universe = validate_config(updated)
         except LedgerError as exc:
             raise LedgerError(f"新的{exc}。没有改动") from None
+        if "strategy" in changes:
+            # 与建账时一样整理成统一的写法，写法不同、意思相同的不算一次调整
+            tidy = strategies.normalise(universe.symbols, changes["strategy"])
+            changes = {**changes, "strategy": tidy}
+            updated = replace(current, **changes)
         in_use = set(account.positions) | {o.symbol for o in account.pending}
         dropped = sorted(in_use - set(universe.symbols))
         if dropped:

@@ -61,14 +61,17 @@ def register(app: typer.Typer) -> None:
         from quant.execution.ticket import load_overlay
         from quant.ops import params as params_module
         from quant.paper import ledger
+        from quant.strategy import etf_rotation as strategies
 
         first = parse_day(start) or calendar.latest_trading_day(date.today()).date()
         if not calendar.is_trading_day(first):
             _fail(f"{first} 不是交易日")
-        if strategy == "rotation" and (lookback is None or top_k is None):
-            _fail("rotation 策略要写明 --lookback 和 --top-k")
         try:
             spec = params_module.strategy_spec(strategy, lookback, top_k, frequency, param)
+            missing = strategies.required(spec)
+            if missing:
+                # --lookback 20 与 -P lookback=20 写进配置的是同一个键，哪种写法都算数
+                _fail(f"{strategy} 策略要写明 {'、'.join(missing)}（例如 -P {missing[0]}=…）")
             rules = load_overlay()
             for path, raw in params_module.pairs(risk):
                 params_module.assign(rules, path, raw)
@@ -284,7 +287,9 @@ def register(app: typer.Typer) -> None:
         setting: list[str] = typer.Option(
             None,
             "--set",
-            help="任意一项，写成 sim.price_band=0.03 或 costs.fees.fund.commission_min=0，可重复",
+            help="任意一项，写成 sim.price_band=0.03 或 costs.fees.fund.commission_min=0，可重复。"
+            "去掉一个可选参数写 strategy.trend_ma=null；换策略类型写 strategy.type=fixed，"
+            "并在同一条命令里把新类型的参数给全",
         ),
         use_global_universe: bool = typer.Option(
             False, "--use-global-universe", help="把标的池换成现在 config/universe_etf.toml 里的"
@@ -300,6 +305,7 @@ def register(app: typer.Typer) -> None:
 
         从账户还没记账的第一天起生效（或 --from 指定的那一天），之前的记录不动；调整记在日志里，
         重放时按当时生效的配置算。先套用 --use-global-*，再套用 --set。模式、初始资金、起始日不能改。
+        换策略类型（--set strategy.type=…）时旧类型的参数全部作废，新类型的参数要在这条命令里给全。
         """
         import copy
 
@@ -308,10 +314,12 @@ def register(app: typer.Typer) -> None:
         from quant.data import calendar
         from quant.ops import params as params_module
         from quant.paper import ledger
+        from quant.strategy import etf_rotation as strategies
 
         try:
             current = ledger.load_config(name)
-        except ledger.LedgerError as exc:
+            settings = params_module.pairs(setting)
+        except (ledger.LedgerError, ValueError) as exc:
             _fail(str(exc))
         changes: dict[str, dict] = {}
 
@@ -325,11 +333,17 @@ def register(app: typer.Typer) -> None:
             changes["universe"] = config_module.universe_to_dict(load_universe())
         if use_global_costs:
             changes["costs"] = config_module.costs_to_dict(load_costs())
+        # 换策略类型：从空的参数表开始。--set 只能加键改键，留着旧类型的参数新类型不认
+        kinds = [params_module.parse_value(raw) for path, raw in settings
+                 if path.strip() == "strategy.type"]  # fmt: skip
+        default_kind = strategies.EtfRotation.kind
+        if kinds and kinds[-1] != current.strategy.get("type", default_kind):
+            changes["strategy"] = {}
         for key, value in (("lookback", lookback), ("top_k", top_k), ("frequency", frequency)):
             if value is not None:
                 section("strategy")[key] = value
         try:
-            for path, raw in params_module.pairs(setting):
+            for path, raw in settings:
                 head = params_module.split_path(path)[:1]
                 if not head or head[0] not in ledger.RECONFIGURABLE or "." not in path:
                     _fail(
@@ -341,6 +355,17 @@ def register(app: typer.Typer) -> None:
             _fail(str(exc))
         if not changes:
             _fail("没有指定任何要改的项")
+        if "strategy" in changes:
+            spec = changes["strategy"]
+            if spec.get("type") == default_kind:
+                del spec["type"]  # rotation 不写 type，与建账时的写法一致
+            # 这次设成 null 的可选参数就是「不设」，从配置里去掉（原来就是 null 的不动）
+            for key in [k for k, v in spec.items()
+                        if v is None and current.strategy.get(k, 0) is not None]:  # fmt: skip
+                del spec[key]
+            missing = strategies.required(spec)
+            if missing:
+                _fail(f"{spec.get('type', default_kind)} 策略要写明 {'、'.join(missing)}")
         try:
             after = None
             if effective_from is not None:

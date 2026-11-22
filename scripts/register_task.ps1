@@ -11,7 +11,10 @@ param(
 $root = Split-Path -Parent $PSScriptRoot
 $script = Join-Path $root "scripts\run_daily.ps1"
 
-$action = New-ScheduledTaskAction -Execute "powershell.exe" `
+# Full path on purpose: on this machine a bare "powershell.exe" is not resolvable by Task Scheduler
+# (the task failed with 0x80070002, file not found).
+$powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+$action = New-ScheduledTaskAction -Execute $powershell `
     -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`"" -WorkingDirectory $root
 $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At $Time
 # StartWhenAvailable: if the PC was off at the scheduled time, run at the next opportunity.

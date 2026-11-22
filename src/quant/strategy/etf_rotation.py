@@ -1,63 +1,98 @@
-"""ETF 动量轮动。
+"""策略。每个策略都是无状态的：输入「截至某日的数据视图」和「当前持有的证券」，输出目标权重。
 
-规则（全部参数都在构造函数里，没有别的隐藏逻辑）：
+rotation（动量轮动）的规则，全部参数都在构造函数里，没有别的隐藏逻辑：
 
-1. 每个信号日（默认每周最后一个交易日）收盘后，计算标的池里每只 ETF 过去 lookback 个交易日的
-   复权涨幅（含分红）。
-2. 涨幅不高于 min_momentum 的不要；剩下的取涨幅最高的 top_k 只，每只占 1/top_k。
-3. 不足 top_k 只时，空出来的部分留作现金。
+1. 每个信号日收盘后，计算标的池里每只 ETF 过去 lookback 个交易日的复权涨幅（含分红）。
+   lookback 给出多个时，得分是各回看期涨幅的简单平均。
+2. 涨幅不高于 min_momentum 的不要；设了 trend_ma 时，复权价不高于自己 N 日均价的也不要。
+   剩下的取得分最高的 top_k 只。
+3. 每只占 1/top_k（weighting = equal），或者把入选的那部分权重按波动率倒数分配（inverse_vol）。
+4. 不足 top_k 只时，空出来的部分留作现金；设了 fallback 时给那只证券（例如国债 ETF）。
 
-可选的两项降低换手的设置：
-- hold_rank：已持有的 ETF 只要排名还在前 hold_rank 名内且涨幅合格，就继续持有，不因排名小幅波动而换仓。
-- frequency：信号频率，weekly 或 monthly。
+可选的降低换手的设置：
+- hold_rank：已持有的 ETF 只要排名还在前 hold_rank 名内且合格，就继续持有，不因排名小幅波动而换仓。
+- frequency：信号频率，写法见 quant.strategy.schedule。
 
 下一个交易日开盘执行，所以信号只用到当天收盘及以前的数据。
+
+fixed（固定权重）：按给定的权重持有，按频率再平衡。用来做永久组合，也是别的策略的对照。
 """
 
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
-from quant.data import calendar
 from quant.market import DataView
+from quant.strategy import schedule
 
-FREQUENCIES = ("daily", "weekly", "monthly")
+WEIGHTINGS = ("equal", "inverse_vol")
 
 
 def is_signal_day(day: pd.Timestamp, frequency: str) -> bool:
-    if frequency == "daily":
-        return calendar.is_trading_day(day.date())
-    if frequency == "weekly":
-        return calendar.is_last_trading_day_of_week(day.date())
-    if frequency == "monthly":
-        return calendar.is_last_trading_day_of_month(day.date())
-    raise ValueError(f"未知的信号频率：{frequency}")
+    return schedule.is_signal_day(day, frequency)
 
 
 class EtfRotation:
     name = "etf_rotation"
+    kind = "rotation"
+    title = "动量轮动"
+    PARAMS = {
+        "lookback": (60, "动量回看的交易日数；可以给多个，得分取各回看期涨幅的平均"),
+        "top_k": (1, "持有只数"),
+        "min_momentum": (0.0, "得分不高于这个数的不要"),
+        "frequency": ("weekly", "调仓频率"),
+        "hold_rank": (None, "已持有的只要还在前几名内就不换；不设则每次都取前 top_k 名"),
+        "weighting": (
+            "equal",
+            "equal：每只 1/top_k；inverse_vol：入选的那部分权重按波动率倒数分配",
+        ),
+        "vol_lookback": (20, "inverse_vol 用多少个交易日的日收益率算波动率"),
+        "trend_ma": (None, "趋势过滤：复权价要高于自己过去 N 个交易日的均价才入选；不设则不过滤"),
+        "fallback": (None, "名额没用完时，剩下的权重给这只证券（例如国债 ETF）；不设则留现金"),
+    }
 
     def __init__(
         self,
         symbols: list[str],
-        lookback: int = 60,
+        lookback: int | list[int] = 60,
         top_k: int = 1,
         min_momentum: float = 0.0,
         frequency: str = "weekly",
         hold_rank: int | None = None,
+        weighting: str = "equal",
+        vol_lookback: int = 20,
+        trend_ma: int | None = None,
+        fallback: str | None = None,
     ) -> None:
-        if lookback < 1 or top_k < 1:
+        lookbacks = [lookback] if isinstance(lookback, int) else list(lookback)
+        if not lookbacks or any(not isinstance(n, int) or n < 1 for n in lookbacks) or top_k < 1:
             raise ValueError("lookback 和 top_k 必须是正整数")
-        if frequency not in FREQUENCIES:
-            raise ValueError(f"frequency 只能是 {FREQUENCIES}")
+        if isinstance(top_k, bool) or not isinstance(top_k, int):
+            raise ValueError("top_k 必须是正整数")
         if hold_rank is not None and hold_rank < top_k:
             raise ValueError("hold_rank 不能小于 top_k")
+        if weighting not in WEIGHTINGS:
+            raise ValueError(f"weighting 只能是 {WEIGHTINGS}")
+        if vol_lookback < 2:
+            raise ValueError("vol_lookback 至少为 2")
+        if trend_ma is not None and trend_ma < 2:
+            raise ValueError("trend_ma 至少为 2")
+        if fallback is not None and fallback not in symbols:
+            raise ValueError(f"fallback {fallback!r} 不在标的池内")
+        self.schedule = schedule.parse(frequency)  # 写法不对时在这里报错
         self.symbols = list(symbols)
-        self.lookback = lookback
+        self.lookback = lookback if isinstance(lookback, int) else lookbacks
+        self.lookbacks = lookbacks
         self.top_k = top_k
         self.min_momentum = min_momentum
         self.frequency = frequency
         self.hold_rank = hold_rank
+        self.weighting = weighting
+        self.vol_lookback = vol_lookback
+        self.trend_ma = trend_ma
+        self.fallback = fallback
 
     def params(self) -> dict:
         return {
@@ -68,29 +103,60 @@ class EtfRotation:
             "min_momentum": self.min_momentum,
             "frequency": self.frequency,
             "hold_rank": self.hold_rank,
+            "weighting": self.weighting,
+            "vol_lookback": self.vol_lookback,
+            "trend_ma": self.trend_ma,
+            "fallback": self.fallback,
         }
 
+    def summary(self) -> str:
+        periods = "、".join(str(n) for n in self.lookbacks)
+        parts = [
+            f"ETF 动量轮动，回看 {periods} 个交易日，持有 {self.top_k} 只，{self.schedule.describe()}调仓"
+        ]
+        if self.weighting == "inverse_vol":
+            parts.append(f"按 {self.vol_lookback} 日波动率倒数加权")
+        if self.trend_ma:
+            parts.append(f"要求价格高于 {self.trend_ma} 日均线")
+        if self.fallback:
+            parts.append(f"空出的名额给 {self.fallback}")
+        return "，".join(parts)
+
+    def score_label(self) -> str:
+        periods = "、".join(str(n) for n in self.lookbacks)
+        return f"过去 {periods} 个交易日的复权涨幅" + (
+            "（多个回看期取平均）" if len(self.lookbacks) > 1 else ""
+        )
+
     def is_signal_day(self, day: pd.Timestamp) -> bool:
-        return is_signal_day(day, self.frequency)
+        return self.schedule.is_signal_day(day)
 
     def scores(self, view: DataView) -> pd.Series:
         """各 ETF 的动量得分，从高到低；不满足条件的不出现。
 
-        条件：信号日当天有已确认的行情，并且到当天为止至少有 lookback + 1 个交易日的行情。
+        条件：信号日当天有已确认的行情，并且到当天为止至少有（最长的 lookback + 1）个交易日的行情；
+        设了 trend_ma 时还要求复权价高于自己最近 N 根行情的均价。
         起点取「lookback 个交易日之前」那一天；那天恰好停牌时用它之前最近的价格。
         """
         prices = view.adjusted_close(self.symbols)
-        if len(prices) <= self.lookback:
+        longest = max(self.lookbacks)
+        if len(prices) <= longest:
             return pd.Series(dtype="float64")
         today = prices.iloc[-1]
-        start = prices.ffill().iloc[-1 - self.lookback]
+        filled = prices.ffill()
+        starts = [filled.iloc[-1 - n] for n in self.lookbacks]
         scores = {}
         for symbol in self.symbols:
-            if pd.isna(today[symbol]) or pd.isna(start[symbol]):
+            if pd.isna(today[symbol]) or any(pd.isna(start[symbol]) for start in starts):
                 continue
-            if view.bars_available(symbol) < self.lookback + 1:
+            if view.bars_available(symbol) < longest + 1:
                 continue
-            scores[symbol] = float(today[symbol] / start[symbol] - 1)
+            if self.trend_ma is not None:
+                recent = prices[symbol].dropna().tail(self.trend_ma)
+                if len(recent) < self.trend_ma or not today[symbol] > recent.mean():
+                    continue
+            returns = [float(today[symbol] / start[symbol] - 1) for start in starts]
+            scores[symbol] = sum(returns) / len(returns)
         ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))  # 并列时按代码排序
         return pd.Series(dict(ranked), dtype="float64")
 
@@ -111,13 +177,85 @@ class EtfRotation:
                 chosen.append(symbol)
         return chosen
 
+    def _volatility(self, view: DataView, symbols: list[str]) -> dict[str, float]:
+        prices = view.adjusted_close(symbols)
+        out = {}
+        for symbol in symbols:
+            returns = prices[symbol].dropna().pct_change().dropna().tail(self.vol_lookback)
+            out[symbol] = (
+                float(returns.std()) if len(returns) >= self.vol_lookback else float("nan")
+            )
+        return out
+
     def target_weights(self, view: DataView, held: list[str]) -> dict[str, float]:
         # 持有的证券今天没有行情（停牌或数据未确认）时卖不掉，它继续占一个名额：
         # 否则会按 top_k 只满额再买，实际持有的只数和仓位都超出设定
         close = view.close(held) if held else pd.Series(dtype="float64")
         frozen = [s for s in held if pd.isna(close[s])]
-        chosen = self.select(self.scores(view), held, self.top_k - len(frozen))
-        return {symbol: 1.0 / self.top_k for symbol in chosen}
+        slots = self.top_k - len(frozen)
+        chosen = self.select(self.scores(view), held, slots)
+        weights = {symbol: 1.0 / self.top_k for symbol in chosen}
+        if self.weighting == "inverse_vol" and len(chosen) > 1:
+            # 入选的这几只合计仍占 len(chosen)/top_k，只是在它们之间按波动率倒数重新分配。
+            # 有任何一只算不出波动率（历史不够，或价格几乎没动）时当天退回等权，不猜：
+            # 波动率接近 0 的品种会按倒数拿走几乎全部权重，那不是想要的结果
+            vol = self._volatility(view, chosen)
+            if all(math.isfinite(v) and v > 1e-6 for v in vol.values()):
+                total = sum(1.0 / v for v in vol.values())
+                budget = len(chosen) / self.top_k
+                weights = {s: budget * (1.0 / vol[s]) / total for s in chosen}
+        spare = (slots - len(chosen)) / self.top_k
+        if self.fallback is not None and spare > 1e-12 and self.fallback not in frozen:
+            if pd.notna(view.close([self.fallback])[self.fallback]):
+                weights[self.fallback] = weights.get(self.fallback, 0.0) + spare
+        return weights
+
+
+class FixedWeights:
+    """按固定权重持有，按频率再平衡。"""
+
+    name = "fixed_weights"
+    kind = "fixed"
+    title = "固定权重"
+    PARAMS = {
+        "weights": (None, "各证券的目标权重，合计不超过 1，例如 {510300.SH: 0.6, 511010.SH: 0.4}"),
+        "frequency": ("monthly", "再平衡的频率"),
+    }
+
+    def __init__(
+        self, symbols: list[str], weights: dict | None = None, frequency: str = "monthly"
+    ) -> None:
+        if not weights or not isinstance(weights, dict):
+            raise ValueError("fixed 策略要给出 weights，例如 weights.510300.SH=0.6")
+        unknown = sorted(set(weights) - set(symbols))
+        if unknown:
+            raise ValueError(f"weights 里有标的池以外的证券：{unknown}")
+        clean = {}
+        for symbol, weight in weights.items():
+            if isinstance(weight, bool) or not isinstance(weight, int | float) or not weight > 0:
+                raise ValueError(f"{symbol} 的权重应是正数，实际为 {weight!r}")
+            clean[symbol] = float(weight)
+        if sum(clean.values()) > 1 + 1e-9:
+            raise ValueError(f"权重合计 {sum(clean.values()):.4f} 超过 1")
+        self.schedule = schedule.parse(frequency)
+        self.symbols = list(symbols)
+        self.weights = dict(sorted(clean.items()))
+        self.frequency = frequency
+
+    def params(self) -> dict:
+        return {"strategy": self.name, "weights": self.weights, "frequency": self.frequency}
+
+    def summary(self) -> str:
+        parts = "、".join(f"{s} {w:.0%}" for s, w in self.weights.items())
+        return f"固定权重（{parts}），{self.schedule.describe()}再平衡"
+
+    def is_signal_day(self, day: pd.Timestamp) -> bool:
+        return self.schedule.is_signal_day(day)
+
+    def target_weights(self, view: DataView, held: list[str]) -> dict[str, float]:
+        # 当天没有行情的证券不给权重：已持有的会原样留着，没持有的那部分留作现金
+        close = view.close(list(self.weights))
+        return {s: w for s, w in self.weights.items() if pd.notna(close[s])}
 
 
 class BuyAndHold:
@@ -136,3 +274,19 @@ class BuyAndHold:
 
     def target_weights(self, view: DataView, held: list[str]) -> dict[str, float]:
         return {self.symbol: 1.0} if pd.notna(view.close([self.symbol])[self.symbol]) else {}
+
+
+TYPES = {EtfRotation.kind: EtfRotation, FixedWeights.kind: FixedWeights}
+
+
+def build(symbols: list[str], spec: dict):
+    """按「类型 + 参数」构造策略。spec 里没有 type 时是 rotation（升级前唯一的策略）。"""
+    params = dict(spec)
+    kind = params.pop("type", EtfRotation.kind)
+    if kind not in TYPES:
+        raise ValueError(f"没有 {kind!r} 这种策略。可用的：{list(TYPES)}")
+    cls = TYPES[kind]
+    unknown = sorted(set(params) - set(cls.PARAMS))
+    if unknown:
+        raise ValueError(f"{kind} 策略不认识这些参数：{unknown}。可用的：{list(cls.PARAMS)}")
+    return cls(symbols, **params)

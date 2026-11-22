@@ -23,7 +23,7 @@ from quant.backtest.runner import BacktestResult, run_backtest, total_return_ind
 from quant.backtest.simulator import SimConfig
 from quant.config import CostModel, Universe
 from quant.market import MarketData
-from quant.strategy.etf_rotation import EtfRotation
+from quant.strategy import etf_rotation as strategies
 
 
 class HoldoutSealed(PermissionError):
@@ -138,7 +138,7 @@ def run_trial(
     note: str = "",
 ) -> tuple[BacktestResult, dict]:
     protocol.check_sealed(end, unseal)
-    strategy = EtfRotation(universe.symbols, **params)
+    strategy = strategies.build(universe.symbols, params)
     cash = protocol.initial_cash if cash is None else cash
     result = run_backtest(market, universe, costs, strategy, start, end, cash, config)
     summary = result.summary()

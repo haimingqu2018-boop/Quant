@@ -114,41 +114,43 @@ def latest_trading_day(day: date) -> pd.Timestamp:
     return _stamp(day) if is_trading_day(day) else prev_trading_day(day)
 
 
-def is_last_trading_day_of_week(day: date) -> bool:
-    """本周（周一到周日）里是否再没有更晚的交易日。
+def is_last_trading_day_until(day: date | pd.Timestamp, end: date | pd.Timestamp) -> bool:
+    """day 是交易日，并且 (day, end] 之间再没有交易日。
 
-    日历只到当年年底。跨年的那一周里，超出日历的日子如果只是周末或元旦，可以确定不开市；
+    日历只到当年年底。end 超出日历时，超出的那几天如果只是周末或元旦，可以确定不开市；
     如果有别的日子，就必须先更新日历，不能猜。
     """
-    stamp = _stamp(day)
-    days = _covered(day)
+    stamp, last = _stamp(day), _stamp(end)
+    days = _covered(stamp)
     if stamp not in days:
         return False
-    sunday = stamp + timedelta(days=6 - stamp.weekday())
-    if len(days[(days > stamp) & (days <= sunday)]):
+    if len(days[(days > stamp) & (days <= last)]):
         return False
-    beyond = pd.date_range(max(days.max(), stamp) + timedelta(days=1), sunday)
+    beyond = pd.date_range(max(days.max(), stamp) + timedelta(days=1), last)
     unknown = [d for d in beyond if d.weekday() < 5 and (d.month, d.day) != (1, 1)]
     if unknown:
         raise CalendarError(
             f"交易日历只到 {days.max():%Y-%m-%d}，无法判断 {unknown[0]:%Y-%m-%d} 是否开市，需要更新"
         )
     return True
+
+
+def is_last_trading_day_of_week(day: date) -> bool:
+    """本周（周一到周日）里是否再没有更晚的交易日。"""
+    stamp = _stamp(day)
+    return is_last_trading_day_until(stamp, stamp + timedelta(days=6 - stamp.weekday()))
 
 
 def is_last_trading_day_of_month(day: date) -> bool:
-    """本月是否再没有更晚的交易日。日历到不了月底时，剩下的日子只是周末或元旦才能下结论。"""
+    """本月是否再没有更晚的交易日。"""
     stamp = _stamp(day)
-    days = _covered(day)
-    if stamp not in days:
-        return False
-    month_end = stamp + pd.offsets.MonthEnd(0)
-    if len(days[(days > stamp) & (days <= month_end)]):
-        return False
-    beyond = pd.date_range(max(days.max(), stamp) + timedelta(days=1), month_end)
-    unknown = [d for d in beyond if d.weekday() < 5 and (d.month, d.day) != (1, 1)]
-    if unknown:
-        raise CalendarError(
-            f"交易日历只到 {days.max():%Y-%m-%d}，无法判断 {unknown[0]:%Y-%m-%d} 是否开市，需要更新"
-        )
-    return True
+    return is_last_trading_day_until(stamp, stamp + pd.offsets.MonthEnd(0))
+
+
+def trading_day_index(day: date | pd.Timestamp) -> int:
+    """交易日在整个日历里的序号（从 0 起）。不是交易日时报错。"""
+    days = load()
+    position = int(days.searchsorted(_stamp(day)))
+    if position >= len(days) or days[position] != _stamp(day):
+        raise CalendarError(f"{_stamp(day):%Y-%m-%d} 不是交易日")
+    return position

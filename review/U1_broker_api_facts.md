@@ -10,14 +10,18 @@
 - [FAQ] 迅投知识库 xtquant 常见问题（一手）https://dict.thinktrader.net/nativeApi/question_function.html
 - [START] 迅投知识库 快速开始（一手）https://dict.thinktrader.net/nativeApi/start_now.html
 - [PYPI] PyPI 包页（一手）https://pypi.org/project/xtquant/
+- [EX] 迅投知识库 xtquant 完整实例（一手）https://dict.thinktrader.net/nativeApi/code_examples.html
+- [MIRROR] / [MIRROR24] GitHub 上的 xtquant 包源码镜像（非官方账号，见 1.4）；[IN-*] 迅投知识库内置 Python 各页（一手，见 6.1）；[PT] ptradeapi.com（二手，见 6.2）
+
+凡标"源码"的事实都来自镜像而不是直接读 PyPI wheel，可信度低于官网页一档。
 
 **域名更正**：任务里写的 `dict.thinktrading.net` 无法解析（DNS 失败）。PyPI 包页指向的官方文档域名是 `dict.thinktrader.net`，本次全部从这个域名读取。
 
 ## 0 结论摘要
 
-1. **可以放心照着写的**（官方文档页逐字读到）：连接七步及返回值、`order_stock` / `order_stock_async` / 四个撤单函数的签名与返回值、五个查询函数、XtAsset/XtOrder/XtTrade/XtPosition 等对象的字段名、order_status 48–57+255、回调方法名、常量名与数值（§1–§4）。
+1. **可以放心照着写的**（官方文档页逐字读到）：连接七步及返回值、`order_stock` / `order_stock_async` / 四个撤单函数的签名与返回值、五个查询函数、XtAsset/XtOrder/XtTrade/XtPosition 等对象的字段名、order_status 48–57+255、回调方法名、常量名（§1–§4）。常量数值来自镜像源码，其中 23/24、5/11、42–48 与官方内置 API 页的 opType / prType 数值相符。
 2. **照着写但要留开关的**：`commission` 等 2024-08 之后新增的字段（老版本包没有，用 `getattr` 取）；市价类型（沪深不同，ETF 是否适用未写）；`order_remark` 按 ≤24 字节 ASCII 生成，用它做幂等键。
-3. **文档明确的硬约束**：断线不自动重连；同一 session 两次 connect 间隔 >3 秒；回调单线程，回调里不能做同步查询；查询只有当日；查询返回 None 时"空"和"失败"分不开；`run_forever()` 实现是死循环。
+3. **硬约束**（前五条官方文档原话，最后一条来自镜像源码）：断线不自动重连；同一 session 两次 connect 间隔 >3 秒；回调里做同步查询会卡住；查询只有当日；查询返回 None 时"空"和"失败"分不开；`run_forever()` 的实现是 `while True: sleep(2)`，与文档"stop 后结束阻塞"的说法不符。
 4. **必须在真终端验证的**：集合竞价与非交易时间报单行为、时间字段格式、佣金口径、回调时序、ETF 市价单——共 18 项，见 §8。
 5. **比接口更大的问题**：2026-08-28 新规后个人通道在收口。有券商自 2026-07-06 停止 miniQMT 新申请；财联社称存量清理 2026 年底前完成、"自然人均不得接入"；easytrader 作者 2026-10-16 以 "Removed according to regulations" 下架项目。平安证券对个人的口径**查不到**。
 6. 因此建议：xtquant 适配器做成默认关闭的可选后端；大 QMT 内置（`passorder` + `get_trade_detail_data`）有一手文档，可出桥接脚本；PTrade 只读到第三方镜像，只出模板；easytrader 不纳入。实盘启用前先拿到券商的书面答复。
@@ -80,7 +84,7 @@
 ### 1.4 官方包源码里的补充（**一手但经镜像**：`xtquant/xttrader.py`、`xttype.py`、`xtconstant.py`、`xtquant/doc/xttrader.md`）
 
 - 读取途径：[MIRROR] https://github.com/quant1x/xtquant ；[MIRROR24] https://github.com/Xuntou/XtQuant/tree/main/version_241014 。**两者都不是可验证的迅投官方账号**（Xuntou 组织 2025-05 才创建、未认证）。PyPI 的 wheel 浏览器 inspector.pypi.io 被 JS 校验挡住，所以没能直接读 250807.1.2 的 wheel。
-- 可信度依据：两个镜像互相 diff，差异只有 `fetch_balance`、`secu_account`、`instrument_name`、`last_price`、`profit_rate` 等字段和银证转账类，恰好与包内 doc 的版本记录（2024-11-28 条目）吻合；常量数值、函数签名与官网页逐项一致。镜像内 doc 的版本记录止于 2025-04-09，推断对应官方 250516 版，**不是** PyPI 最新的 250807.1.2（后者新增了智能算法接口，见 [PYPI] 更新说明）。
+- 可信度依据：两个镜像的 `xttype.py`、`xtconstant.py` 互相 diff（`xttrader.py` 没有 diff，只抽查了 connect / run_forever 两处相同），xttype 的差异是 `fetch_balance`、`secu_account`、`instrument_name`、`last_price`、`profit_rate` 等字段和银证转账类，与包内 doc 的版本记录（2024-11-28 条目）吻合；xtconstant 只差注释；常量数值、函数签名与官网页逐项一致。镜像内 doc 的版本记录止于 2025-04-09，推断对应官方 250516 版，**不是** PyPI 最新的 250807.1.2（后者新增了智能算法接口，见 [PYPI] 更新说明）。
 - 包内 `doc/xttrader.md` 的版本记录比官网页长：官网止于 2024-06-27，包内到 2025-04-09。差异见 2.2 的"新增"字段。
 - `XtQuantTrader.__init__(self, path, session, callback=None)`：path 以 gb18030 编码传给 C++ 客户端，所以中文路径可用。
 - `connect()` 的实现只是 `self.async_client.connect()` 并记录 `self.connected = (result == 0)`，没有任何重连逻辑。
@@ -154,7 +158,7 @@
 - 废单原因看 `XtOrder.status_msg`。
 - 文档没有说明 `query_stock_orders(cancelable_only=True)` 具体包含哪些状态，推断为 49/50/55（也可能含 48）。
 
-### 3.2 回调方法全集（一手，源码 `XtQuantTraderCallback` 基类 + 包内 doc）
+### 3.2 回调方法全集（官网页一手；官网未列的几项来自镜像源码 `XtQuantTraderCallback` 基类 + 镜像内 doc）
 
 | 方法 | 参数 | 触发 | 官网页是否列出 |
 |---|---|---|---|
@@ -175,7 +179,7 @@
 - **断线不自动重连**（一手，[DOC] connect 备注 + 源码）。收到 `on_disconnected` 后要自己重新 `connect()` + `subscribe()`；[FAQ] 又说"同一个session的两次python进程 connect之间必须超过3秒钟"，所以重连要退避 ≥3 秒。
 - 一笔委托的典型推送序列（推断，文档没有给时序图）：`on_order_stock_async_response`(order_id) → `on_stock_order`(50 已报) → `on_stock_trade`(每笔成交) + `on_stock_order`(55/56) → `on_stock_asset`/`on_stock_position`。真终端验证。
 
-## 4 常量表（一手：xtconstant.py 源码，数值与 [DOC] 文字一致）
+## 4 常量表（常量名：官网页一手；数值：镜像里的 xtconstant.py，两个镜像版本数值相同；其中 order_status / account_status / direction / offset_flag 的数值官网页也有，一致）
 
 ```
 # 账号类型（StockAccount 第二参数用字符串，内部映射到这些 int）
@@ -298,11 +302,11 @@ OFFSET_FLAG_OPEN = 48 (买入/开仓)   OFFSET_FLAG_CLOSE = 49 (卖出/平仓)
 **桥接脚本要点（推断）**：在 `init` 里 `set_account` 并用 `run_time` 定时器轮询本项目导出的清单文件（CSV/JSON，含 client_order_id）；每行调 `passorder(23|24, 1101, acc, code, 11, price, vol, 'quant', 2, client_order_id, ContextInfo)`；用 `deal_callback` 或收盘后 `get_trade_detail_data(acc,'stock','deal','quant')` 把成交写回文件，`m_strRemark` 对上 client_order_id。passorder 无返回值，所以幂等只能靠 `m_strRemark`。
 - **合规提醒**：第三十二条把"文件交互"定义为"证券公司交易客户端自动读取客户在电子文件等载体中记录的交易指令、解析并转成委托指令的接入方式"，且只允许机构客户（见 C_rules_facts.md G 节）。终端内策略脚本读取外部清单文件再下单，很可能落入这个定义；是否落入由券商认定（迅投社区同样的提问没有得到官方答复，见 7.2）。终端内自己算信号再下单与"读外部文件下单"不是一回事，后者风险更高。未向券商书面确认前不要实盘使用。
 
-### 6.2 PTrade（恒生）（**二手**：ptradeapi.com 是第三方镜像站，内容自称为 Ptrade API 文档；恒生/券商官方文档需登录终端查看，本次未能打开一手来源）
+### 6.2 PTrade（恒生）（**二手**：ptradeapi.com 是第三方站点，自称 Ptrade API 接口文档；本次没有找到可公开访问的恒生或券商官方文档页）
 
 - [PT] http://ptradeapi.com/ 。该站提示："部分券商（国金）Ptrade内置python版本更新到3.11，而大部分券商停留在3.5……具体数据以你券商Ptrade为准"。
 - 代码后缀与 QMT **不同**：上证 `.SS`、深证 `.SZ`（如 `'600570.SS'`）；而 `get_trades`、Order 对象里的 symbol 是四位尾缀 `.XSHG` / `.XSHE`。桥接时要做三套后缀转换。
-- 策略骨架：`initialize(context)`、`before_trading_start(context, data)`、`handle_data(context, data)`、`after_trading_end(context, data)`；定时用 `run_daily(context, func, time='09:15')`、`run_interval`。日线频率下 handle_data 的"交易运行时间为尾盘固定时间(允许券商可配)，默认为14:50分"——**要在开盘执行必须用 run_daily 或分钟频率**。
+- 策略骨架：`initialize(context)`、`before_trading_start(context, data)`、`handle_data(context, data)`、`after_trading_end(context, data)`；定时用 `run_daily(context, func, time='9:31')`（"只能在初始化阶段initialize函数中调用"；交易环境支持盘前时间如 `time='09:15'`）、`run_interval`。日线频率下 handle_data 的"交易运行时间为尾盘固定时间(允许券商可配)，默认为14:50分"——**要在开盘执行必须用 run_daily 或分钟频率**。
 
 | 功能 | 函数 | 关键点 |
 |---|---|---|

@@ -38,29 +38,44 @@ def register(app: typer.Typer) -> None:
         mode: str = typer.Option("paper", help="paper（模拟盘）或 live（实盘，人工下单）"),
         cash: float = typer.Option(20000.0, help="初始资金"),
         start: str = typer.Option(None, help="第一个要处理的交易日，默认最近一个交易日"),
-        lookback: int = typer.Option(..., help="动量回看的交易日数"),
-        top_k: int = typer.Option(..., help="持有只数"),
-        frequency: str = typer.Option("weekly", help="weekly 或 monthly"),
+        lookback: int = typer.Option(None, help="动量回看的交易日数（rotation 策略必填）"),
+        top_k: int = typer.Option(None, help="持有只数（rotation 策略必填）"),
+        frequency: str = typer.Option(None, help="调仓频率，写法见 quant schedule --help"),
+        strategy: str = typer.Option("rotation", help="策略类型，见 quant strategies"),
+        param: list[str] = typer.Option(
+            None,
+            "--param",
+            "-P",
+            help="策略的其他参数，写成 trend_ma=60 或 weights.510300.SH=0.6，可重复",
+        ),
     ) -> None:
-        """新建一个账户。配置在建账时写定，之后不能改；要换参数就另建一个账户。"""
+        """新建一个账户。建账时把策略、标的池、费率、撮合设定写进账户；之后用 account-reconfigure 调整。"""
         from quant.config import load_costs, load_universe
         from quant.data import calendar
+        from quant.ops import params as params_module
         from quant.paper import ledger
 
         first = parse_day(start) or calendar.latest_trading_day(date.today()).date()
         if not calendar.is_trading_day(first):
             _fail(f"{first} 不是交易日")
+        if strategy == "rotation" and (lookback is None or top_k is None):
+            _fail("rotation 策略要写明 --lookback 和 --top-k")
+        try:
+            spec = params_module.strategy_spec(strategy, lookback, top_k, frequency, param)
+        except ValueError as exc:
+            _fail(str(exc))
         config = ledger.AccountConfig(
-            name=name, mode=mode, initial_cash=cash, start=first.isoformat(),
-            strategy={"lookback": lookback, "top_k": top_k, "frequency": frequency},
-        )  # fmt: skip
+            name=name, mode=mode, initial_cash=cash, start=first.isoformat(), strategy=spec
+        )
         try:
             # 建账时把当前的标的池和费率写进账户配置，之后不随全局文件变化
             folder = ledger.create_account(config, load_universe(), load_costs())
-        except (ledger.LedgerError, ValueError) as exc:
+        except (ledger.LedgerError, ValueError, TypeError) as exc:
             _fail(str(exc))
         console.print(
-            f"已建立账户 {name}（{mode}），从 {first} 开始。目录：{folder}", highlight=False
+            f"已建立账户 {name}（{mode}），从 {first} 开始。策略：{config.build_strategy().summary()}。"
+            f"目录：{folder}",
+            highlight=False,
         )
 
     @app.command("run-daily")
@@ -243,10 +258,10 @@ def register(app: typer.Typer) -> None:
         模式、初始资金、起始日不能改。
         """
         import copy
-        import json
 
         from quant import config as config_module
         from quant.config import load_costs, load_universe
+        from quant.ops import params as params_module
         from quant.paper import ledger
 
         try:
@@ -263,19 +278,17 @@ def register(app: typer.Typer) -> None:
         for key, value in (("lookback", lookback), ("top_k", top_k), ("frequency", frequency)):
             if value is not None:
                 section("strategy")[key] = value
-        for item in setting or []:
-            path, _, raw = item.partition("=")
-            parts = path.split(".")
-            if not raw or len(parts) < 2 or parts[0] not in ledger.RECONFIGURABLE:
-                _fail(f"--set 写成 sim.price_band=0.03 这种形式：{item!r}")
-            try:
-                value = json.loads(raw)
-            except json.JSONDecodeError:
-                value = raw  # 不是数字、true/false 的就按字符串
-            target = section(parts[0])
-            for part in parts[1:-1]:
-                target = target.setdefault(part, {})
-            target[parts[-1]] = value
+        try:
+            for path, raw in params_module.pairs(setting):
+                head = params_module.split_path(path)[:1]
+                if not head or head[0] not in ledger.RECONFIGURABLE or "." not in path:
+                    _fail(
+                        f"--set 的键要以 {list(ledger.RECONFIGURABLE)} 之一开头，"
+                        f"例如 sim.price_band=0.03：{path!r}"
+                    )
+                params_module.assign(section(head[0]), path.split(".", 1)[1], raw)
+        except ValueError as exc:
+            _fail(str(exc))
         if use_global_universe:
             changes["universe"] = config_module.universe_to_dict(load_universe())
         if use_global_costs:

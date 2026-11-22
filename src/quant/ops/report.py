@@ -110,27 +110,42 @@ def _ticket_html(ticket: Ticket | None, mode: str) -> str:
 def _scores_html(config: ledger.AccountConfig, market: MarketData, universe: Universe,
                  day: pd.Timestamp, names: dict, held: list[str]) -> str:  # fmt: skip
     strategy = config.build_strategy()
-    scores = strategy.scores(market.view(day))
-    if scores.empty:
-        return ""
-    chosen = set(strategy.target_weights(market.view(day), held))
+    view = market.view(day)
+    weights = strategy.target_weights(view, held)
     is_signal = strategy.is_signal_day(day)
-    mark = "入选" if is_signal else "若今天是信号日则入选"
-    rows = [
-        [str(i), f"{symbol} {names.get(symbol, '')}", universe.instruments[symbol].asset_class,
-         (h.pct(score), score),
-         " ".join(x for x in (mark if symbol in chosen else "", "持有中" if symbol in held else "") if x)]
-        for i, (symbol, score) in enumerate(scores.items(), 1)
-    ]  # fmt: skip
     note = (
         ""
         if is_signal
         else (
-            '<p class="muted">今天不是信号日，排名只供参考；持仓和委托以最近一个信号日的结果为准。</p>'
+            '<p class="muted">今天不是信号日，下面的内容只供参考；持仓和委托以最近一个信号日的结果为准。</p>'
         )
     )
+    if not hasattr(strategy, "scores"):
+        # 没有排名的策略（固定权重等）：只列目标权重
+        rows = [
+            [f"{symbol} {names.get(symbol, '')}", universe.instruments[symbol].asset_class,
+             h.pct(weight, 1), "持有中" if symbol in held else ""]
+            for symbol, weight in sorted(weights.items())
+        ]  # fmt: skip
+        return (
+            f"<h3>目标权重（截至 {day:%Y-%m-%d} 收盘）</h3>"
+            + note
+            + h.table(["证券", "资产类别", "目标权重", ""], rows, css="text")
+        )
+    scores = strategy.scores(view)
+    if scores.empty:
+        return ""
+    mark = "入选" if is_signal else "若今天是信号日则入选"
+    rows = [
+        [str(i), f"{symbol} {names.get(symbol, '')}", universe.instruments[symbol].asset_class,
+         (h.pct(score), score),
+         " ".join(x for x in (
+             f"{mark}，权重 {weights[symbol]:.1%}" if symbol in weights else "",
+             "持有中" if symbol in held else "") if x)]
+        for i, (symbol, score) in enumerate(scores.items(), 1)
+    ]  # fmt: skip
     return (
-        f"<h3>动量排名（过去 {strategy.lookback} 个交易日的复权涨幅，截至 {day:%Y-%m-%d} 收盘）</h3>"
+        f"<h3>动量排名（{strategy.score_label()}，截至 {day:%Y-%m-%d} 收盘）</h3>"
         + note
         + h.table(["名次", "证券", "资产类别", "涨幅", ""], rows, (3,), css="text")
     )
@@ -152,12 +167,9 @@ def build_report(
     universe = config.build_universe()
     entries = ledger.read_journal(name)
     parts = [f"<h1>{h.esc(name)}：{MODE[config.mode]}日报</h1>"]
-    strategy = config.strategy
     parts.append(
-        f'<p class="muted">生成于 {datetime.now():%Y-%m-%d %H:%M}。策略：ETF 动量轮动，'
-        f"回看 {strategy.get('lookback')} 个交易日，持有 {strategy.get('top_k', 1)} 只，"
-        f"{'每周' if strategy.get('frequency', 'weekly') == 'weekly' else '每月'}调仓。"
-        "本报告不构成投资建议。</p>"
+        f'<p class="muted">生成于 {datetime.now():%Y-%m-%d %H:%M}。'
+        f"策略：{h.esc(config.build_strategy().summary())}。本报告不构成投资建议。</p>"
     )
     if halted:
         parts.append(f'<p class="warn"><b>今天的流程没有执行完：</b>{h.esc(halted)}</p>')

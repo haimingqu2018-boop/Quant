@@ -32,7 +32,7 @@ from quant.backtest.account import Account, Fill
 from quant.backtest.simulator import SimConfig, Simulator
 from quant.config import CostModel, Universe
 from quant.market import MarketData
-from quant.strategy.etf_rotation import EtfRotation
+from quant.strategy import etf_rotation as strategies
 
 PAPER, LIVE = "paper", "live"
 
@@ -47,7 +47,7 @@ class AccountConfig:
     mode: str
     initial_cash: float
     start: str  # 第一个要处理的交易日
-    strategy: dict  # EtfRotation 的参数
+    strategy: dict  # 策略的「类型 + 参数」；没有 type 时是 rotation（见 quant.strategy.etf_rotation.build）
     sim: dict = field(default_factory=lambda: asdict(SimConfig()))
     universe: dict = field(default_factory=dict)  # 建账时的标的池
     costs: dict = field(default_factory=dict)  # 建账时的费率与成交假设
@@ -63,8 +63,8 @@ class AccountConfig:
             raise LedgerError(f"账户 {self.name} 的配置里没有费率，无法运行")
         return config_module.costs_from_dict(self.costs)
 
-    def build_strategy(self) -> EtfRotation:
-        return EtfRotation(self.build_universe().symbols, **self.strategy)
+    def build_strategy(self):
+        return strategies.build(self.build_universe().symbols, self.strategy)
 
 
 @dataclass

@@ -212,10 +212,23 @@ def costs_to_dict(costs: CostModel) -> dict:
 
 
 def costs_from_dict(data: dict) -> CostModel:
+    """多出不认识的键、数值不在合理范围时报错：写错的键不能悄悄留在配置里没人读。"""
+    unknown = sorted(set(data) - {"fees", "slippage_rate", "max_participation"})
+    if unknown:
+        raise ConfigError(f"费率配置里有不认识的项：{unknown}（各品种的费率在 fees 下面）")
+    fees = {}
+    for kind, values in data["fees"].items():
+        if kind not in KINDS:
+            raise ConfigError(f"费率配置里有未知品种：{kind}")
+        schedule = FeeSchedule(**values)
+        for name, value in schedule.__dict__.items():
+            if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
+                raise ConfigError(f"fees.{kind}.{name} 应是不小于 0 的数，实际为 {value!r}")
+        fees[kind] = schedule
     return CostModel(
-        fees={kind: FeeSchedule(**values) for kind, values in data["fees"].items()},
-        slippage_rate=float(data["slippage_rate"]),
-        max_participation=float(data["max_participation"]),
+        fees=fees,
+        slippage_rate=_ratio(data["slippage_rate"], "slippage_rate", 0.05),
+        max_participation=_ratio(data["max_participation"], "max_participation"),
     )
 
 

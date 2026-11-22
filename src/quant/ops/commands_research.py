@@ -29,11 +29,15 @@ def register(app: typer.Typer) -> None:
 
     @app.command("backtest")
     def backtest(
-        lookback: int = typer.Option(..., help="动量回看的交易日数"),
-        top_k: int = typer.Option(1, help="持有只数"),
+        lookback: int = typer.Option(None, help="动量回看的交易日数（rotation 策略）"),
+        top_k: int = typer.Option(None, help="持有只数（rotation 策略，默认 1）"),
         start: str = typer.Option(None, help="起始日期，默认设计期起点"),
         end: str = typer.Option(None, help="结束日期，默认验证期终点"),
-        frequency: str = typer.Option("weekly", help="weekly 或 monthly"),
+        frequency: str = typer.Option(None, help="调仓频率，写法见 quant schedule --help"),
+        strategy: str = typer.Option("rotation", help="策略类型，见 quant strategies"),
+        param: list[str] = typer.Option(
+            None, "--param", "-P", help="策略的其他参数，键=值，可重复"
+        ),
         cash: float = typer.Option(None, help="初始资金，默认取研究规程里的值"),
         unseal: bool = typer.Option(False, "--unseal", help="允许结束日期落在封存期内"),
         note: str = typer.Option("", help="记入试验日志的说明"),
@@ -43,7 +47,9 @@ def register(app: typer.Typer) -> None:
 
         from quant.config import load_costs, load_universe
         from quant.market import MarketData
+        from quant.ops import params as params_module
         from quant.research import protocol as rp
+        from quant.strategy import etf_rotation as strategies
 
         universe, costs, protocol = load_universe(), load_costs(), rp.load_protocol()
         first = pd.Timestamp(parse_day(start) or protocol.period("design")[0])
@@ -54,14 +60,17 @@ def register(app: typer.Typer) -> None:
             console.print(f"[red]{exc}[/red]", highlight=False)
             raise typer.Exit(code=1) from None
         market = MarketData.load(universe, until=last)
-        params = {"lookback": lookback, "top_k": top_k, "frequency": frequency}
+        try:
+            params = params_module.strategy_spec(strategy, lookback, top_k, frequency, param)
+            described = strategies.build(universe.symbols, params).summary()
+        except (ValueError, TypeError) as exc:
+            console.print(f"[red]{exc}[/red]", highlight=False)
+            raise typer.Exit(code=1) from None
         result, summary = rp.run_trial(
             market, universe, costs, protocol, params, first, last,
             label="单次回测", cash=cash, unseal=unseal, note=note,
         )  # fmt: skip
-        table = Table(
-            title=f"{first:%Y-%m-%d} 至 {last:%Y-%m-%d}，回看 {lookback} 日，持有 {top_k} 只"
-        )
+        table = Table(title=f"{first:%Y-%m-%d} 至 {last:%Y-%m-%d}，{described}")
         table.add_column("指标")
         table.add_column("数值", justify="right")
         rows = [
@@ -76,4 +85,61 @@ def register(app: typer.Typer) -> None:
         ]
         for name, value in rows:
             table.add_row(name, value)
+        console.print(table)
+
+    @app.command("strategies")
+    def list_strategies() -> None:
+        """列出可用的策略类型、参数和默认值。"""
+        from quant.strategy import etf_rotation as strategies
+
+        for kind, cls in strategies.TYPES.items():
+            table = Table(title=f"{kind}：{cls.title}")
+            for column in ("参数", "默认值", "说明"):
+                table.add_column(column)
+            for name, (default, text) in cls.PARAMS.items():
+                table.add_row(name, "（必填）" if name == "weights" else str(default), text)
+            console.print(table)
+        console.print(
+            "用法：quant account-create NAME --strategy rotation --lookback 20 --top-k 2 "
+            "-P weighting=inverse_vol -P trend_ma=60",
+            highlight=False,
+        )
+
+    @app.command("schedule")
+    def show_schedule(
+        frequency: str = typer.Option(..., help="调仓频率"),
+        start: str = typer.Option(None, "--from", help="起始日期，默认今天"),
+        end: str = typer.Option(None, "--to", help="结束日期，默认起始日之后 60 天"),
+    ) -> None:
+        """列出一段时间里的信号日和对应的执行日，改频率之前先看一眼。
+
+        频率的写法：daily；weekly；weekly:1 到 weekly:5（每周不晚于星期几的最后一个交易日）；
+        biweekly；monthly；monthly:N（每月第 N 个交易日）；quarterly；every:N（每 N 个交易日）。
+        """
+        from datetime import date, timedelta
+
+        import pandas as pd
+
+        from quant.data import calendar
+        from quant.strategy import schedule
+
+        first = parse_day(start) or date.today()
+        last = parse_day(end) or first + timedelta(days=60)
+        try:
+            parsed = schedule.parse(frequency)
+            days = schedule.signal_days(frequency, pd.Timestamp(first), pd.Timestamp(last))
+        except (ValueError, calendar.CalendarError) as exc:
+            console.print(f"[red]{exc}[/red]", highlight=False)
+            raise typer.Exit(code=1) from None
+        table = Table(
+            title=f"{frequency}（{parsed.describe()}），{first} 至 {last}，共 {len(days)} 个信号日"
+        )
+        for column in ("信号日（收盘后出信号）", "星期", "执行日（开盘执行）"):
+            table.add_column(column)
+        for day in days:
+            try:
+                trade = f"{calendar.next_trading_day(day.date()):%Y-%m-%d}"
+            except calendar.CalendarError:
+                trade = "超出交易日历"
+            table.add_row(f"{day:%Y-%m-%d}", "一二三四五六日"[day.weekday()], trade)
         console.print(table)

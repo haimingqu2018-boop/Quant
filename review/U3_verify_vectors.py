@@ -85,13 +85,14 @@ chk("M2 PSR(0)", ss.norm.cdf(sr * np.sqrt(len(r) - 1) / den), m["PSR_ref0"])
 chk("M2 PSR(0.5 年化)", ss.norm.cdf((sr - 0.5 / np.sqrt(Q)) * np.sqrt(len(r) - 1) / den), m["PSR_ref_annual_0.5"])
 chk("M2 MinTRL", 1 + den**2 * (ss.norm.ppf(0.95) / sr) ** 2, m["MinTRL_ref0_conf0.95_obs"])
 yrs = [x["MinTRL_years"] for x in J["M2_psr_mintrl"]["paper_examples"]]
-chk("M2 论文 Figure 8-10（2.73/2.83/3.24 年）", np.round(yrs, 2), [2.73, 2.83, 3.24])
+chk("M2 论文正文的 MinTRL（2.73/2.83/3.24/4.99 年）", np.round(yrs, 2), [2.73, 2.83, 3.24, 4.99])
 
 # ---- M3
 p = J["M3_dsr"]["paper_example"]
 em = lambda n: (1 - np.euler_gamma) * ss.norm.ppf(1 - 1 / n) + np.euler_gamma * ss.norm.ppf(1 - 1 / (n * np.e))  # noqa: E731
 chk("M3 论文 SR0", np.sqrt(0.5 / 250) * em(100), p["SR0_per_period"])
-chk("M3 论文数值（0.1132 / 0.9004 / 0.9505 / 0.9505）", np.round([p["SR0_per_period"], p["DSR"], p["DSR_if_N46"], p["DSR_if_N88_and_normal"]], 4), [0.1132, 0.9004, 0.9505, 0.9505])
+# 论文 PDF 正文能抽出的只有：N=46 → 0.9505；正态且 N=88 → 约 0.95；"only a 90% chance"
+chk("M3 论文正文数字（N=46 → 0.9505；N=88 正态 → 0.95；N=100 → 0.90）", [round(p["DSR_if_N46"], 4), round(p["DSR_if_N88_and_normal"], 2), round(p["DSR"], 2)], [0.9505, 0.95, 0.90])
 y = J["M3_dsr"]["synthetic"]
 R = np.array(y["returns_TxN"])
 df = pd.DataFrame(R)
@@ -117,27 +118,30 @@ def pbo(M, S):
     M = M[T % S:]
     sub = len(M) // S
     idx = set(range(S))
-    lg = []
+    lg, loss = [], []
     f = lambda X: pd.DataFrame(X).mean().values / pd.DataFrame(X).std().values  # noqa: E731
     for c in itertools.combinations(range(S), S // 2):
         Jm = np.concatenate([M[i * sub:(i + 1) * sub] for i in c])
         Jb = np.concatenate([M[i * sub:(i + 1) * sub] for i in sorted(idx - set(c))])
         n = np.argmax(ss.rankdata(f(Jm)))
         lg.append(sp.logit(ss.rankdata(f(Jb))[n] / (N + 1)))
+        loss.append(f(Jb)[n] < 0)
     lg = np.array(lg)
-    return (lg <= 0).mean(), (lg < 0).mean(), lg
+    return (lg <= 0).mean(), (lg < 0).mean(), lg, float(np.mean(loss))
 
 
 t = J["M4_pbo_cscv"]
-a_, b_, lg = pbo(np.array(t["tiny"]["matrix_TxN"]), 4)
+a_, b_, lg, _ = pbo(np.array(t["tiny"]["matrix_TxN"]), 4)
 chk("M4 tiny PBO(<=0, <0)", [a_, b_], [t["tiny"]["result"]["PBO_le0"], t["tiny"]["result"]["PBO_lt0"]])
 M4 = np.array(t["synthetic_null"]["matrix_TxN"])
-a_, b_, lg = pbo(M4, 8)
+a_, b_, lg, pl = pbo(M4, 8)
 chk("M4 null PBO", a_, t["synthetic_null"]["result"]["PBO_le0"])
 chk("M4 null logits", lg, t["synthetic_null"]["logits"])
+chk("M4 null prob_oos_loss", pl, t["synthetic_null"]["result"]["prob_oos_loss"])
 M4b = M4.copy()
 M4b[:, 5] += 0.0015
-chk("M4 skill PBO", pbo(M4b, 8)[0], t["synthetic_skill"]["result"]["PBO_le0"])
+rs = pbo(M4b, 8)
+chk("M4 skill PBO / prob_oos_loss", [rs[0], rs[3]], [t["synthetic_skill"]["result"]["PBO_le0"], t["synthetic_skill"]["result"]["prob_oos_loss"]])
 
 # ---- M5
 b5 = J["M5_stationary_bootstrap"]
@@ -153,6 +157,16 @@ res = np.array(res)
 chk("M5 点估计", perf(r5), list(b5["point"].values()))
 for j, nm in enumerate(["annual_return", "sharpe_annual", "max_drawdown"]):
     chk("M5 CI " + nm, np.percentile(res[:, j], [2.5, 97.5]), b5["CI95_percentile"][nm])
+
+ex5 = b5["block_length_rule"]["examples"]
+for nm, arr in [("M5_series", r5), ("M1_series_ar1", r2), ("M1_series_iid", r)]:
+    ra = pd.Series(arr - arr.mean())
+    rb = pd.Series(np.abs(arr) - np.abs(arr).mean())
+    r1a = (ra * ra.shift(1)).sum() / (ra * ra).sum()
+    r1b = (rb * rb.shift(1)).sum() / (rb * rb).sum()
+    bb = [(2 * abs(v) / (1 - v * v)) ** (2 / 3) * len(arr) ** (1 / 3) for v in (r1a, r1b)]
+    chk("M5 块长规则 " + nm, min(max(bb + [5.0]), len(arr) / 10), ex5[nm]["b"])
+chk("M5 块长公式对 PPW 2009 Table 1", [round(x_["b"], 2) for x_ in b5["block_length_rule"]["checks"]], [x_["paper_table1"] for x_ in b5["block_length_rule"]["checks"]])
 
 # ---- M6
 w = J["M6_walk_forward"]

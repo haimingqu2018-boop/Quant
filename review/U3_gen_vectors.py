@@ -225,6 +225,10 @@ def main():
         n = mintrl(2 / math.sqrt(qq), 1 / math.sqrt(qq), 0, 3)
         ex.append({"freq": lab, "periods_per_year": qq, "SR_annual": 2, "SR_ref_annual": 1, "skew": 0, "kurt": 3,
                    "MinTRL_obs": n, "MinTRL_years": n / qq})
+    n_hfr = mintrl(2 / math.sqrt(12), 1 / math.sqrt(12), -0.72, 5.78)
+    ex.append({"freq": "monthly_nonnormal", "periods_per_year": 12, "SR_annual": 2, "SR_ref_annual": 1, "skew": -0.72, "kurt": 5.78,
+               "MinTRL_obs": n_hfr, "MinTRL_years": n_hfr / 12,
+               "note": "偏度/峰度在论文 PDF 的公式字体里抽不出，-0.72/5.78 是凭记忆取的；算出 4.99 年与论文正文一致，反向确认"})
     out["M2_psr_mintrl"] = {
         "synthetic": {"input": "M1_sharpe_se.inputs.series_iid", "T": T, "SR_per_period": sr, "skew": m["skew"],
                       "kurt": m["kurt"], "PSR_ref0": psr(sr, 0, T, m["skew"], m["kurt"]),
@@ -232,7 +236,7 @@ def main():
                       "PSR_ref_annual_0.5": psr(sr, 0.5 / math.sqrt(Q), T, m["skew"], m["kurt"]),
                       "MinTRL_ref0_conf0.95_obs": mintrl(sr, 0, m["skew"], m["kurt"]),
                       "MinTRL_ref0_conf0.95_years": mintrl(sr, 0, m["skew"], m["kurt"]) / Q},
-        "paper_examples": ex, "paper_states_years": {"daily": 2.73, "weekly": 2.83, "monthly": 3.24},
+        "paper_examples": ex, "paper_states_years": {"daily": 2.73, "weekly": 2.83, "monthly": 3.24, "monthly_nonnormal": 4.99},
     }
 
     # ---------------- M3 DSR ----------------
@@ -241,7 +245,7 @@ def main():
              "skew": -3, "kurt": 10, "expected_max_z_N100": expected_max_z(100), "SR0_per_period": sr0(vp, 100),
              "DSR": psr(srp, sr0(vp, 100), 1250, -3, 10), "DSR_if_N46": psr(srp, sr0(vp, 46), 1250, -3, 10),
              "DSR_if_N88_and_normal": psr(srp, sr0(vp, 88), 1250, 0, 3),
-             "paper_states": "SR0≈0.1132（非年化）, DSR≈0.9004; N=46 → 0.9505; 正态且 N=88 → ≈0.95"}
+             "paper_states": "PDF 正文可抽出的数字：N=46 → 0.9505；正态且 N=88 → 约 0.95；'only a 90% chance'。输入 N=100、V=1/2（年化夏普的方差）、skew=-3、kurt=10 在 PDF 公式字体里抽不出，凭记忆取值，由上述三个数字全部复现而反向确认"}
     rng = np.random.default_rng(20240603)
     common = rng.normal(0, 0.008, 300)
     R = rnd(np.column_stack([0.0002 + 0.00005 * j + 0.6 * common + rng.normal(0, 0.007, 300) for j in range(14)]))
@@ -324,6 +328,19 @@ def main():
                                          for rr, tt, ref in [(0.7, 200, 11.47), (0.7, 800, 18.20), (0.1, 200, 2.01), (0.1, 800, 3.20), (-0.4, 200, 5.66), (-0.4, 800, 8.99)]]},
     }
 
+    def b_ar1(rho_, t_):
+        return (2 * abs(rho_) / (1 - rho_ * rho_)) ** (2 / 3) * t_ ** (1 / 3)
+
+    def block_rule(x):
+        x = np.asarray(x, float)
+        ra, rb = acf(x, 1)[0], acf(np.abs(x), 1)[0]
+        raw = max(b_ar1(ra, len(x)), b_ar1(rb, len(x)), 5.0)
+        return {"rho1_r": ra, "rho1_abs_r": rb, "b_ar1_r": b_ar1(ra, len(x)), "b_ar1_abs_r": b_ar1(rb, len(x)), "b": min(raw, len(x) / 10)}
+
+    out["M5_stationary_bootstrap"]["block_length_rule"]["rule"] = "b = min(max(b_AR1(rho1(r),T), b_AR1(rho1(|r|),T), 5), T/10)"
+    out["M5_stationary_bootstrap"]["block_length_rule"]["examples"] = {
+        "M5_series": block_rule(r5), "M1_series_ar1": block_rule(r2), "M1_series_iid": block_rule(r1)}
+
     # ---------------- M6 walk-forward ----------------
     rng = np.random.default_rng(20240606)
     f = rng.normal(0, 0.007, 360)
@@ -355,6 +372,10 @@ def main():
         "null_case": reality_check(F, bench, 1000, 5, 888),
         "skill_case": {"change": "第 3 列（从 0 数）每期 +0.0012", "result": reality_check(F2, bench, 1000, 5, 888)},
     }
+
+    fb = F[:, 1] - bench  # 原矩阵里事后最好的那一列，单独做 t 检验（不考虑挑选）
+    t_naive = float(fb.mean() / (fb.std(ddof=1) / math.sqrt(len(fb))))
+    out["M7_white_reality_check"]["naive_single_test_of_best"] = {"column": 1, "t_stat": t_naive, "p_one_sided_normal": 1 - Z(t_naive)}
 
     # ---------------- M8 前向跟踪 ----------------
     mu, sig = 0.0004, 0.012
@@ -404,6 +425,72 @@ def main():
         "power_at_registered_rule": power,
     }
 
+    t_bt = 1456  # 假设回测样本长度，用来演示「把 mu 的估计误差也算进去」的加宽区间
+    out["M8_forward_tracking"]["bands_with_mu_uncertainty"] = {
+        "formula": "lower_n = mu*n - z*sigma*sqrt(n*(1+n/T_bt))", "T_bt": t_bt, "z": zs["0.99"],
+        "lower": {str(n): mu * n - zs["0.99"] * sig * math.sqrt(n * (1 + n / t_bt)) for n in (20, 60, 120, 244)}}
+
+    # ---------------- 附：期望最大值近似的误差（M3 用） ----------------
+    xs = np.linspace(-10, 10, 200001)
+    pdf = np.exp(-xs * xs / 2) / math.sqrt(2 * math.pi)
+    cdf = np.array([Z(v) for v in xs[::100]])
+    cdf = np.interp(xs, xs[::100], cdf)  # 先粗算再插值只为省时间；下面再用精确 cdf 复算一遍
+    erf = np.vectorize(math.erf)
+    cdf = 0.5 * (1 + erf(xs / math.sqrt(2)))
+    dx = xs[1] - xs[0]
+    rows = []
+    for n in (2, 5, 10, 14, 21, 50, 100, 1000):
+        exact = float((xs * n * pdf * cdf ** (n - 1)).sum() * dx)
+        rows.append({"N": n, "approx_formula": expected_max_z(n), "exact_numeric": exact, "rel_error": expected_max_z(n) / exact - 1})
+    out["M3_dsr"]["expected_max_approx_vs_exact"] = {"method": "exact = ∫ x·N·φ(x)·Φ(x)^(N-1) dx，[-10,10] 上 200001 点矩形求和", "rows": rows}
+
+    # ---------------- 附：N=14 时 PBO 本身的抽样波动（M4 用，蒙特卡洛） ----------------
+    def pbo_fast(M, S):
+        Tn, N = M.shape
+        size = Tn // S
+        B_ = M[Tn % S:].reshape(S, size, N)
+        s1, s2 = B_.sum(1), (B_**2).sum(1)
+        combos = np.array(list(combinations(range(S), S // 2)))
+        mask = np.zeros((len(combos), S))
+        mask[np.arange(len(combos))[:, None], combos] = 1
+        n = size * S // 2
+
+        def sharpe(msk):
+            a, b = msk @ s1, msk @ s2
+            mean = a / n
+            return mean / np.sqrt((b - n * mean**2) / (n - 1))
+
+        r_is, r_oos = sharpe(mask), sharpe(1 - mask)
+        star = r_is.argmax(1)
+        chosen = r_oos[np.arange(len(combos)), star]
+        rank = (r_oos < chosen[:, None]).sum(1) + 1
+        return float((rank / (N + 1) <= 0.5).mean())
+
+    chk = pbo_fast(R4, 8)
+    assert abs(chk - p4["PBO_le0"]) < 1e-12, (chk, p4["PBO_le0"])  # 快速版与逐组合版一致
+    rng = np.random.default_rng(20240610)
+    Tn, N, sd, n_data = 1456, 14, 0.01, 300
+    unit = sd / math.sqrt(Q)  # 每期均值里「年化夏普 1」对应的量
+    scen = {"A_null_indep": (0.0, np.zeros(N)), "B_null_rho0.6": (0.6, np.zeros(N)), "C_null_rho0.9": (0.9, np.zeros(N)),
+            "D_one_better_by_SR0.5_rho0.6": (0.6, np.eye(N)[5] * 0.5), "E_one_better_by_SR1.0_rho0.6": (0.6, np.eye(N)[5] * 1.0),
+            "F_one_better_by_SR1.0_rho0.9": (0.9, np.eye(N)[5] * 1.0), "G_gradient_SR0_to_0.7_rho0.6": (0.6, np.linspace(0, 0.7, N))}
+    sim = []
+    for name, (rho_c, sr_add) in scen.items():
+        for S in (8, 16):
+            vals = []
+            for _ in range(n_data):
+                common_f = rng.standard_normal(Tn)
+                X = sd * (math.sqrt(rho_c) * common_f[:, None] + math.sqrt(1 - rho_c) * rng.standard_normal((Tn, N))) + sr_add * unit
+                vals.append(pbo_fast(X, S))
+            v = np.array(vals)
+            sim.append({"scenario": name, "S": S, "mean": float(v.mean()), "std": float(v.std(ddof=1)),
+                        "q05": float(np.percentile(v, 5)), "q50": float(np.percentile(v, 50)), "q95": float(np.percentile(v, 95)),
+                        "share_below_0.1": float((v < 0.1).mean()), "share_below_0.2": float((v < 0.2).mean()), "share_above_0.5": float((v > 0.5).mean())})
+    out["M4_pbo_cscv"]["reliability_simulation_N14"] = {
+        "setup": "T=1456, N=14, 日波动 1%，等相关 rho；每个场景 300 组独立数据；seed=20240610；场景按字典顺序、S=8 再 S=16 依次消耗随机数",
+        "note": "蒙特卡洛结果，三位小数以内可复现；用途是说明 PBO 这个数自己有多大抽样波动，不作为单元测试的精确答案",
+        "rows": sim}
+
     OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
 
@@ -436,3 +523,8 @@ if __name__ == "__main__":
         if row["horizon"] == 244:
             print("   FA", row)
     print("M8 power", t8["power_at_registered_rule"])
+    print("M8 widened", t8["bands_with_mu_uncertainty"]["lower"])
+    for row in o["M3_dsr"]["expected_max_approx_vs_exact"]["rows"]:
+        print("   EMAX", {k: round(v, 6) for k, v in row.items()})
+    for row in p["reliability_simulation_N14"]["rows"]:
+        print("   PBOSIM", {k: (round(v, 3) if isinstance(v, float) else v) for k, v in row.items()})

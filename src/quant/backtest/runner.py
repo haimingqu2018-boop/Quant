@@ -12,6 +12,7 @@ from quant.backtest.account import Account
 from quant.backtest.simulator import DayRecord, SimConfig, Simulator, Strategy
 from quant.config import CostModel, Universe
 from quant.market import MarketData
+from quant.risk.overlay import Overlay
 
 
 @dataclass
@@ -77,6 +78,7 @@ def run_backtest(
     end: date | pd.Timestamp,
     initial_cash: float = 20000.0,
     config: SimConfig | None = None,
+    overlay: Overlay | None = None,
 ) -> BacktestResult:
     start, end = pd.Timestamp(start).normalize(), pd.Timestamp(end).normalize()
     days = market.trading_days[(market.trading_days >= start) & (market.trading_days <= end)]
@@ -84,7 +86,7 @@ def run_backtest(
         days = days[days <= market.until]
     if not len(days):
         raise ValueError(f"{start:%Y-%m-%d} 至 {end:%Y-%m-%d} 之间没有交易日")
-    simulator = Simulator(market, universe, costs, strategy, config)
+    simulator = Simulator(market, universe, costs, strategy, config, overlay)
     account = Account.open(initial_cash)
     records = [simulator.step(account, day) for day in days]
     return BacktestResult(records, initial_cash, days[0])

@@ -27,6 +27,7 @@ from quant.backtest import rules
 from quant.backtest.account import Account, Fill, Order
 from quant.config import CostModel, Universe
 from quant.market import DataView, MarketData
+from quant.risk import overlay as risk_overlay
 
 
 class Strategy(Protocol):
@@ -67,7 +68,8 @@ class DayRecord:
     orders: list[Order] = field(
         default_factory=list
     )  # 信号日当天生成的委托；非信号日为空，顺延的委托看账户状态里的 pending
-    signal: dict | None = None  # 信号日的目标权重
+    signal: dict | None = None  # 信号日的目标权重（经过风险覆盖层之后的）
+    risk: dict | None = None  # 风险覆盖层做了什么：策略原本的权重、每条规则的改动。没启用时为空
     stale: list[str] = field(default_factory=list)  # 当天没有行情、按上一个收盘价估值的持仓
     fingerprint: str = ""
 
@@ -86,12 +88,14 @@ class Simulator:
         costs: CostModel,
         strategy: Strategy,
         config: SimConfig | None = None,
+        overlay: risk_overlay.Overlay | None = None,
     ) -> None:
         self.market = market
         self.universe = universe
         self.costs = costs
         self.strategy = strategy
         self.config = config or SimConfig()
+        self.overlay = overlay or risk_overlay.Overlay()
 
     # ---- 一天
 
@@ -190,15 +194,65 @@ class Simulator:
             stale=stale,
             fingerprint=self.market.fingerprint(self.universe.symbols, day),
         )
+        # 回撤规则的状态每天用收盘净值更新一次。没有启用回撤规则的账户不带这份状态
+        drawdown = None
+        if self.overlay.uses_drawdown:
+            drawdown = risk_overlay.update_drawdown(account.risk_state, nav, self.overlay)
         if allow_signal and self.strategy.is_signal_day(day):
-            weights = self.strategy.target_weights(self.market.view(day), sorted(account.positions))
+            view = self.market.view(day)
+            weights = self.strategy.target_weights(view, sorted(account.positions))
             self._check_weights(weights)
+            if self.overlay.active:
+                tier = None
+                if drawdown is not None:
+                    tier = risk_overlay.drawdown_scale(drawdown, nav, self.overlay)
+                    drawdown.scale = tier[1]
+                raw = weights
+                weights, steps = risk_overlay.apply(raw, view, self.universe, self.overlay, tier)
+                record.risk = risk_overlay.RiskNote(raw, steps).to_dict()
             account.pending, notes = self.make_orders(account, weights, day, equity)
             record.rejected += notes
             record.signal = {s: round(w, 6) for s, w in sorted(weights.items()) if w > 0}
             record.orders = [Order(**asdict(o)) for o in account.pending]
+        elif allow_signal and drawdown is not None and self.overlay.drawdown_check == "daily":
+            self._derisk_off_schedule(account, day, equity, nav, drawdown, record)
+        if drawdown is not None:
+            account.risk_state = drawdown.to_dict()
+        elif account.risk_state:
+            account.risk_state = {}  # 规则被关掉之后不再保留旧状态，重新启用时从那天的净值起算
         account.last_day = today
         return record
+
+    def _derisk_off_schedule(
+        self,
+        account: Account,
+        day: pd.Timestamp,
+        equity: float,
+        nav: float,
+        drawdown: risk_overlay.DrawdownState,
+        record: DayRecord,
+    ) -> None:
+        """非信号日：回撤档位比上次定仓位时更差，就把现有持仓按比例减到新的档位。
+
+        只减仓、不换品种；恢复仓位等信号日。当天没有行情的持仓动不了，保持原样。
+        """
+        depth, scale = risk_overlay.drawdown_scale(drawdown, nav, self.overlay)
+        if scale >= drawdown.scale - 1e-12:
+            return
+        ratio = scale / drawdown.scale
+        current, weights = {}, {}
+        for symbol, position in sorted(account.positions.items()):
+            bar = self.market.bar(symbol, day)
+            if bar is not None:
+                current[symbol] = position.shares * bar.close / equity
+                weights[symbol] = current[symbol] * ratio
+        account.pending, notes = self.make_orders(account, weights, day, equity)
+        drawdown.scale = scale
+        record.rejected += notes
+        record.signal = {s: round(w, 6) for s, w in sorted(weights.items()) if w > 0}
+        record.orders = [Order(**asdict(o)) for o in account.pending]
+        step = {"rule": "drawdown", "scale": round(ratio, 6), "drawdown": round(depth, 6)}
+        record.risk = risk_overlay.RiskNote(current, [step], trigger="drawdown").to_dict()
 
     # ---- 分步实现
 

@@ -48,10 +48,17 @@ def register(app: typer.Typer) -> None:
             "-P",
             help="策略的其他参数，写成 trend_ma=60 或 weights.510300.SH=0.6，可重复",
         ),
+        risk: list[str] = typer.Option(
+            None,
+            "--risk",
+            "-R",
+            help="风险覆盖层的规则，写成 vol_target=0.12，可重复；不写则取 config/risk.toml 的 [overlay]",
+        ),
     ) -> None:
-        """新建一个账户。建账时把策略、标的池、费率、撮合设定写进账户；之后用 account-reconfigure 调整。"""
-        from quant.config import load_costs, load_universe
+        """新建一个账户。建账时把策略、标的池、费率、撮合设定、风控规则写进账户；之后用 account-reconfigure 调整。"""
+        from quant.config import ConfigError, load_costs, load_universe
         from quant.data import calendar
+        from quant.execution.ticket import load_overlay
         from quant.ops import params as params_module
         from quant.paper import ledger
 
@@ -62,20 +69,27 @@ def register(app: typer.Typer) -> None:
             _fail("rotation 策略要写明 --lookback 和 --top-k")
         try:
             spec = params_module.strategy_spec(strategy, lookback, top_k, frequency, param)
-        except ValueError as exc:
+            rules = load_overlay()
+            for path, raw in params_module.pairs(risk):
+                params_module.assign(rules, path, raw)
+        except (ValueError, ConfigError) as exc:
             _fail(str(exc))
         config = ledger.AccountConfig(
             name=name, mode=mode, initial_cash=cash, start=first.isoformat(), strategy=spec
         )
         try:
-            # 建账时把当前的标的池和费率写进账户配置，之后不随全局文件变化
-            folder = ledger.create_account(config, load_universe(), load_costs())
+            # 建账时把当前的标的池、费率、风控规则写进账户配置，之后不随全局文件变化
+            folder = ledger.create_account(config, load_universe(), load_costs(), rules)
         except (ledger.LedgerError, ValueError, TypeError) as exc:
             _fail(str(exc))
         console.print(
             f"已建立账户 {name}（{mode}），从 {first} 开始。策略：{config.build_strategy().summary()}。"
             f"目录：{folder}",
             highlight=False,
+        )
+        rules_text = config.build_overlay().describe()
+        console.print(
+            "风控规则：" + ("；".join(rules_text) if rules_text else "没有启用"), highlight=False
         )
 
     @app.command("run-daily")
@@ -588,6 +602,38 @@ def register(app: typer.Typer) -> None:
                 highlight=False,
             )
             raise typer.Exit(code=1)
+
+    @app.command("risk")
+    def risk_report(name: str = typer.Argument(..., help="账户名")) -> None:
+        """当前持仓的风险：波动、VaR/ES、集中度、相关性、回撤规则的状态。只用截至最后记账日的数据。"""
+        import pandas as pd
+
+        from quant.ops import report
+        from quant.paper import daily, ledger
+        from quant.risk import metrics as risk_metrics
+
+        try:
+            config = ledger.load_config(name)
+            entries = ledger.read_journal(name)
+        except ledger.LedgerError as exc:
+            _fail(str(exc))
+        if not entries:
+            console.print("账户还没有处理过任何交易日。")
+            return
+        last = entries[-1]
+        day = pd.Timestamp(last["date"])
+        market = daily.load_market(name, day)
+        snapshot = risk_metrics.snapshot(
+            last["record"]["positions"], last["record"]["equity"], last["record"]["nav"],
+            last["state"].get("risk_state"), market, config.build_universe(), day,
+            config.build_overlay(),
+        )  # fmt: skip
+        table = Table(title=f"{name} 的风险（截至 {last['date']} 收盘）")
+        table.add_column("项目")
+        table.add_column("当前")
+        for key, value in report.risk_lines(snapshot, daily.names_lookup()):
+            table.add_row(key, value)
+        console.print(table)
 
     @app.command("execution-stats")
     def execution_stats(name: str = typer.Argument(..., help="账户名")) -> None:

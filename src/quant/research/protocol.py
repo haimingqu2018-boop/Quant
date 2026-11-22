@@ -23,6 +23,7 @@ from quant.backtest.runner import BacktestResult, run_backtest, total_return_ind
 from quant.backtest.simulator import SimConfig
 from quant.config import CostModel, Universe
 from quant.market import MarketData
+from quant.risk.overlay import Overlay
 from quant.strategy import etf_rotation as strategies
 
 
@@ -135,12 +136,13 @@ def run_trial(
     cash: float | None = None,
     unseal: bool = False,
     config: SimConfig | None = None,
+    overlay: Overlay | None = None,
     note: str = "",
 ) -> tuple[BacktestResult, dict]:
     protocol.check_sealed(end, unseal)
     strategy = strategies.build(universe.symbols, params)
     cash = protocol.initial_cash if cash is None else cash
-    result = run_backtest(market, universe, costs, strategy, start, end, cash, config)
+    result = run_backtest(market, universe, costs, strategy, start, end, cash, config, overlay)
     summary = result.summary()
     log_trial(
         {
@@ -156,6 +158,7 @@ def run_trial(
                 "slippage_rate": costs.slippage_rate,
             },
             "note": note,
+            "risk": overlay.to_dict() if overlay is not None and overlay.active else None,
             "metrics": {k: summary.get(k) for k in KEY_METRICS},
         }
     )

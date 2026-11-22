@@ -64,6 +64,92 @@ def _positions_html(entry: dict, market: MarketData, names: dict, day: pd.Timest
     return h.table(["持仓", "数量", "收盘价", "市值", "占比", "浮动盈亏", "盈亏比例"], rows, (5, 6))
 
 
+RULE_NAMES = {
+    "max_weight": "单只上限",
+    "class_cap": "资产类别上限",
+    "vol_target": "波动率目标",
+    "drawdown": "回撤降仓",
+}
+
+
+def risk_lines(snapshot: dict, names: dict | None = None) -> list[tuple[str, str]]:
+    """风险快照写成（项目，内容）的列表，日报和命令行共用。算不出来的写「数据不足」。"""
+    names = names or {}
+
+    def pct(value: float | None, digits: int = 2) -> str:
+        return "数据不足" if value is None else f"{value:.{digits}%}"
+
+    focus = snapshot["concentration"]
+    rows = [
+        ("组合年化波动（近 60 个交易日）", pct(snapshot["volatility"])),
+        (
+            "一日 95% VaR / ES（历史模拟，近 250 个交易日）",
+            "数据不足"
+            if snapshot["var"] is None
+            else f"{snapshot['var']:.2%} / {snapshot['es']:.2%}"
+            f"（约 {snapshot['var_amount']:,.0f} 元 / {snapshot['es_amount']:,.0f} 元）",
+        ),
+        (
+            "最大单只权重",
+            "空仓"
+            if focus["max_symbol"] is None
+            else f"{focus['max_symbol']} {names.get(focus['max_symbol'], '')} {focus['max_weight']:.1%}",
+        ),
+        (
+            "各资产类别",
+            "、".join(f"{k} {v:.1%}" for k, v in focus["by_class"].items()) or "无",
+        ),
+        ("现金与应收", pct(focus["cash"], 1)),
+    ]
+    corr = snapshot["correlation"]
+    if corr is not None:
+        pairs = [
+            f"{a[:6]}–{b[:6]} {corr.loc[a, b]:+.2f}"
+            for i, a in enumerate(corr.index)
+            for b in corr.columns[i + 1 :]
+        ]
+        rows.append(("持仓两两相关系数（近 60 个交易日）", "、".join(pairs)))
+    elif len(snapshot["weights"]) >= 2:
+        rows.append(("持仓两两相关系数（近 60 个交易日）", "数据不足"))
+    state = snapshot["drawdown"]
+    if state is not None:
+        text = f"从最高净值 {state['peak']:.4f} 回撤 {state['depth']:.2%}"
+        text += f"（最高点已过去 {state['age']} 个交易日）；这一档的仓位系数 {state['tier_scale']:.0%}"
+        if state["to_next_tier"] is not None:
+            text += f"；再回撤 {state['to_next_tier']:.2%} 到下一档"
+        rows.append(("回撤规则", text))
+    rows.append(("启用的风控规则", "；".join(snapshot["rules"]) or "没有启用"))
+    return rows
+
+
+def risk_html(
+    entry: dict, market: MarketData, universe: Universe, overlay, names: dict | None = None
+) -> str:
+    from quant.risk import metrics as risk_metrics
+
+    record, state = entry["record"], entry["state"]
+    snapshot = risk_metrics.snapshot(
+        record["positions"], record["equity"], record["nav"], state.get("risk_state"), market,
+        universe, pd.Timestamp(entry["date"]), overlay,
+    )  # fmt: skip
+    out = "<h3>风险</h3>" + h.table(
+        ["项目", "当前"], [[k, v] for k, v in risk_lines(snapshot, names)], css="text"
+    )
+    note = record.get("risk")
+    if note and note["steps"]:
+        rows = []
+        for step in note["steps"]:
+            detail = step.get("note") or "、".join(
+                f"{k} {v}" for k, v in step.items() if k not in ("rule", "note")
+            )
+            rows.append([RULE_NAMES.get(step["rule"], step["rule"]), detail])
+        raw = "、".join(f"{s} {w:.1%}" for s, w in note["raw"].items()) or "空仓"
+        head = "今天的回撤减仓" if note["trigger"] == "drawdown" else "今天的信号经过风控之后"
+        out += f'<p class="muted">{head}：改动前的权重是 {h.esc(raw)}。</p>'
+        out += h.table(["规则", "做了什么"], rows, css="text")
+    return out
+
+
 def _fills_html(record: dict, names: dict) -> str:
     if not record["fills"]:
         return '<p class="muted">今天没有成交。</p>'
@@ -249,6 +335,7 @@ def build_report(
         parts.append(
             _scores_html(config, market, universe, day, names, sorted(last["state"]["positions"]))
         )
+        parts.append(risk_html(last, market, universe, config.build_overlay(), names))
 
         if len(entries) > 1:
             parts.append("<h2>运行以来</h2>")

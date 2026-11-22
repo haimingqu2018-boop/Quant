@@ -38,6 +38,9 @@ def register(app: typer.Typer) -> None:
         param: list[str] = typer.Option(
             None, "--param", "-P", help="策略的其他参数，键=值，可重复"
         ),
+        risk: list[str] = typer.Option(
+            None, "--risk", "-R", help="风险覆盖层的规则，例如 vol_target=0.12，可重复；不写则不启用"
+        ),
         cash: float = typer.Option(None, help="初始资金，默认取研究规程里的值"),
         unseal: bool = typer.Option(False, "--unseal", help="允许结束日期落在封存期内"),
         note: str = typer.Option("", help="记入试验日志的说明"),
@@ -49,6 +52,7 @@ def register(app: typer.Typer) -> None:
         from quant.market import MarketData
         from quant.ops import params as params_module
         from quant.research import protocol as rp
+        from quant.risk import overlay as risk_overlay
         from quant.strategy import etf_rotation as strategies
 
         universe, costs, protocol = load_universe(), load_costs(), rp.load_protocol()
@@ -63,13 +67,19 @@ def register(app: typer.Typer) -> None:
         try:
             params = params_module.strategy_spec(strategy, lookback, top_k, frequency, param)
             described = strategies.build(universe.symbols, params).summary()
+            rules: dict = {}
+            for path, raw in params_module.pairs(risk):
+                params_module.assign(rules, path, raw)
+            overlay = risk_overlay.from_dict(rules)
         except (ValueError, TypeError) as exc:
             console.print(f"[red]{exc}[/red]", highlight=False)
             raise typer.Exit(code=1) from None
         result, summary = rp.run_trial(
             market, universe, costs, protocol, params, first, last,
-            label="单次回测", cash=cash, unseal=unseal, note=note,
+            label="单次回测", cash=cash, unseal=unseal, note=note, overlay=overlay,
         )  # fmt: skip
+        if overlay.active:
+            described += "；风控：" + "；".join(overlay.describe())
         table = Table(title=f"{first:%Y-%m-%d} 至 {last:%Y-%m-%d}，{described}")
         table.add_column("指标")
         table.add_column("数值", justify="right")

@@ -32,6 +32,7 @@ from quant.backtest.account import Account, Fill
 from quant.backtest.simulator import SimConfig, Simulator
 from quant.config import CostModel, Universe
 from quant.market import MarketData
+from quant.risk import overlay as risk_overlay
 from quant.strategy import etf_rotation as strategies
 
 PAPER, LIVE = "paper", "live"
@@ -51,6 +52,9 @@ class AccountConfig:
     sim: dict = field(default_factory=lambda: asdict(SimConfig()))
     universe: dict = field(default_factory=dict)  # 建账时的标的池
     costs: dict = field(default_factory=dict)  # 建账时的费率与成交假设
+    risk: dict = field(
+        default_factory=dict
+    )  # 风险覆盖层的规则；空的就是全部不启用（见 quant.risk.overlay）
     created: str = ""
 
     def build_universe(self) -> Universe:
@@ -65,6 +69,9 @@ class AccountConfig:
 
     def build_strategy(self):
         return strategies.build(self.build_universe().symbols, self.strategy)
+
+    def build_overlay(self) -> risk_overlay.Overlay:
+        return risk_overlay.from_dict(self.risk)
 
 
 @dataclass
@@ -85,9 +92,12 @@ def account_dir(name: str) -> Path:
 
 
 def create_account(
-    config: AccountConfig, universe: Universe | None = None, costs: CostModel | None = None
+    config: AccountConfig,
+    universe: Universe | None = None,
+    costs: CostModel | None = None,
+    risk: dict | None = None,
 ) -> Path:
-    """新建账户。universe、costs 给出时写进账户配置（建账后不再随全局文件变化）。"""
+    """新建账户。universe、costs、risk 给出时写进账户配置（建账后不再随全局文件变化）。"""
     if config.mode not in (PAPER, LIVE):
         raise LedgerError(f"模式只能是 {PAPER} 或 {LIVE}")
     folder = account_dir(config.name)
@@ -97,11 +107,14 @@ def create_account(
         raise LedgerError("初始资金必须为正")
     if universe is not None:
         config.universe = config_module.universe_to_dict(universe)
+    if risk is not None:
+        config.risk = dict(risk)
     if costs is not None:
         config.costs = config_module.costs_to_dict(costs)
     config.build_strategy()  # 参数不合法、缺标的池时在这里就报错
     config.build_costs()
     SimConfig(**config.sim)
+    config.build_overlay()
     folder.mkdir(parents=True, exist_ok=True)
     config.created = datetime.now().isoformat(timespec="seconds")
     (folder / "account.json").write_text(
@@ -118,7 +131,7 @@ def base_config(name: str) -> AccountConfig:
     return AccountConfig(**json.loads(target.read_text(encoding="utf-8")))
 
 
-RECONFIGURABLE = ("strategy", "sim", "costs", "universe")
+RECONFIGURABLE = ("strategy", "sim", "costs", "universe", "risk")
 
 
 def config_timeline(name: str) -> list[tuple[str, AccountConfig]]:
@@ -295,6 +308,7 @@ def make_simulator(config: AccountConfig, market: MarketData) -> Simulator:
         config.build_costs(),
         config.build_strategy(),
         SimConfig(**config.sim),
+        config.build_overlay(),
     )
 
 
@@ -501,6 +515,7 @@ def reconfigure(name: str, changes: dict[str, dict], reason: str) -> dict:
             updated.build_costs()
             updated.build_strategy()
             SimConfig(**updated.sim)
+            updated.build_overlay()
         except (TypeError, ValueError, KeyError) as exc:
             raise LedgerError(f"新的配置不合法，没有改动：{type(exc).__name__}: {exc}") from None
         in_use = set(account.positions) | {o.symbol for o in account.pending}

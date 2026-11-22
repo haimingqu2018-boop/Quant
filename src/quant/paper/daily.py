@@ -92,6 +92,7 @@ def make_ticket(
     return ticket_module.build_ticket(
         name, account, orders, market, config.build_universe(), limits, last, trade_day, nav,
         names_lookup(), price_band=sim.price_band, sell_band=sim.sell_band,
+        equity=float(entries[-1]["record"]["equity"]),
     )  # fmt: skip
 
 

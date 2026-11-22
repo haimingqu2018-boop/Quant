@@ -69,6 +69,9 @@ class Account:
     receivables: list[Receivable] = field(default_factory=list)  # 已宣告、尚未到账的现金分红
     last_day: str | None = None  # 最后处理完的交易日
     contributed: float = 0.0  # 累计投入的本金
+    risk_state: dict = field(
+        default_factory=dict
+    )  # 风险覆盖层的状态（回撤规则的最高净值等）；没启用时为空
 
     @classmethod
     def open(cls, cash: float) -> Account:
@@ -231,7 +234,7 @@ class Account:
     # ---- 存盘
 
     def to_dict(self) -> dict:
-        return {
+        data = {
             "cash": self.cash,
             "units": self.units,
             "contributed": self.contributed,
@@ -240,6 +243,9 @@ class Account:
             "pending": [asdict(o) for o in self.pending],
             "receivables": [asdict(r) for r in self.receivables],
         }
+        if self.risk_state:  # 没启用风险覆盖层的账户不带这个字段，旧日志的状态照样对得上
+            data["risk_state"] = dict(self.risk_state)
+        return data
 
     @classmethod
     def from_dict(cls, data: dict) -> Account:
@@ -251,4 +257,5 @@ class Account:
             positions={s: Position(**p) for s, p in data["positions"].items()},
             pending=[Order(**o) for o in data["pending"]],
             receivables=[Receivable(**r) for r in data.get("receivables", [])],
+            risk_state=dict(data.get("risk_state", {})),
         )

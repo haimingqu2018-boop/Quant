@@ -26,11 +26,28 @@ class RiskLimits:
     max_orders: int
     max_drawdown_pause: float
     cash_tolerance: float
+    max_order_pct: float = 1.0  # 单笔委托金额占总资产的上限；1.0 即不限制
+    max_turnover_pct: float = 2.0  # 一张清单买卖金额合计占总资产的上限；2.0 即不限制
+
+
+def _risk_file(path: Path | None) -> dict:
+    with open(path or paths.config_dir() / "risk.toml", "rb") as handle:
+        return tomllib.load(handle)
+
+
+def load_overlay(path: Path | None = None) -> dict:
+    """risk.toml 的 [overlay] 段：新建账户时抄进账户配置的风险覆盖层规则。没有这一段就是全部不启用。"""
+    from quant.risk import overlay as risk_overlay
+
+    raw = _risk_file(path).get("overlay", {})
+    try:
+        return risk_overlay.from_dict(raw).to_dict()
+    except (ValueError, TypeError) as exc:
+        raise ConfigError(f"risk.toml 的 [overlay] 有错：{exc}") from None
 
 
 def load_risk(path: Path | None = None) -> RiskLimits:
-    with open(path or paths.config_dir() / "risk.toml", "rb") as handle:
-        raw = tomllib.load(handle)
+    raw = _risk_file(path)
     try:
         limits = RiskLimits(
             trading_enabled=raw["trading_enabled"],
@@ -38,6 +55,8 @@ def load_risk(path: Path | None = None) -> RiskLimits:
             max_orders=int(raw["max_orders"]),
             max_drawdown_pause=float(raw["max_drawdown_pause"]),
             cash_tolerance=float(raw["cash_tolerance"]),
+            max_order_pct=float(raw.get("max_order_pct", 1.0)),
+            max_turnover_pct=float(raw.get("max_turnover_pct", 2.0)),
         )
     except KeyError as exc:
         raise ConfigError(f"risk.toml 缺少 {exc}") from None
@@ -45,6 +64,8 @@ def load_risk(path: Path | None = None) -> RiskLimits:
         raise ConfigError("trading_enabled 应是 true 或 false")
     if not 0 < limits.max_drawdown_pause < 1:
         raise ConfigError("max_drawdown_pause 应在 0 到 1 之间")
+    if not 0 < limits.max_order_pct <= 1 or not 0 < limits.max_turnover_pct <= 2:
+        raise ConfigError("max_order_pct 应在 0 到 1 之间，max_turnover_pct 应在 0 到 2 之间")
     return limits
 
 
@@ -113,6 +134,7 @@ def build_ticket(
     names: dict[str, str] | None = None,
     price_band: float = 0.02,
     sell_band: float | None = None,
+    equity: float | None = None,
 ) -> Ticket:
     """price_band、sell_band 取账户自己的撮合设定。清单上的限价和数量与撮合用同一套算法：
 
@@ -185,6 +207,18 @@ def build_ticket(
 
     if not limits.trading_enabled:
         ticket.blocked.append("总开关处于关闭状态（config/risk.toml 的 trading_enabled）")
+    if equity:
+        # 单笔和整张清单占总资产的比例。总资产取信号日收盘后的数
+        for line in ticket.lines:
+            if line.amount > limits.max_order_pct * equity + 1e-6:
+                ticket.blocked.append(
+                    f"{line.symbol} 的委托金额 {line.amount:,.0f} 元超过总资产的 {limits.max_order_pct:.0%}"
+                )
+        turnover = sum(line.amount for line in ticket.lines)
+        if turnover > limits.max_turnover_pct * equity + 1e-6:
+            ticket.blocked.append(
+                f"清单买卖金额合计 {turnover:,.0f} 元超过总资产的 {limits.max_turnover_pct:.0%}"
+            )
     if len(ticket.lines) > limits.max_orders:
         ticket.blocked.append(f"委托笔数 {len(ticket.lines)} 超过上限 {limits.max_orders}")
     if len(nav_history) > 1:

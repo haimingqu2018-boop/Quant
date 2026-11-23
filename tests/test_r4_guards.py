@@ -161,7 +161,10 @@ def test_2_psr_is_a_number_not_an_interval_and_shape_is_not_dropped():
         inf.psr(1.0, 500, 5.0, 3.0, 0.0)  # 形状项 1 − 5 + 0.5 = −3.5
     with pytest.raises(inf.NotEnoughData):
         inf.min_trl(1.0, 5.0, 3.0, 0.0)
-    assert inf.psr(0.05, 500, 0.0, 3.0, 0.06) == 0.0  # SR 没超过基准时不硬给个「接近 0」的数
+    # SR 低于基准时不短路成 0，而是 Φ(负 z) —— 它仍然是「真夏普 > 基准」的概率，只是很小
+    low = inf.psr(0.05, 500, 0.0, 3.0, 0.06)
+    assert 0.0 < low < 0.5, f"SR 低于基准时 PSR 应落在 (0, 0.5)：实际 {low}"
+    assert low < inf.psr(0.06, 500, 0.0, 3.0, 0.06) == 0.5
     # 同一 SR、同一基准，形状参数不同 → 把握明显不同：形状项不能被悄悄扔掉
     lo, hi = inf.psr(0.3, 500, 0.0, 3.0, 0.2), inf.psr(0.3, 500, 3.0, 10.0, 0.2)
     assert abs(hi - lo) > 0.01

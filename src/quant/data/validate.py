@@ -11,7 +11,7 @@ from datetime import date
 import pandas as pd
 
 from quant.config import Universe
-from quant.data import actions, calendar, curate, store
+from quant.data import actions, adjudicate, calendar, curate, health, store
 
 
 @dataclass(frozen=True)
@@ -135,4 +135,39 @@ def validate(
                 add("error", symbol, "除权除息的两个来源今天都没取到，无法判断当天是否有除权除息")
             elif failed:
                 add("warning", symbol, "配套数据来源未取到：" + "、".join(sorted(failed)))
+
+    # 数据源健康度检查
+    try:
+        health_report = health.check_all_sources(
+            [*universe.symbols, universe.benchmark], asof
+        )
+        for source_name, source_h in health_report.items():
+            if source_h.completeness < 0.95:
+                add(
+                    "warning",
+                    source_name,
+                    f"数据完整度 {source_h.completeness:.1%}（低于 95%）",
+                )
+            if source_h.staleness_days > 5:
+                add(
+                    "warning",
+                    source_name,
+                    f"数据已 {source_h.staleness_days} 天未更新（超过 5 天）",
+                )
+    except Exception:  # noqa: BLE001 健康检查失败不阻断流程
+        pass
+
+    # 人工裁决检查：如果有未解决的裁决，提醒用户
+    try:
+        pending_adjudications = [a for a in adjudicate.list_adjudications() if not a.superseded]
+        if pending_adjudications:
+            sample = "、".join(a.key for a in pending_adjudications[:3])
+            add(
+                "warning",
+                "人工裁决",
+                f"有 {len(pending_adjudications)} 条未撤销的裁决：{sample}",
+            )
+    except Exception:  # noqa: BLE001 裁决检查失败不阻断流程
+        pass
+
     return problems

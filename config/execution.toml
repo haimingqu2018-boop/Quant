@@ -1,0 +1,27 @@
+# 自动执行（第 6 轮）的配置。默认全部关闭：报单开关不打开，任何 quant auto-run/submit-order 都只出提示。
+# 与 config/control.toml 里的 master.enabled、account.<名字>.enabled、stages.execution 一起构成三重开关。
+
+[auto_trade]
+enabled = false  # 打开才会把清单转成订单；关时 quant auto-run 直接跳过
+mode = "sim"     # sim=模拟通道；live 在第 7 轮接入 QMT 之前会被拒绝
+
+[sim_channel]
+# 模拟通道的行为参数。random_seed=0 意味着不启用可复现随机；给一个正整数即可复现同一份成交序列。
+fill_delay_ms = 0     # 报单到撮合的延迟毫秒数（第 7 轮真实通道接入后才有意义，目前只影响日志时间戳）
+partial_rate = 0.0    # 0=每笔全成交；1=每笔必拆；剩余 ≤ 100 时强制全成，不会永远走不完
+disconnect_rate = 0.0 # heartbeat 时触发断线的概率（0~1）；submit/query/cancel 遇到已断线时抛 Disconnected
+reject_rate = 0.0     # 随机拒单的概率（模拟柜台拒绝）
+random_seed = 0       # 非零时启用可复现随机；用于回放和故障演练
+fill_price_mode = "limit"  # limit=按限价成交；mid=限价附近加一点随机偏移
+# 涨跌停带：写在下面这个表里就会拒单，例如：
+# [sim_channel.price_bands]
+# "510300.SH" = [3.5, 4.5]
+
+[executor]
+poll_interval_sec = 5         # 盯单轮询间隔（秒）
+close_auction_time = "15:00"  # 收盘对账触发时间
+unresolved_policy = "block"   # block=未决订单卡住，等人处理；cancel=收盘自动撤单
+
+[limits]
+max_amount_per_order = 1000000  # 单笔上限（元）
+max_orders_per_day = 20         # 每日最多提交笔数

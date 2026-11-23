@@ -167,6 +167,7 @@ def _register_commands() -> None:
         commands_control,
         commands_data,
         commands_inference,
+        commands_live,
         commands_research,
     )
 
@@ -175,6 +176,7 @@ def _register_commands() -> None:
     commands_inference.register(app)
     commands_account.register(app)
     commands_control.register(app)
+    commands_live.register(app)
 
 
 _register_commands()

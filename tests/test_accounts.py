@@ -160,7 +160,7 @@ def test_account_carries_its_own_universe_and_costs(quant_home):
     # 518880 当天可卖的设定也跟着存了下来
     assert config.build_universe().instruments["518880.SH"].t0 is True
     assert set(config.sim) == {"cash_buffer", "rebalance_band", "price_band", "sell_band", "dividend_lag",
-                               "min_carry_fraction"}  # fmt: skip
+                               "min_carry_fraction", "etf_buy_protection"}  # fmt: skip
 
 
 def test_only_one_process_can_advance_an_account(quant_home):

@@ -254,6 +254,15 @@ def run_daily(
         f"来源改写了历史数据：{k}（{v} 行，旧记录已另存）" for k, v in data_report.revisions.items()
     ]
     notes += [f"未取到：{line}" for line in data_report.failures]
+
+    # 记录数据版本
+    try:
+        from quant.data import versions
+
+        versions.record_run(scope.symbols, source="tdx")
+    except Exception:  # noqa: BLE001 版本记录失败不阻断流程
+        pass
+
     results = []
     for name in accounts:
         if name in broken:

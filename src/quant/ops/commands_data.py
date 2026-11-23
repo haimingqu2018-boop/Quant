@@ -90,3 +90,124 @@ def register(app: typer.Typer) -> None:
         print_problems(problems, day)
         if validate.has_errors(problems):
             raise typer.Exit(code=1)
+
+    @app.command("data-health")
+    def data_health(
+        source: str = typer.Option(None, "--source", help="只检查指定数据源"),
+    ) -> None:
+        """检查数据源健康度：完整度、新鲜度、偏离度。"""
+        from quant.config import load_universe
+        from quant.data import health
+
+        universe = load_universe()
+        symbols = [*universe.symbols, universe.benchmark]
+        asof = date.today()
+        if source:
+            h = health.check_source_health(source, symbols, asof)
+            console.print(f"数据源 {source}：")
+            console.print(f"  完整度：{h.completeness:.1%}")
+            console.print(f"  新鲜度：{h.staleness_days} 天未更新")
+            dev_str = f"{h.deviation:.4%}" if h.deviation is not None else "无参考源"
+            console.print(f"  偏离度：{dev_str}")
+        else:
+            report = health.check_all_sources(symbols, asof)
+            table = Table(title="数据源健康度")
+            for column in ("数据源", "完整度", "新鲜度（天）", "偏离度"):
+                table.add_column(column)
+            for name, h in report.items():
+                color = (
+                    "green"
+                    if h.completeness >= 0.95
+                    else "yellow"
+                    if h.completeness >= 0.9
+                    else "red"
+                )
+                dev_str = f"{h.deviation:.4%}" if h.deviation is not None else "—"
+                table.add_row(
+                    name,
+                    f"[{color}]{h.completeness:.1%}[/{color}]",
+                    str(h.staleness_days),
+                    dev_str,
+                )  # fmt: skip
+            console.print(table)
+
+    @app.command("data-adjudicate")
+    def data_adjudicate(
+        symbol: str = typer.Argument(..., help="证券代码"),
+        date_str: str = typer.Argument(..., help="日期（YYYY-MM-DD）"),
+        field: str = typer.Argument(..., help="字段名（open/high/low/close/volume）"),
+        value: float = typer.Argument(..., help="裁决值"),
+        reason: str = typer.Option(..., "--reason", help="裁决理由"),
+        revoke: bool = typer.Option(False, "--revoke", help="撤销之前的裁决"),
+    ) -> None:
+        """人工裁决数据：对存疑的数据行给出人工确认值。"""
+        from quant.data import adjudicate
+
+        try:
+            day = datetime.strptime(date_str, "%Y-%m-%d").date()
+        except ValueError:
+            raise typer.BadParameter(f"日期写成 YYYY-MM-DD：{date_str!r}") from None
+
+        if revoke:
+            ok = adjudicate.revoke(day, symbol, field, reason=reason)
+            if ok:
+                console.print(f"[green]已撤销裁决[/green]：{symbol} {day} {field}")
+            else:
+                console.print(f"[yellow]没有找到生效的裁决：{symbol} {day} {field}[/yellow]")
+        else:
+            adj = adjudicate.adjudicate(day, symbol, field, value, reason=reason)
+            console.print(
+                f"[green]已记录裁决[/green]：{adj.key} → {adj.value}（{adj.reason}）"
+            )
+
+    @app.command("data-adjudications")
+    def data_adjudications(
+        all_records: bool = typer.Option(False, "--all", help="显示全部（包括已撤销的）"),
+    ) -> None:
+        """列出人工裁决记录（默认只显示生效的）。"""
+        from quant.data import adjudicate
+
+        records = adjudicate.read_adjudications()
+        if not all_records:
+            records = [r for r in records if r.superseded is None]
+        if not records:
+            console.print("没有裁决记录")
+            return
+        table = Table(title="人工裁决记录")
+        for column in ("Key", "值", "理由", "裁决时间", "状态"):
+            table.add_column(column)
+        for a in records:
+            status = "生效" if a.superseded is None else f"已撤销（{a.superseded}）"
+            table.add_row(a.key, f"{a.value:.4f}", a.reason, a.adjudicated_at, status)
+        console.print(table)
+
+    @app.command("data-versions")
+    def data_versions(
+        run_id: str = typer.Option(None, "--run", help="查看指定运行的数据版本"),
+    ) -> None:
+        """查看数据版本记录。"""
+        from quant.data import versions
+
+        summary = versions.versions_summary(run_id)
+        console.print(summary)
+
+    @app.command("etf-nav")
+    def etf_nav_info(
+        symbol: str = typer.Argument(..., help="ETF 代码"),
+    ) -> None:
+        """查看 ETF 净值与溢价率信息。"""
+        from quant.data import etf_nav
+
+        nav_data = etf_nav.load_nav(symbol)
+        if nav_data is None or nav_data.frame.empty:
+            console.print(f"[yellow]没有找到 {symbol} 的净值数据[/yellow]")
+            return
+        latest = nav_data.frame.iloc[-1]
+        console.print(f"ETF {symbol} 最新净值信息：")
+        console.print(f"  日期：{latest['date']:%Y-%m-%d}")
+        if pd.notna(latest["iopv"]):
+            console.print(f"  IOPV：{latest['iopv']:.4f}")
+        if pd.notna(latest["nav"]):
+            console.print(f"  NAV：{latest['nav']:.4f}")
+        if pd.notna(latest.get("premium_rate")):
+            console.print(f"  溢价率：{latest['premium_rate']:.2%}")

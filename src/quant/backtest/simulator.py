@@ -51,6 +51,7 @@ class SimConfig:
     sell_band: float | None = None  # 卖出限价。None 表示不设：按开盘价卖，只有开盘跌停才卖不掉
     dividend_lag: int = 7  # 现金分红在除息生效日之后第几个交易日到账
     min_carry_fraction: float = 0.05  # 没买够的买单，剩余金额不到总资产的这个比例就放弃
+    etf_buy_protection: bool = True  # ETF 买入保护：溢价率超过阈值时拒绝买入
 
     def __post_init__(self) -> None:
         """撮合设定逐项检查类型和范围。写进账户配置之前就拦住没法用的值，而不是等记账时出错。"""
@@ -79,6 +80,10 @@ class SimConfig:
         lag = self.dividend_lag
         if isinstance(lag, bool) or not isinstance(lag, int) or not 1 <= lag <= 30:
             raise ValueError(f"sim.dividend_lag 应是 1 到 30 的整数，实际为 {lag!r}")
+        if not isinstance(self.etf_buy_protection, bool):
+            raise ValueError(
+                f"sim.etf_buy_protection 应是 true 或 false，实际为 {self.etf_buy_protection!r}"
+            )
 
 
 @dataclass
@@ -435,6 +440,25 @@ class Simulator:
                 if bar.open > buy_cap + 1e-9:
                     defer(f"开盘价 {bar.open} 高于限价 {buy_cap}")
                     continue
+                # ETF 买入保护：溢价率超过阈值时拒绝买入
+                if self.config.etf_buy_protection and instrument.kind == "fund":
+                    try:
+                        from quant.data import etf_nav
+
+                        nav_data = etf_nav.load_nav(order.symbol)
+                        if nav_data is not None:
+                            day_data = nav_data.on(day.date())
+                            if day_data is not None:
+                                iopv = day_data.get("iopv")
+                                if iopv is not None and iopv > 0:
+                                    premium = (bar.open - iopv) / iopv
+                                    if premium > 0.02:
+                                        defer(
+                                            f"ETF 溢价率 {premium:.2%} 超过 2%，拒绝买入"
+                                        )
+                                        continue
+                    except Exception:  # noqa: BLE001 保护检查失败不阻断交易
+                        pass
             else:
                 if bar.open <= limit_low + 1e-9:
                     defer(f"开盘即跌停（{bar.open}）")

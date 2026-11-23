@@ -13,6 +13,7 @@ __pycache__/
 /runs/
 /logs/
 /reports/
+/alerts/
 
 # 本机私有配置（账号、令牌等）
 /config/local.toml

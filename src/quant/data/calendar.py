@@ -86,6 +86,15 @@ def is_trading_day(day: date) -> bool:
     return _stamp(day) in load()
 
 
+def require_covered(day: date) -> None:
+    """日历没延伸到那一天就抛 `CalendarError`。
+
+    `is_trading_day` 是成员判断：日历之外的日子它也回答 False，那是"不知道"，不是"放假"。
+    要对人负责的场合（盘前检查）先用这个把两种 False 分开——规格 §4「查不到日历 → 按未知处理，不猜」。
+    """
+    _covered(day)
+
+
 def _covered(day: date, margin: int = 0) -> pd.DatetimeIndex:
     days = load()
     if _stamp(day) + timedelta(days=margin) > days.max() or _stamp(day) < days.min():

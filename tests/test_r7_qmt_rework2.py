@@ -58,6 +58,16 @@ PHRASE = DEFAULT_CONFIRM_PHRASE
 DAY = date(2026, 11, 20)
 
 
+@pytest.fixture(autouse=True)
+def _留痕写进临时目录(quant_home):
+    """第 8 轮起执行器会把柜台推送落盘到 `QUANT_HOME/runs/live/<资金账号>/<日>/`。
+
+    本文件直接驱动执行器（submit/poll/reconcile），不指临时目录就会把假柜台的推送
+    写进仓库的 runs/ 里：污染真实留痕，用例之间还互相看得见。
+    """
+    return quant_home
+
+
 def _at(hour: int, minute: int) -> datetime:
     return datetime(DAY.year, DAY.month, DAY.day, hour, minute, tzinfo=BJT)
 

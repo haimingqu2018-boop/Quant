@@ -19,7 +19,7 @@ import pandas as pd
 
 from quant.config import Universe
 from quant.data import actions as actions_module
-from quant.data import calendar, curate
+from quant.data import calendar, curate, overrides
 
 
 @dataclass(frozen=True)
@@ -104,14 +104,21 @@ class MarketData:
         extra: tuple[str, ...] = (),
     ) -> MarketData:
         bars, events = {}, {}
+        # 人工裁决（quant data-override）只在读的时候套用：不碰 raw/curated 的文件，
+        # 没有 data/overrides.jsonl 时下面两次调用都是原样返回。
+        records = overrides.load_records()
         for symbol in [*universe.symbols, universe.benchmark, *extra]:
             frame = curate.read_curated(symbol)
+            if frame.empty:
+                continue
+            frame = overrides.apply_bars(frame, symbol, records)
             if frame.empty:
                 continue
             bars[symbol] = frame.set_index("date")[["open", "high", "low", "close", "volume"]]
             if symbol in universe.instruments:
                 found = actions_module.read_actions(symbol)
-                events[symbol] = found[found["status"] == actions_module.OK]
+                found = found[found["status"] == actions_module.OK]
+                events[symbol] = overrides.adjust_actions(found, symbol, records)
         stamp = pd.Timestamp(until).normalize() if until is not None else None
         return cls(bars, events, calendar.load(), stamp)
 

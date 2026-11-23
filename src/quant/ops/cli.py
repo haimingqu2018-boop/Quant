@@ -165,9 +165,11 @@ def _register_commands() -> None:
     from quant.ops import (
         commands_account,
         commands_control,
+        commands_dashboard,
         commands_data,
         commands_inference,
         commands_live,
+        commands_observability,
         commands_research,
     )
 
@@ -177,6 +179,8 @@ def _register_commands() -> None:
     commands_account.register(app)
     commands_control.register(app)
     commands_live.register(app)
+    commands_observability.register(app)
+    commands_dashboard.register(app)
 
 
 _register_commands()

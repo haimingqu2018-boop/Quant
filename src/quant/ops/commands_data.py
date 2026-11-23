@@ -11,6 +11,11 @@ from rich.table import Table
 console = Console()
 
 
+def _fail(message: str) -> None:
+    console.print(f"[red]{message}[/red]", highlight=False)
+    raise typer.Exit(code=1)
+
+
 def parse_day(text: str | None) -> date | None:
     if text is None:
         return None
@@ -43,6 +48,41 @@ def print_update_report(report) -> None:
         )
     for line in report.failures:
         console.print(f"[yellow]未取到[/yellow] {line}", highlight=False)
+
+
+def _warn_if_already_booked(symbol: str, day: date, extra: str = "") -> None:
+    """改历史数据（≤ 某个账户已处理到的最后一天）会让回放核对对不上，显著警告。
+
+    仍然允许写入：现场就是要用它解卡住的账户。规格要求「默认不接受『当天生效』以外的快捷方式」，
+    这一条就是那个代价的显式提示。
+    """
+    from quant.paper import ledger
+
+    stamp = f"{day:%Y-%m-%d}"
+    try:
+        names = ledger.list_accounts()
+    except Exception:  # noqa: BLE001 - 读不到账户不该拦住裁决本身
+        return
+    booked = []
+    for name in names:
+        try:
+            entries = ledger.read_journal(name)
+        except Exception:  # noqa: BLE001 - 日志损坏由 account-verify 去报
+            continue
+        last = entries[-1]["date"] if entries else None
+        if last is not None and stamp <= last:
+            booked.append((name, last))
+    if not booked:
+        return
+    who = "、".join(f"{name}（已记到 {last}）" for name, last in booked)
+    console.print(
+        f"[bold red]警告：{stamp} 已经在账户 {who} 的账本里记过账了。[/bold red]", highlight=False
+    )
+    console.print(
+        "[bold red]这条改动会让这些账户的回放核对（quant account-verify）逐日对不上，"
+        '需要逐个执行 quant account-rebase <账户> --reason "…" 重新定基才能继续。[/bold red]',
+        highlight=False,
+    )
 
 
 def print_problems(problems, day: date) -> None:
@@ -130,6 +170,134 @@ def register(app: typer.Typer) -> None:
                     dev_str,
                 )  # fmt: skip
             console.print(table)
+
+    @app.command("data-override")
+    def data_override(
+        symbol: str = typer.Argument(None, help="证券代码；不带参数时列出当前生效的裁决"),
+        day_text: str = typer.Option(
+            None, "--date", help="哪天（YYYY-MM-DD 或 YYYYMMDD）；--factor 时是除权日"
+        ),
+        set_field: list[str] = typer.Option(
+            None,
+            "--set",
+            help="覆盖某天的字段值，写成 close=1.234；字段限 open/high/low/close/volume/amount",
+        ),
+        as_suspended: bool = typer.Option(
+            False, "--as-suspended", help="把这天标记为停牌，不产生 bar"
+        ),
+        factor: float = typer.Option(
+            None, "--factor", help="改这个除权日的折算因子（拆分比例），只影响复权价那条链路"
+        ),
+        reason: str = typer.Option("", "--reason", help="裁决理由（必填，会写进留痕）"),
+        revoke: bool = typer.Option(
+            False, "--revoke", help="撤销这条裁决（标记 superseded，不删行）"
+        ),
+        field: str = typer.Option(
+            None, "--field", help="撤销 --set 类裁决时指明是哪个字段；省略时按 --set/--factor 推断"
+        ),
+    ) -> None:
+        """行情/除权数据的人工裁决入口：写入、撤销、列出。改动真正参与计算（读时应用，不动磁盘）。
+
+        \b
+        写入：quant data-override 510300.SH --date 2026-11-20 (--factor 0.5 | --as-suspended | --set close=1.234) --reason "…"
+        撤销：quant data-override 510300.SH --revoke --date 2026-11-20 [--field close] --reason "…"
+        列出：quant data-override（只显示当前生效的）
+        """
+        from quant.data import overrides
+
+        if symbol is None:
+            if revoke:
+                _fail("--revoke 要写明证券代码")
+            records = overrides.active_overrides()
+            if not records:
+                console.print("没有生效的人工裁决（overrides）")
+                return
+            table = Table(title="当前生效的人工裁决")
+            for column in ("Key", "内容", "理由", "裁决时间"):
+                table.add_column(column)
+            for record in records:
+                table.add_row(
+                    record.key, overrides.describe(record), record.reason, record.decided_at
+                )
+            console.print(table)
+            return
+
+        day = parse_day(day_text)
+        if day is None:
+            _fail("--date 必填（YYYY-MM-DD 或 YYYYMMDD）")
+        stamp = f"{day:%Y-%m-%d}"
+
+        def kinds_of_choice() -> list[tuple[str, str | None]]:
+            out: list[tuple[str, str | None]] = []
+            if as_suspended:
+                out.append((overrides.KIND_SUSPENDED, None))
+            if factor is not None:
+                out.append((overrides.KIND_FACTOR, None))
+            for item in set_field or []:
+                name = item.split("=", 1)[0].strip()
+                out.append((overrides.KIND_FIELD, name))
+            return out
+
+        chosen = kinds_of_choice()
+        if revoke:
+            if reason.strip() == "":
+                _fail("--revoke 也要写明 --reason")
+            if not chosen and field is not None:
+                chosen = [(overrides.KIND_FIELD, field)]
+            if not chosen:
+                # 没指定 --field/--set 时，把那天这个证券所有生效裁决都撤掉
+                chosen = [
+                    (r.kind, r.field) for r in overrides.active_overrides(symbol) if r.date == stamp
+                ]
+            if not chosen:
+                _fail(f"没有找到生效的裁决：{symbol} {stamp}")
+            gone = 0
+            for kind, name in chosen:
+                victim = overrides.revoke_override(day, symbol, kind, reason, field=name)
+                if victim is None:
+                    console.print(
+                        f"[yellow]没有找到生效的裁决：{symbol} {stamp} {name or kind}[/yellow]"
+                    )
+                    continue
+                gone += 1
+                console.print(f"[green]已撤销裁决[/green]：{victim.key}")
+            if not gone:
+                raise typer.Exit(code=1)
+            return
+
+        if len(chosen) != 1:
+            _fail("--factor / --as-suspended / --set 三者必须且只能给一个")
+        kind, name = chosen[0]
+        value = None
+        if kind == overrides.KIND_FIELD:
+            # 字段名不在允许范围时，这里先报错：不能让它走到「已记账」的警告那一步
+            if name not in overrides.OVERRIDE_FIELDS:
+                _fail(f"--set 只能覆盖 {'、'.join(overrides.OVERRIDE_FIELDS)}，收到 {name!r}")
+            if "=" not in set_field[0]:
+                _fail(f"--set 写成 字段=数值：{set_field[0]!r}")
+            raw = set_field[0].split("=", 1)[1].strip()
+            try:
+                value = float(raw)
+            except ValueError:
+                _fail(f"--set 的值不是数字：{raw!r}")
+        elif kind == overrides.KIND_FACTOR:
+            value = factor
+        if reason.strip() == "":
+            _fail("--reason 必填：裁决要写明理由，留痕之后人才看得懂")
+
+        _warn_if_already_booked(symbol, day)
+        try:
+            record = overrides.override(
+                day, symbol, kind=kind, field=name, value=value, reason=reason
+            )
+        except overrides.OverrideError as exc:
+            _fail(str(exc))
+        console.print(f"[green]已记录裁决[/green]：{record.key}｜{overrides.describe(record)}")
+        console.print(
+            "作用点：停牌与 --set 改的是行情帧（撮合、估值、信号都用它）；"
+            "--factor 改的是除权事件的折算因子，只进复权价（策略信号），不改未复权价和现金分红入账。",
+            highlight=False,
+        )
 
     @app.command("data-adjudicate")
     def data_adjudicate(

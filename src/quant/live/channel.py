@@ -74,6 +74,9 @@ class CancelAck:
     client_order_id: str
     status: str  # cancelled / rejected
     reason: str = ""
+    # rejected 究竟是"闸门拦的"还是"柜台拒的"，处置完全不同：前者等到点再来，后者要查单子。
+    # 用布尔字段带出来，别让上层去嗅 reason 里的中文（措辞一改就静默失灵）。
+    window_blocked: bool = False
 
 
 @dataclass(frozen=True)

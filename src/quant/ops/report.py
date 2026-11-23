@@ -234,6 +234,159 @@ def _fills_html(record: dict, names: dict) -> str:
     return h.table(["成交", "方向", "数量", "成交价", "金额", "费用", "当日开盘价", "来源"], rows)
 
 
+TRACE_KINDS = {
+    "message": "成交推送",
+    "status": "委托状态主推",
+    "info": "连接与持仓推送",
+}
+TRACE_NOTES = {
+    "message": "柜台推来的每一笔成交；账面里的成交应当与它对得上",
+    "status": "委托状态变化；没推到终态的委托要人工确认",
+    "info": "连接与持仓；disconnected 条目会变成 error 告警",
+}
+TRACE_DETAIL_LIMIT = 15
+
+
+def _trace_summary(payload) -> str:
+    """一条推送的载荷压成一句能读的话（太长就截断）。
+
+    `info` 类在落盘时被整形成 `{"type": 种类, "data": 对象}`（见 `channel_trace._row_payload`），
+    这里把它摊平，不然日报里看到的是一串字典 repr。
+    """
+    if isinstance(payload, dict):
+        flat = payload
+        if set(payload) == {"type", "data"} and isinstance(payload["data"], dict):
+            flat = {"type": payload["type"], **payload["data"]}
+        text = " ".join(f"{k}={v}" for k, v in flat.items() if v not in (None, "", [], {}))
+    else:
+        text = str(payload)
+    return text[:160]
+
+
+def _channel_html(name: str, day: pd.Timestamp) -> str:
+    """实盘日报的「通道留痕」：柜台说过什么、我们做了什么（第 8 轮 §5.1）。
+
+    两个来源并排放，缺口才当场看得出来：
+    - `runs/live/<资金账号>/<日>/channel_messages.jsonl`：盯盘与收盘对账时 drain 到的推送原话；
+    - `data/accounts/<账户>/orders/<日>.jsonl`：我们报出去的委托与它现在的状态。
+    "柜台推了成交、账面却没记上"、"委托停在非终态而柜台一句话都没说"——这两类事过去只存在于
+    内存队列和终端输出里，第二天就查无此事；这一段把它们摆在同一天同一页上。
+
+    只读，不参与任何判断；读不出来就这一段降级成一句话（留痕不该把整份日报拖垮）。
+    """
+    from quant.live import channel_trace, order
+
+    out = ["<h2>通道留痕</h2>"]
+    try:
+        root = channel_trace.live_runs_dir()
+        paths = sorted(root.glob(f"*/{day:%Y-%m-%d}/{channel_trace.FILE_NAME}"))
+        accounts = [p.parent.parent.name for p in paths]
+        rows: list[dict] = []
+        for path in paths:
+            rows.extend(channel_trace.read_lines(path))
+    except Exception as exc:  # noqa: BLE001 - 留痕读不出来不能让整份日报出不来
+        return "".join(out) + (
+            f'<p class="fail">通道留痕读不出来：{h.esc(type(exc).__name__)}: {h.esc(exc)}</p>'
+        )
+    try:
+        orders = list(
+            order.read_orders(order.orders_path(ledger.account_dir(name), day.date())).values()
+        )
+    except Exception as exc:  # noqa: BLE001 - 同上，订单账本读不出来也只说一句话
+        return "".join(out) + (
+            f'<p class="fail">委托账本读不出来：{h.esc(type(exc).__name__)}: {h.esc(exc)}</p>'
+        )
+
+    out.append(
+        f'<p class="muted">资金账号：{h.esc("、".join(accounts) or "今天没有留痕目录")}；'
+        f"留痕文件 runs/live/&lt;资金账号&gt;/{day:%Y-%m-%d}/{channel_trace.FILE_NAME}。"
+        "留痕只记录柜台主动推送过的话，不改变任何执行结果。</p>"
+    )
+    if not rows and not orders:
+        return "".join(out) + (
+            '<p class="muted">今天既没有报出委托，也没有取到柜台推送'
+            "（闸门关着、或盯盘进程没跑，都会是这个样子）。</p>"
+        )
+
+    counts = {kind: sum(1 for r in rows if r.get("kind") == kind) for kind in TRACE_KINDS}
+    out.append(
+        h.table(
+            ["柜台推送", "条数", "这一类是什么"],
+            [[TRACE_KINDS[k], str(counts[k]), TRACE_NOTES[k]] for k in TRACE_KINDS],
+            css="text",
+        )
+    )
+
+    pushed: dict[str, int] = {}
+    for row in rows:
+        payload = row.get("payload")
+        if row.get("kind") == "message" and isinstance(payload, dict):
+            cid = payload.get("client_order_id")
+            if cid:
+                pushed[str(cid)] = pushed.get(str(cid), 0) + 1
+
+    if orders:
+        out.append(
+            h.table(
+                ["委托", "证券", "方向", "数量", "已成交", "状态", "成交推送", "柜台编号", "原因"],
+                [
+                    [
+                        o.client_order_id,
+                        o.symbol,
+                        SIDE.get(o.side, o.side),
+                        f"{o.quantity:,}",
+                        f"{o.filled_quantity:,}",
+                        o.status,
+                        str(pushed.get(o.client_order_id, 0)),
+                        o.external_order_id or "-",
+                        o.reason or "",
+                    ]
+                    for o in sorted(orders, key=lambda item: item.client_order_id)
+                ],
+                css="text",
+            )
+        )
+        filled_no_push = [
+            o.client_order_id
+            for o in orders
+            if o.filled_quantity and not pushed.get(o.client_order_id)
+        ]
+        if filled_no_push:
+            out.append(
+                f'<p class="warn">有 {len(filled_no_push)} 笔委托账面上有成交、留痕里却没有对应的'
+                f"柜台成交推送：{h.esc('、'.join(filled_no_push[:5]))}。"
+                "成交是从同步查询而不是推送来的；日报与对账以查询为准，但推送没接住这件事要查盯盘进程。</p>"
+            )
+        pending = [o.client_order_id for o in orders if not o.is_terminal]
+        if pending:
+            out.append(
+                f'<p class="warn">有 {len(pending)} 笔委托不在终态：'
+                f"{h.esc('、'.join(pending[:5]))}。柜台一句话都没说也要收尾——"
+                "收盘前用 quant auto-reconcile 处理，别把未决委托留到明天。</p>"
+            )
+    else:
+        out.append('<p class="muted">今天没有报出委托（订单账本里没有这个账户这一天的记录）。</p>')
+
+    if rows:
+        recent = sorted(rows, key=lambda r: str(r.get("time") or ""))[-TRACE_DETAIL_LIMIT:]
+        out.append(
+            f"<h3>柜台原话（最近 {len(recent)} 条）</h3>"
+            + h.table(
+                ["时间", "类别", "内容"],
+                [
+                    [
+                        str(r.get("time") or ""),
+                        TRACE_KINDS.get(str(r.get("kind")), str(r.get("kind"))),
+                        _trace_summary(r.get("payload")),
+                    ]
+                    for r in recent
+                ],
+                css="text",
+            )
+        )
+    return "".join(out)
+
+
 def _ticket_html(ticket: Ticket | None, mode: str) -> str:
     if ticket is None or not ticket.lines:
         return '<p class="muted">下一个交易日没有要执行的委托。</p>'
@@ -440,6 +593,9 @@ def build_report(
                 else:
                     rows.append(["现金修正", "", f"{e['amount']:+,.2f} 元"])
             parts.append("<h3>今日事件</h3>" + h.table(["类型", "证券", "内容"], rows, css="text"))
+        if config.mode == ledger.LIVE:
+            # 只有实盘账户有柜台推送可留痕；模拟盘的通道是自己写的，留出来只会误导人去找"柜台"
+            parts.append(_channel_html(name, day))
         parts.append("<h2>下一个交易日</h2>" + _ticket_html(ticket, config.mode))
         try:
             # 是不是信号日用记账时记下的判断；这一天没有问过（开关关着、或更早的日志）时现在问

@@ -63,6 +63,17 @@ from quant.live.qmt import (  # noqa: E402
 PHRASE = DEFAULT_CONFIRM_PHRASE
 
 
+@pytest.fixture(autouse=True)
+def _留痕写进临时目录(quant_home):
+    """第 8 轮起执行器会把柜台推送落盘到 `QUANT_HOME/runs/live/<资金账号>/<日>/`。
+
+    本文件的契约测试直接驱动执行器（submit/poll），不指临时目录的话，假柜台推的"成交"
+    就写进了仓库的 runs/ 里——测试自己看不见，但污染了真实留痕，也没法按用例隔离。
+    `quant_home` 顺带把 connect 时间戳、日历、告警都圈进同一个临时目录。
+    """
+    return quant_home
+
+
 @pytest.fixture
 def tmp_qmt_path(tmp_path):
     """模拟 userdata_mini 目录（QmtChannel 会 assert Path(path).exists()）。"""
@@ -836,11 +847,17 @@ def test_12e_remark_digest_matches_the_specified_sha1_rule(env_confirm_ok):
 
 
 def test_12f_stamp_write_is_atomic_and_leaves_no_temp(tmp_path):
-    """评审 D5：时间戳走临时文件 + os.replace；成功后目录里只剩正式文件。"""
-    stamp = tmp_path / "qmt_session_42.connect"
+    """评审 D5：时间戳走临时文件 + os.replace；成功后目录里只剩正式文件。
+
+    时间戳单独放一个子目录：本文件有 autouse 的 QUANT_HOME（留痕、日历都写进 tmp_path），
+    直接在 tmp_path 上断言"目录里只剩这一个文件"会把那些无关的目录也算进来。
+    """
+    home = tmp_path / "live"
+    home.mkdir()
+    stamp = home / "qmt_session_42.connect"
     check_connect_interval(42, clock=Clock(1_000.0), stamp_path=stamp)
     check_connect_interval(42, clock=Clock(2_000.0), stamp_path=stamp)
-    assert sorted(p.name for p in tmp_path.iterdir()) == [stamp.name]
+    assert sorted(p.name for p in home.iterdir()) == [stamp.name]
     assert float(stamp.read_text()) == pytest.approx(2_000.0)
 
 

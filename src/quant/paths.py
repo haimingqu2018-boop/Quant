@@ -45,3 +45,8 @@ def runs_dir() -> Path:
 
 def logs_dir() -> Path:
     return project_root() / "logs"
+
+
+def alerts_dir() -> Path:
+    """告警记录。append-only 的 jsonl，位置与 runs 同级，不属于账户账面。"""
+    return project_root() / "alerts"

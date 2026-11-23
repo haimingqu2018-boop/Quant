@@ -11,7 +11,7 @@ from datetime import date
 import pandas as pd
 
 from quant.config import Universe
-from quant.data import actions, adjudicate, calendar, curate, health, store
+from quant.data import actions, adjudicate, calendar, curate, health, overrides, store
 
 
 @dataclass(frozen=True)
@@ -138,9 +138,7 @@ def validate(
 
     # 数据源健康度检查
     try:
-        health_report = health.check_all_sources(
-            [*universe.symbols, universe.benchmark], asof
-        )
+        health_report = health.check_all_sources([*universe.symbols, universe.benchmark], asof)
         for source_name, source_h in health_report.items():
             if source_h.completeness < 0.95:
                 add(
@@ -166,6 +164,29 @@ def validate(
                 "warning",
                 "人工裁决",
                 f"有 {len(pending_adjudications)} 条未撤销的裁决：{sample}",
+            )
+    except Exception:  # noqa: BLE001 裁决检查失败不阻断流程
+        pass
+
+    # 第 8 轮的 data-override：这类裁决真的参与计算，日报里必须说清今天被谁改过
+    try:
+        effective = overrides.active_overrides()
+        expected_stamp = f"{expected:%Y-%m-%d}"
+        recent = [r for r in effective if r.date >= f"{recent_start:%Y-%m-%d}"]
+        if recent:
+            sample = "、".join(overrides.describe(r) for r in recent[:3])
+            more = f"（近 {recent_days} 个交易日共 {len(recent)} 条）" if len(recent) > 3 else ""
+            add(
+                "warning",
+                "人工裁决（override）",
+                f"这些改动已生效并参与了今天的计算：{sample}{more}",
+            )
+        today = [r for r in effective if r.date == expected_stamp]
+        if any(r.kind == overrides.KIND_SUSPENDED for r in today):
+            add(
+                "warning",
+                "人工裁决（override）",
+                f"{expected:%Y-%m-%d} 被人工标记为停牌，该日不产生行情",
             )
     except Exception:  # noqa: BLE001 裁决检查失败不阻断流程
         pass

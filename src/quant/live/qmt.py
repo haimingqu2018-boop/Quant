@@ -562,7 +562,9 @@ class QmtChannel:
         except TradingWindowBlocked as exc:
             # 撤单这里不抛异常：收盘对账正是靠它收尾，抛出去会把整条命令打崩，
             # 反而让人以为对账跑过了。返回"指令未发出"的拒撤，这笔留成未决、明天再处理。
-            return CancelAck(client_order_id=client_order_id, status="rejected", reason=str(exc))
+            return CancelAck(
+                client_order_id=client_order_id, status="rejected", reason=str(exc), window_blocked=True
+            )  # fmt: skip
         try:
             rc = self.trader.cancel_order_stock(self.account, order_id)
         except Exception as exc:  # noqa: BLE001

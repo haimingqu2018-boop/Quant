@@ -100,12 +100,36 @@ def _triple_gate(name: str) -> tuple[bool, str]:
     return True, ""
 
 
-def _build_executor(cfg):
+def _gate_alert(name: str, action: str, detail: str) -> None:
+    """命令行这一层就被闸门/门控拦下 → 一条告警（规格 §2 产生点 7）。
+
+    为什么这一层也要报：这条命令以后是计划任务敲的，终端上那行红字没人看。
+    复用 `ChannelTrace.gate_blocked`——执行器里被拦的那条走同一个函数，级别、措辞、
+    key 口径（`gate_blocked/<账户>/<动作>`）两处一致，不用人学两套。
+    装配失败时资金账号还没问出来，所以账户用 quant 侧的账户名（正是 key 的口径）。
+
+    三重开关（master / account.enabled / stages.execution / auto_trade.enabled）关着
+    **不在这里报**：那是"设计上就不跑"，控制面与驾驶舱已经把它当成开关状态显示出来了，
+    每敲一次命令攒一条 error 只会把真要命的告警淹掉。
+    告警写不出去不改变退出码：`_fail` 已经把该说的话打在终端上了。
+    """
+    from quant.live.channel_trace import ChannelTrace
+
+    if not name:
+        return
+    ChannelTrace("", alert_account=name).gate_blocked(action, detail)
+
+
+def _build_executor(cfg, name: str = "", action: str = "submit"):
     """装配执行器，把通道层的配置/确认/连接问题翻译成中文退出，而不是一屏 traceback。
 
     `--force` 能跳过三重开关，但跳不过 QmtChannel 自己的确认门：mode=live 时
     环境变量不匹配、`[qmt]` 段无效、xtquant 没装、connect/subscribe 失败，
     都在这里给出可执行的下一步。
+
+    `name`/`action` 只为了一条告警（见 `_gate_alert`）：确认门与 `[qmt]` 段是四重门控里
+    最容易"人以为已经打开了"的两层，拦下来必须当天浮到眼前。xtquant 没装、连不上柜台
+    不是门控拒绝（是通道本身故障，R7 另有出口），所以不在这里报。
     """
     from quant.live import executor as ex
     from quant.live import qmt as qmt_module
@@ -119,14 +143,21 @@ def _build_executor(cfg):
         qmt_module.QmtConnectError,
         qmt_module.QmtSubscribeError,
     ) as exc:
+        if isinstance(exc, (qmt_module.QmtConfigError, qmt_module.QmtConfirmMismatch)):
+            _gate_alert(name, action, f"{type(exc).__name__}: {exc}")
         _fail(f"执行通道装配失败（{type(exc).__name__}）：{exc}")
 
 
-def _window_precheck(cfg) -> None:
+def _window_precheck(
+    cfg, *, action: str = "submit", label: str = "报单", name: str = ""
+) -> None:  # fmt: skip
     """mode=live 时在报单之前先看一眼时段闸门。
 
     不提前查也能被 `QmtChannel.submit` 拦住，但那时今天的第一笔已经落了 pending；
     提前拦住只是让命令行更干净，两层判断用的是同一个函数，不会出现口径不一致。
+
+    `action="cancel"` 给"会向柜台发指令但不报单"的动作用（撤单窗口比报单宽），
+    闸门本身是 fail-closed 的：时钟不是北京时间、日历不知道今天是不是交易日，一律拒绝。
     """
     if cfg.mode != "live":
         return
@@ -137,9 +168,31 @@ def _window_precheck(cfg) -> None:
     )
 
     try:
-        check_trading_window(utc_now(), action="submit")
+        check_trading_window(utc_now(), action=action)
     except TradingWindowBlocked as exc:
-        _fail(f"时段闸门拦住了这次报单：{exc}")
+        _gate_alert(name, action, f"TradingWindowBlocked: {exc}")
+        _fail(f"时段闸门拦住了这次{label}：{exc}")
+
+
+def _reconcile_day(name: str, day: str | None) -> date:
+    """对账要用哪个交易日：显式 --date 优先，其次当日订单文件在不在，都不在就用最近一天。
+
+    重连多半发生在盘中或收盘后，而订单文件的日期才是"有没有未决委托要问清楚"的依据；
+    猜一个日期去对账等于没对账，所以这里只按落盘的记录挑，挑不出来就用今天（对账自然为空）。
+    """
+    from quant.live import order as om
+
+    explicit = _parse_day(day)
+    if explicit is not None:
+        return explicit
+    today = date.today()
+    account_dir = _account_dir(name)
+    if om.orders_path(account_dir, today).exists():
+        return today
+    days = sorted(p.stem for p in (account_dir / "orders").glob("*.jsonl"))
+    if days:
+        return _parse_day(days[-1]) or today
+    return today
 
 
 def _fresh_ticket(name: str):
@@ -211,7 +264,7 @@ def register(app: typer.Typer) -> None:
             )
 
         cfg = ex.load_execution_config()
-        executor = _build_executor(cfg)
+        executor = _build_executor(cfg, name)
         nav, targets = _nav_and_targets(entries, config)
         result = executor.submit_ticket(  # fmt: skip
             ticket, ledger.account_dir(name), nav=nav, targets=targets,
@@ -300,9 +353,9 @@ def register(app: typer.Typer) -> None:
                 highlight=False,
             )
             return
-        _window_precheck(cfg)
+        _window_precheck(cfg, label="报单", name=name)
 
-        executor = _build_executor(cfg)
+        executor = _build_executor(cfg, name)
         nav, targets = _nav_and_targets(entries, config)
         result = executor.submit_ticket(  # fmt: skip
             ticket, ledger.account_dir(name), nav=nav, targets=targets,
@@ -349,9 +402,64 @@ def register(app: typer.Typer) -> None:
                 highlight=False,
             )
         cfg = ex.load_execution_config()
-        executor = _build_executor(cfg)
+        executor = _build_executor(cfg, name, action="cancel")
         result = executor.reconcile(_account_dir(name), trade_day)
         _print_result(f"{name} {trade_day} 对账", result)
+
+    @app.command("channel-reconnect")
+    def channel_reconnect(
+        name: str = typer.Argument(..., help="账户名"),
+        day: str = typer.Option(None, "--date", help="重连后对账哪一天，默认最近有订单的一天"),
+        policy: str = typer.Option(
+            "",
+            "--policy",
+            help="未决委托的处理：block=只问不动（默认）/ cancel=收盘撤单。"
+            "本命令不报新单，但 cancel 会向柜台发撤单指令",
+        ),
+    ) -> None:
+        """显式重连真实通道：只重连、不下单、不新增委托，重连成功后做一次全量对账。
+
+        官方没有自动重连（U1 §1.1），所以适配器不自作主张重试；断线之后由人敲这一条。
+        四道闸门一道都不跳过：三重开关（master、account.enabled、stages.execution）+
+        `[auto_trade].enabled` + mode=live 时的 `QMT_CONFIRM` 与 `[qmt]` 段 + 时段闸门。
+        闸门不过就退出码 1 并说清是哪一层拦的——"不知道就当可以"这种事先排除。
+
+        重连本身是新建一个 QmtChannel（register_callback → start → connect → subscribe 七步），
+        同 session 两次 connect 的 3 秒间隔由 `runs/live/qmt_session_<id>.connect` 时间戳守住。
+        成功之后按 `--policy`（缺省用配置里的 unresolved_policy）把当日未决委托问清楚，
+        取到的推送写进 runs/live/<资金账号>/<日>/channel_messages.jsonl。
+        """
+        from quant.live import executor as ex
+
+        if policy not in ("", "block", "cancel"):
+            _fail(f"--policy 只能是 block 或 cancel：{policy}")
+
+        open_, reason = _triple_gate(name)
+        if not open_:
+            # 这里没有 --force：重连会把连接打到柜台，而这条命令存在的意义就是
+            # "人在闸门都在的前提下主动恢复通道"。跳过任何一层都要改配置，改配置本身就是一次留痕。
+            _fail(f"闸门未全部打开，拒绝重连：{reason}")
+
+        cfg = ex.load_execution_config()
+        # 时段闸门：mode=sim 时 _window_precheck 直接放行（模拟通道后面没有柜台）。
+        # 动作口径按 cancel 判——重连不报单，但它会查委托、必要时发撤单指令，
+        # 报单窗口（14:57 截止）比这更严会把收盘后的正常收尾挡在门外。
+        _window_precheck(
+            cfg, action="cancel", label="重连（不报单，含查询与可能的撤单）", name=name
+        )
+
+        executor = _build_executor(cfg, name, action="cancel")
+        trade_day = _reconcile_day(name, day)
+        result = executor.reconnect(_account_dir(name), trade_day, unresolved_policy=policy or None)
+        _print_result(f"{name} {trade_day} 重连后对账", result)
+        if result.error:
+            raise typer.Exit(code=1)
+        console.print(
+            "重连成功：本次只做连接与对账，没有报出任何新委托。"
+            "推送留痕见 runs/live/<资金账号>/ 下的 channel_messages.jsonl。",
+            markup=False,
+            highlight=False,
+        )
 
     @app.command("qmt-probe")
     def qmt_probe(

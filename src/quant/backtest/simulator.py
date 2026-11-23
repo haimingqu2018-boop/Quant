@@ -29,6 +29,10 @@ from quant.config import CostModel, Universe
 from quant.market import DataView, MarketData
 from quant.risk import overlay as risk_overlay
 
+# ETF 买入保护拒绝买入时写进 rejected 的标记。daily 层的告警按这个常量匹配，
+# 不再抄一遍文案——改了措辞会悄悄让"溢价保护拒绝了买入"这条告警变成哑巴。
+PREMIUM_GUARD = "ETF 溢价率"
+
 
 class Strategy(Protocol):
     name: str
@@ -453,9 +457,7 @@ class Simulator:
                                 if iopv is not None and iopv > 0:
                                     premium = (bar.open - iopv) / iopv
                                     if premium > 0.02:
-                                        defer(
-                                            f"ETF 溢价率 {premium:.2%} 超过 2%，拒绝买入"
-                                        )
+                                        defer(f"{PREMIUM_GUARD} {premium:.2%} 超过 2%，拒绝买入")
                                         continue
                     except Exception:  # noqa: BLE001 保护检查失败不阻断交易
                         pass

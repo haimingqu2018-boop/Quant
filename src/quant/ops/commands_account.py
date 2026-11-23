@@ -126,14 +126,20 @@ def register(app: typer.Typer) -> None:
         names = account or ledger.list_accounts()
         if not names:
             _fail("还没有任何账户，先用 quant account-create 建一个")
+        from quant.ops import stages
+
+        # 阶段记录：一次运行一份 runs/daily/<时间>.json，边跑边写，中途崩了前面的还在
+        log = stages.StagesLog(command="run-daily", day=day)
+        collected: list = []
         for unknown in controls.unknown_accounts(ledger.list_accounts()):
             console.print(
                 f"[yellow]control.toml 里给账户 {unknown} 写了覆盖，但没有这个账户（名字拼错了？）[/yellow]",
                 highlight=False,
             )
         results, problems, data_report = daily.run_daily(
-            day, names, load_universe(), load_risk(), fetch=not no_fetch, controls=controls
-        )
+            day, names, load_universe(), load_risk(), fetch=not no_fetch, controls=controls,
+            log=log, collected=collected,
+        )  # fmt: skip
         if not no_fetch and controls.fetch:
             print_update_report(data_report)
         elif not controls.fetch:
@@ -180,8 +186,25 @@ def register(app: typer.Typer) -> None:
                     console.print(f"  调仓清单：{result.ticket_file}", highlight=False)
             failed |= not result.ok
         code = 1 if failed else (3 if limited else 0)
-        _log_run({"date": str(day), "exit": code, "fetch": not no_fetch and controls.fetch,
-                  "master": controls.master, "accounts": summary})  # fmt: skip
+        log.set_accounts(summary)  # 带 flags 的那份，与 runs.jsonl 里同一口径
+        console.print("阶段：", markup=False, highlight=False)
+        for line in log.text_lines():
+            console.print(f"  {line}", markup=False, highlight=False)
+        run_entry = {
+            "date": str(day),
+            "exit": code,
+            "fetch": not no_fetch and controls.fetch,
+            "master": controls.master,
+            "accounts": summary,
+        }
+        try:
+            from quant.ops import alerts
+
+            console.print(alerts.summary_text(), markup=False, highlight=False)
+        except Exception as exc:  # noqa: BLE001 告警摘要读不出来不影响流程
+            console.print(f"告警摘要读不出来：{type(exc).__name__}: {exc}", markup=False)
+        run_entry["stages"] = log.finish(code)["stages"]
+        _log_run(run_entry)
         if code:
             if code == 3:
                 console.print(

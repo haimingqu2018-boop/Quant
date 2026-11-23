@@ -1,0 +1,8 @@
+# 网络通知（可选）。默认全部关闭：不启用时告警只写本地 alerts/alerts.jsonl，一次网络请求都不发。
+# 第 8 轮本机没有可打的端点，真实外发未经实测；这里的任何一项改动都需要你自己确认。
+[notify]
+enabled = false
+url = ""                 # webhook 地址，例如 https://hooks.example.com/xxx
+min_level = "warn"       # info / warn / error：低于这个级别不外发
+include_amounts = false  # 默认不带金额明细
+timeout = 5.0            # 秒

@@ -1,0 +1,86 @@
+{
+  "label": "validation",
+  "written_at": "2026-11-23 10:54:41",
+  "code": "29de60b",
+  "T": 970,
+  "N": 14,
+  "start": "2020-01-02",
+  "end": "2023-12-29",
+  "span": [
+    "2020-01-02",
+    "2023-12-29"
+  ],
+  "note": "验证期网格（只作对照，不用于选参）",
+  "columns": {
+    "frequency=weekly/lookback=10/top_k=1": {
+      "lookback": 10,
+      "top_k": 1,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=20/top_k=1": {
+      "lookback": 20,
+      "top_k": 1,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=40/top_k=1": {
+      "lookback": 40,
+      "top_k": 1,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=60/top_k=1": {
+      "lookback": 60,
+      "top_k": 1,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=90/top_k=1": {
+      "lookback": 90,
+      "top_k": 1,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=120/top_k=1": {
+      "lookback": 120,
+      "top_k": 1,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=180/top_k=1": {
+      "lookback": 180,
+      "top_k": 1,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=10/top_k=2": {
+      "lookback": 10,
+      "top_k": 2,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=20/top_k=2": {
+      "lookback": 20,
+      "top_k": 2,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=40/top_k=2": {
+      "lookback": 40,
+      "top_k": 2,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=60/top_k=2": {
+      "lookback": 60,
+      "top_k": 2,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=90/top_k=2": {
+      "lookback": 90,
+      "top_k": 2,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=120/top_k=2": {
+      "lookback": 120,
+      "top_k": 2,
+      "frequency": "weekly"
+    },
+    "frequency=weekly/lookback=180/top_k=2": {
+      "lookback": 180,
+      "top_k": 2,
+      "frequency": "weekly"
+    }
+  }
+}

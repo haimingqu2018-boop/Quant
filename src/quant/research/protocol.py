@@ -23,6 +23,7 @@ from quant.backtest.runner import BacktestResult, run_backtest, total_return_ind
 from quant.backtest.simulator import SimConfig
 from quant.config import CostModel, Universe
 from quant.market import MarketData
+from quant.research import inference as inf
 from quant.risk.overlay import Overlay
 from quant.strategy import etf_rotation as strategies
 
@@ -32,12 +33,87 @@ class HoldoutSealed(PermissionError):
 
 
 @dataclass(frozen=True)
+class InferenceSettings:
+    """统计推断的事前设定。改任何一项，两次报告的数字就不可比，所以只从配置文件读，不给默认值兜底。"""
+
+    benchmark: str
+    pbo_S: tuple[int, ...]
+    walk_W: int
+    walk_H: int
+    bootstrap_B: int
+    seed: int
+
+    BENCHMARKS = ("equal_weight_frictionless",)
+
+    def benchmark_returns(self, market, universe, start, end) -> pd.Series:
+        """按写定的名字算基准的逐日收益。名字不认识时报错，不退回默认基准。"""
+        if self.benchmark not in self.BENCHMARKS:
+            raise ValueError(
+                f"[inference] benchmark 写的是 {self.benchmark!r}，程序只实现了 {list(self.BENCHMARKS)}"
+            )
+        nav = equal_weight_index(market, universe.symbols, start, end)
+        returns = nav.pct_change(fill_method=None).iloc[1:]
+        return returns
+
+
+@dataclass(frozen=True)
+class ForwardTracking:
+    """前向跟踪的事前登记。`None`（配置里没有这一段）是合法状态：日报会写「未登记，不做跟踪」。"""
+
+    registered_at: str
+    account: str
+    mu: float
+    sigma: float
+    z: float
+    k: int
+    n_min: int
+    H: int
+    replay_divergence_log: float
+    action: str
+    revisions: tuple = ()
+
+    def check(self) -> None:
+        if not (self.sigma > 0 and self.z > 0):
+            raise ValueError("前向跟踪登记里的 sigma、z 必须是正数")
+        if self.k < 1 or self.n_min < 1:
+            raise ValueError("前向跟踪登记里的 k、n_min 至少是 1")
+        if self.H != metrics.TRADING_DAYS_PER_YEAR:
+            raise ValueError(
+                f"前向跟踪登记里的 H={self.H}，与回测的每年交易日数 "
+                f"{metrics.TRADING_DAYS_PER_YEAR} 不一致；两者必须同口径，否则年化就是错的"
+            )
+        if self.replay_divergence_log <= 0:
+            raise ValueError("replay_divergence_log 必须是正数（累计对数收益的容差）")
+        # 量纲哨兵：判据按「每天」写（C_n = μn ± σ√n，n 是交易日数）。
+        # 日均对数收益到 0.01 已经是每天 +10%（年化 e^2.44−1 ≈ 1000%），只可能是把年化值填了进来；
+        # 反过来填了年化值也不会报错——它会一路「正常」直到告警永远不响。
+        if abs(self.mu) >= 0.01:
+            raise ValueError(
+                f"[forward_tracking] mu={self.mu} 不可能是「日均」对数收益（0.01 已是每天 10%）。"
+                "这里要写日均值：年化收益 R 对应 ln(1+R)/244"
+            )
+        if self.sigma >= 0.1:
+            raise ValueError(
+                f"[forward_tracking] sigma={self.sigma} 不可能是「日」波动（0.1 已是日波动 10%，"
+                "年化约 156%）。这里要写日均值：年化波动 V 对应 V/sqrt(244)"
+            )
+
+    def signature(self) -> dict:
+        """判据本身的指纹。变了就意味着起算日要作废重来。"""
+        return {"mu": self.mu, "sigma": self.sigma, "z": self.z, "k": self.k,
+                "n_min": self.n_min, "H": self.H,
+                "replay_divergence_log": self.replay_divergence_log}  # fmt: skip
+
+
+@dataclass(frozen=True)
 class Protocol:
     periods: dict[str, tuple[pd.Timestamp, pd.Timestamp]]
     grid: dict[str, list]
     min_sharpe_ratio_vs_design: float
     initial_cash: float
     revisions: tuple = ()
+    inference: InferenceSettings | None = None
+    forward: ForwardTracking | None = None
 
     @property
     def holdout_start(self) -> pd.Timestamp:
@@ -48,11 +124,25 @@ class Protocol:
             raise KeyError(f"没有名为 {name} 的时段，可选：{list(self.periods)}")
         return self.periods[name]
 
-    def check_sealed(self, end: pd.Timestamp, unseal: bool) -> None:
-        if end >= self.holdout_start and not unseal:
+    def check_sealed(self, end: pd.Timestamp, unseal: bool, note: str = "") -> None:
+        """封存期的两道门：不看要拦住，看了要留原因。
+
+        理由必填这件事放在这里而不是各条命令里各写一遍，是因为 `--unseal` 的含义只有一句：
+        「我要读封存期里的数据」。只有结束日期真落进封存期时才算数——设计期、验证期的回测
+        带着 `--unseal` 但没碰到封存数据，不该被这条规则拦住。
+        """
+        if end < self.holdout_start:
+            return
+        if not unseal:
             raise HoldoutSealed(
                 f"结束日期 {end:%Y-%m-%d} 落在封存期（{self.holdout_start:%Y-%m-%d} 起）。"
                 "封存期只在策略定稿后看一次；确实要看，请显式解除封存。"
+            )
+        if not (note or "").strip():
+            raise ValueError(
+                f"结束日期 {end:%Y-%m-%d} 落在封存期（{self.holdout_start:%Y-%m-%d} 起）："
+                "用了 --unseal 就要用 --note 写明为什么解除封存，理由和结果一起进试验日志，"
+                "不然事后分不清这一眼是为什么看的"
             )
 
 
@@ -73,7 +163,72 @@ def load_protocol(path: Path | None = None) -> Protocol:
         min_sharpe_ratio_vs_design=float(raw["acceptance"]["min_sharpe_ratio_vs_design"]),
         initial_cash=float(raw["defaults"]["initial_cash"]),
         revisions=tuple(raw.get("revision", [])),
+        inference=_load_inference(raw),
+        forward=_load_forward(raw),
     )
+
+
+INFERENCE_FIELDS = ("benchmark", "pbo_S", "walk_W", "walk_H", "bootstrap_B", "seed")
+FORWARD_FIELDS = ("registered_at", "account", "mu", "sigma", "z", "k", "n_min", "H",
+                  "replay_divergence_log", "action")  # fmt: skip
+
+
+def _load_inference(raw: dict) -> InferenceSettings | None:
+    section = raw.get("inference")
+    if section is None:
+        return None
+    missing = [name for name in INFERENCE_FIELDS if name not in section]
+    if missing:
+        raise ValueError(f"config/research.toml 的 [inference] 缺字段：{'、'.join(missing)}")
+    settings = InferenceSettings(
+        benchmark=str(section["benchmark"]),
+        pbo_S=tuple(int(s) for s in section["pbo_S"]),
+        walk_W=int(section["walk_W"]),
+        walk_H=int(section["walk_H"]),
+        bootstrap_B=int(section["bootstrap_B"]),
+        seed=int(section["seed"]),
+    )
+    if not settings.pbo_S or any(s % 2 or s < 4 for s in settings.pbo_S):
+        raise ValueError("[inference] pbo_S 只能是不少于 4 的偶数（CSCV 要对半切）")
+    too_big = [s for s in settings.pbo_S if inf.pbo_combo_count(s) > inf.MAX_PBO_COMBOS]
+    if too_big:
+        raise ValueError(
+            f"[inference] pbo_S 里的 {too_big} 太贵：C(S, S/2) 种切法超过上限 "
+            f"{inf.MAX_PBO_COMBOS:,}，上限内最大偶数是 {inf.max_pbo_S()}。"
+            "切法数量按 2^S 涨，配错一个数字能把机器内存吃光，这里不等跑起来才发现"
+        )
+    if settings.walk_W < 1 or settings.walk_H < 1:
+        raise ValueError("[inference] walk_W、walk_H 至少是 1 个交易日")
+    if settings.bootstrap_B < 200:
+        raise ValueError(f"[inference] bootstrap_B={settings.bootstrap_B} 太小，分位数本身全是噪声")
+    return settings
+
+
+def _load_forward(raw: dict) -> ForwardTracking | None:
+    section = raw.get("forward_tracking")
+    if section is None:
+        return None
+    missing = [name for name in FORWARD_FIELDS if name not in section]
+    if missing:
+        raise ValueError(
+            f"config/research.toml 的 [forward_tracking] 缺字段：{'、'.join(missing)}。"
+            "登记写了一半比没写更危险：日报会给出看起来像结论的数字，判据却是不完整的"
+        )
+    forward = ForwardTracking(
+        registered_at=str(section["registered_at"]),
+        account=str(section["account"]),
+        mu=float(section["mu"]),
+        sigma=float(section["sigma"]),
+        z=float(section["z"]),
+        k=int(section["k"]),
+        n_min=int(section["n_min"]),
+        H=int(section["H"]),
+        replay_divergence_log=float(section["replay_divergence_log"]),
+        action=str(section["action"]),
+        revisions=tuple(raw.get("forward_tracking", {}).get("revision", ())),
+    )
+    forward.check()
+    return forward
 
 
 # ---------------------------------------------------------------- 试验日志
@@ -139,7 +294,7 @@ def run_trial(
     overlay: Overlay | None = None,
     note: str = "",
 ) -> tuple[BacktestResult, dict]:
-    protocol.check_sealed(end, unseal)
+    protocol.check_sealed(end, unseal, note)
     strategy = strategies.build(universe.symbols, params)
     cash = protocol.initial_cash if cash is None else cash
     result = run_backtest(market, universe, costs, strategy, start, end, cash, config, overlay)

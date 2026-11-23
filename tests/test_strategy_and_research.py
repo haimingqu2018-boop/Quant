@@ -237,7 +237,10 @@ def test_holdout_is_sealed_by_default():
     protocol.check_sealed(pd.Timestamp("2026-04-30"), unseal=False)
     with pytest.raises(rp.HoldoutSealed):
         protocol.check_sealed(pd.Timestamp("2026-05-04"), unseal=False)
-    protocol.check_sealed(pd.Timestamp("2026-05-04"), unseal=True)
+    # 解了封还要写理由：只有 --unseal 不够（第 4 轮补的门，各条命令共用这一处判断）
+    with pytest.raises(ValueError, match="--note"):
+        protocol.check_sealed(pd.Timestamp("2026-05-04"), unseal=True)
+    protocol.check_sealed(pd.Timestamp("2026-05-04"), unseal=True, note="定稿后的唯一一次验收")
 
 
 def test_every_trial_is_logged_including_holdout_flag(quant_home):
@@ -247,7 +250,10 @@ def test_every_trial_is_logged_including_holdout_flag(quant_home):
     rp.run_trial(*args, days[10], days[30], label="第一次")
     with pytest.raises(rp.HoldoutSealed):
         rp.run_trial(*args, days[10], pd.Timestamp("2026-05-29"), label="想偷看")
-    rp.run_trial(*args, days[10], pd.Timestamp("2026-05-29"), label="正式解封", unseal=True)
+    with pytest.raises(ValueError, match="--note"):
+        rp.run_trial(*args, days[10], pd.Timestamp("2026-05-29"), label="解了封没写理由", unseal=True)
+    rp.run_trial(*args, days[10], pd.Timestamp("2026-05-29"), label="正式解封", unseal=True,
+                 note="定稿后的唯一一次验收")
     trials = rp.read_trials()
     assert [(t["label"], t["holdout"]) for t in trials] == [("第一次", False), ("正式解封", True)]
     assert trials[0]["params"] == {"lookback": 5, "top_k": 1}

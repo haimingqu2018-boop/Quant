@@ -477,8 +477,8 @@ def verify(name: str, market: MarketData, limit: int = 10) -> list[Mismatch]:
     found: list[Mismatch] = []
     for entry in entries:
         day = pd.Timestamp(entry["date"])
-        inputs = DayInputs(**entry["inputs"])
         try:
+            inputs = DayInputs(**entry["inputs"])  # 条目被手改过（多了不认识的字段）也算一种不一致
             simulator = simulators.on(entry["date"])
             # 是不是信号日用当时记下的判断；这一项是后来才开始记的，更早的条目里没有，照旧重新判断
             record = _step(
@@ -496,6 +496,45 @@ def verify(name: str, market: MarketData, limit: int = 10) -> list[Mismatch]:
         if len(found) >= limit:
             break
     return found[:limit]
+
+
+def replay_nav(name: str, market: MarketData) -> pd.DataFrame:
+    """按日志重放，给出逐日两列净值：日志里记的、现在这套代码与数据重算的。
+
+    `verify` 回答「逐字段是否一致」，这里回答「累计差多少」——前向跟踪要用后者：
+    模拟盘与研究用的引擎相同、参数相同，重放出来的收益却一路偏离，说明跑的东西已经不是研究的那个东西。
+    做过重新定基的账户从定基那天之后开始比（之前的状态以日志为准，重放无意义）。
+    重放中途报错不当「一致」：那是一致性检查失败，抛 LedgerError 让调用方明说。
+    """
+    timeline = config_timeline(name)
+    entries = read_journal(name)
+    mark = rebase_point(name)
+    if mark is not None:
+        account = Account.from_dict(mark["state"])
+        entries = [e for e in entries if e["date"] > mark["date"]]
+    else:
+        account = Account.open(timeline[0][1].initial_cash)
+    simulators = _Simulators(timeline, market)
+    rows = []
+    for entry in entries:
+        day = pd.Timestamp(entry["date"])
+        try:
+            inputs = DayInputs(**entry["inputs"])
+            record = _step(
+                simulators.on(entry["date"]), account, day, timeline[0][1].mode, inputs,
+                entry.get("controls"), entry.get("signal_day"),
+            ).to_dict()  # fmt: skip
+        except Exception as exc:  # noqa: BLE001 重放失败必须显式报出来，不能当成「没有差异」
+            raise LedgerError(f"重放到 {day:%Y-%m-%d} 失败：{type(exc).__name__}: {exc}") from exc
+        journal_nav = (entry.get("record") or {}).get("nav")
+        if journal_nav is None or record.get("nav") is None:
+            raise LedgerError(f"{day:%Y-%m-%d} 的日志或重放里没有净值字段，比不了")
+        rows.append({"date": day, "journal": float(journal_nav), "replay": float(record["nav"])})
+    if not rows:
+        raise LedgerError("账户日志里没有可比的日子（还没跑过，或全部在定基点之前）")
+    frame = pd.DataFrame(rows).set_index("date")
+    frame.attrs["rebase_day"] = mark["date"] if mark else None
+    return frame
 
 
 def rebase(name: str, reason: str) -> dict:

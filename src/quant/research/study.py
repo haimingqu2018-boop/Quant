@@ -53,14 +53,32 @@ def _series_cells(nav: pd.Series) -> list:
     ]  # fmt: skip
 
 
-def _grid_table(market, universe, costs, protocol, span, label, unseal=False) -> pd.DataFrame:
-    rows = []
-    for params in rp.grid(protocol):
-        _, summary = rp.run_trial(
+def _grid_table(market, universe, costs, protocol, span, label, unseal=False, dump=None):
+    """跑一遍参数网格。给了 `dump` 就把逐列的每期收益存成 T×N 矩阵，供后面多重推断使用。
+
+    返回 (表格, 列名 → 规范化参数)。列名用的是整理之后的参数，写法不同、意思相同的配置不会分成两列。
+    """
+    from quant.research import grid_store
+    from quant.strategy import etf_rotation as strategies
+
+    rows, columns, params_by_key = [], {}, {}
+    for raw in rp.grid(protocol):
+        params = strategies.normalise(universe.symbols, raw)
+        result, summary = rp.run_trial(
             market, universe, costs, protocol, params, *span, label=label, unseal=unseal
         )
         rows.append({**params, **{k: summary.get(k) for k in rp.KEY_METRICS}})
-    return pd.DataFrame(rows)
+        if dump:
+            key = grid_store.key_of(params)
+            columns[key] = grid_store.daily_returns(result.nav)
+            params_by_key[key] = params
+    if dump:
+        grid_store.save(dump, columns, params=params_by_key, span=span, note=label)
+    return pd.DataFrame(rows), params_by_key  # fmt: skip
+
+
+def _grid_only(*args, **kwargs) -> pd.DataFrame:
+    return _grid_table(*args, **kwargs)[0]
 
 
 def _grid_html(table: pd.DataFrame, chosen: dict | None) -> str:
@@ -99,6 +117,48 @@ def _holdings_html(result: BacktestResult, universe: Universe, names: dict[str, 
     return h.table(["标的", "资产类别", "被选中的信号数", "占比"], rows)
 
 
+def _confidence_section(market, universe, protocol, chosen, design_row, span) -> dict:
+    """报告里「这个结论有多可信」那一节。
+
+    与 `quant inference` 走同一个 `inference_report.analyse`、同一份 `[inference]` 设定、同一张设计期
+    网格矩阵，所以两边给出的数字必须逐位相同（tests/test_r4_integration.py 里钉着这条）。
+    任何一项准备不齐（没有设定、没有矩阵、日期对不上），这一节仍然出现，内容写「数据不足：原因」。
+    """
+    import math
+
+    from quant.research import grid_store
+    from quant.research import inference_report as ir
+
+    settings = protocol.inference
+    if settings is None:
+        result = ir.unavailable(
+            "config/research.toml 里没有 [inference] 段：基准、PBO 切法、滚动窗长都要在看结果之前写定"
+        )
+        return {"html": ir.render_html(result), "json": ir.to_json(result), "status": "no settings"}
+    try:
+        matrix = grid_store.load("design")
+        key = grid_store.match(list(matrix.columns), chosen)
+        bench = settings.benchmark_returns(market, universe, span[0], span[1])
+        # 通过标准里的「设计期夏普的一半」是年化值，公式里要的是每期值
+        sr_floor = float(design_row.get("sharpe") or 0.0) * protocol.min_sharpe_ratio_vs_design
+        sr_floor /= math.sqrt(metrics.TRADING_DAYS_PER_YEAR)
+        result = ir.analyse(
+            matrix[(matrix.index >= span[0]) & (matrix.index <= span[1])], chosen=key, bench=bench,
+            n_trials_total=len(rp.read_trials()), sr_floor=sr_floor,
+            pbo_splits=list(settings.pbo_S), walk_W=settings.walk_W, walk_H=settings.walk_H,
+            bootstrap_B=settings.bootstrap_B, seed=settings.seed, grid_label="design",
+        )  # fmt: skip
+        return {
+            "html": ir.render_html(result),
+            "json": ir.to_json(result),
+            "status": "ok",
+            "summary": result["summary"],
+        }
+    except (grid_store.GridError, KeyError, ValueError) as exc:
+        result = ir.unavailable(str(exc))
+        return {"html": ir.render_html(result), "json": ir.to_json(result), "status": str(exc)}
+
+
 def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
     universe, costs, protocol = load_universe(), load_costs(), rp.load_protocol()
     design, validation, holdout = (protocol.period(n) for n in ("design", "validation", "holdout"))
@@ -110,7 +170,9 @@ def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
     names = dict(zip(securities()["symbol"], securities()["name"], strict=False))
 
     # 1. 设计期选参
-    design_table = _grid_table(market, universe, costs, protocol, design, "设计期网格")
+    design_table, design_keys = _grid_table(
+        market, universe, costs, protocol, design, "设计期网格", dump="design"
+    )  # fmt: skip
     choice = rp.smoothed_choice(design_table)
     chosen = choice["params"]
     fragile = rp.fragility(design_table, chosen)
@@ -126,9 +188,10 @@ def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
     validation_refs = rp.benchmarks(market, universe, *validation)
     checks = rp.acceptance(protocol, design_row, validation_summary, validation_refs)
     passed = all(c["passed"] for c in checks)
-    validation_table = _grid_table(
-        market, universe, costs, protocol, validation, "验证期网格（只作对照，不用于选参）"
-    )
+    validation_table = _grid_only(
+        market, universe, costs, protocol, validation,
+        "验证期网格（只作对照，不用于选参）", dump="validation",
+    )  # fmt: skip
     equal_validation = metrics.summarize(next(iter(validation_refs.values())))["annual_return"]
     beat = int((validation_table["annual_return"] > equal_validation).sum())
     positive = int((validation_table["annual_return"] > 0).sum())
@@ -199,6 +262,9 @@ def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
             + h.line_chart(navs, title="封存期净值")
             + _yearly_html(navs)
         )
+    # 5. 「这个结论有多可信」：设计期整张网格 + 事先写定的推断设定
+    confidence = _confidence_section(market, universe, protocol, chosen, design_row, design)
+
     holdout_runs = sum(1 for t in rp.read_trials() if t.get("holdout"))
 
     # ---- 报告
@@ -279,6 +345,7 @@ def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
         "<h3>调仓频率与换仓规则</h3>",
         '<p class="muted">这几项不参与选参，只用来看结论对这些设定是否敏感。</p>',
         freq_html,
+        confidence["html"],
         holdout_html,
         "<h2>局限</h2><ul>",
         "<li>标的池是今天回头选的，每个资产类别取了一只规模大、上市早的 ETF。哪些类别值得放进来，本身带有后见之明。</li>",
@@ -293,6 +360,7 @@ def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
     folder = paths.runs_dir() / f"study_{datetime.now():%Y%m%d_%H%M%S}"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "report.html").write_text(h.page("ETF 动量轮动：研究报告", body), encoding="utf-8")
+    (folder / "inference.json").write_text(confidence["json"], encoding="utf-8")
     full_result.fills.to_csv(
         folder / "fills_research_period.csv", index=False, encoding="utf-8-sig"
     )

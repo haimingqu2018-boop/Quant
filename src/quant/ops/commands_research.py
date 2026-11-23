@@ -62,8 +62,8 @@ def register(app: typer.Typer) -> None:
         first = pd.Timestamp(parse_day(start) or protocol.period("design")[0])
         last = pd.Timestamp(parse_day(end) or protocol.period("validation")[1])
         try:
-            protocol.check_sealed(last, unseal)
-        except rp.HoldoutSealed as exc:
+            protocol.check_sealed(last, unseal, note)
+        except (rp.HoldoutSealed, ValueError) as exc:
             console.print(f"[red]{exc}[/red]", highlight=False)
             raise typer.Exit(code=1) from None
         market = MarketData.load(universe, until=last)

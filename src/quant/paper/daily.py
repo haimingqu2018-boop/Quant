@@ -24,6 +24,7 @@ from quant.execution import ticket as ticket_module
 from quant.market import MarketData
 from quant.ops import report
 from quant.paper import ledger
+from quant.research import forward
 from quant.research.protocol import code_version
 
 
@@ -38,6 +39,7 @@ class DailyResult:
     mismatches: list = field(default_factory=list)
     ticket: ticket_module.Ticket | None = None
     ticket_file: Path | None = None
+    tracking: dict = field(default_factory=dict)  # 前向跟踪与重放偏离，见 research.forward
 
     @property
     def ok(self) -> bool:
@@ -197,6 +199,22 @@ def run_account(
             result.ticket_file = ticket_module.write_ticket(
                 result.ticket, ledger.account_dir(name) / "tickets"
             )
+    # 前向跟踪：判据在看到结果之前写死在 config/research.toml，这里只负责按天算「越界第几天」。
+    # 核对没过、今天没记账时不算——那天的净值本身不可信，判越界等于自欺；冻结与关闭照样算，
+    # 但在结论里点明「这段净值不是策略做出来的」。跟踪出错不停账户，它只是观察者。
+    if not result.mismatches and not result.halted and not result.skipped:
+        try:
+            result.tracking = forward.daily_tracking(
+                name, market=market, switches=switches.step_flags())
+        except Exception as exc:  # noqa: BLE001 跟踪算不出来只说明它自己
+            result.tracking = {"registered": None,
+                                "headline": f"前向跟踪没算成：{type(exc).__name__}: {exc}"}
+        line = result.tracking.get("headline") or result.tracking.get("message") or ""
+        if line:
+            result.notices.append(line)
+        replay = result.tracking.get("replay") or {}
+        if replay.get("alert"):
+            result.notices.append(f"重放偏离超容差：{replay.get('message')}"[:400])
     if controls.report:
         result.report = report.build_report(
             name, market, problems=problems, mismatches=result.mismatches,

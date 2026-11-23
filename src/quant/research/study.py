@@ -140,8 +140,9 @@ def _confidence_section(market, universe, protocol, chosen, design_row, span) ->
         key = grid_store.match(list(matrix.columns), chosen)
         bench = settings.benchmark_returns(market, universe, span[0], span[1])
         # 通过标准里的「设计期夏普的一半」是年化值，公式里要的是每期值
-        sr_floor = float(design_row.get("sharpe") or 0.0) * protocol.min_sharpe_ratio_vs_design
-        sr_floor /= math.sqrt(metrics.TRADING_DAYS_PER_YEAR)
+        sr_floor = ir.compute_sr_floor(
+            float(design_row.get("sharpe") or 0.0), protocol.min_sharpe_ratio_vs_design
+        )
         result = ir.analyse(
             matrix[(matrix.index >= span[0]) & (matrix.index <= span[1])], chosen=key, bench=bench,
             n_trials_total=len(rp.read_trials()), sr_floor=sr_floor,

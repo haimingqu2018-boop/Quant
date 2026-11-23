@@ -40,11 +40,13 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """对参数网格做全套多重检验：PSR/DSR/PBO/平稳自助/滚动再选参/White RC。"""
         import json
+        import math
         from datetime import datetime
 
         from quant import paths
         from quant.config import load_universe
         from quant.research import grid_store
+        from quant.research import inference as inf
         from quant.research import inference_report as ir
         from quant.research import protocol as rp
 
@@ -142,8 +144,19 @@ def register(app: typer.Typer) -> None:
                           "holdout": True, "note": note, "grid": label, "chosen": key,
                           "params": None, "metrics": None})  # fmt: skip
 
+        # 计算 sr_floor：选定配置的年化夏普 × min_ratio_vs_design ÷ √244
+        # 口径与 quant study 完全一致（inference_report.compute_sr_floor）
+        sr_floor = 0.0
+        if key is not None:
+            # 从矩阵里取出选定配置的年化夏普
+            col = matrix[key].to_numpy(float)
+            if len(col) > 1:
+                mom = inf.moments(col)
+                sharpe_annual = mom["SR"] * math.sqrt(244)
+                sr_floor = ir.compute_sr_floor(sharpe_annual, protocol.min_sharpe_ratio_vs_design)
+
         result = ir.analyse(
-            matrix, chosen=key, bench=bench, n_trials_total=len(in_span) or len(trials),
+            matrix, chosen=key, bench=bench, n_trials_total=len(trials), sr_floor=sr_floor,
             pbo_splits=list(settings.pbo_S), walk_W=settings.walk_W, walk_H=settings.walk_H,
             bootstrap_B=settings.bootstrap_B, seed=settings.seed, grid_label=label,
         )  # fmt: skip
@@ -153,11 +166,16 @@ def register(app: typer.Typer) -> None:
         markdown = ir.render_markdown(result)
         header = (
             f"# 回测可信度推断\n\n"
-            f"生成于 {datetime.now():%Y-%m-%d %H:%M}，代码版本 {rp.code_version()}。"
-            f"输入矩阵 {label}（{matrix.shape[0]} 天 × {matrix.shape[1]} 个配置），"
-            f"基准 {settings.benchmark}，推断设定来自 config/research.toml 的 [inference]。"
-            f"\n\n试验日志 `research/trials.jsonl` 共 {len(trials)} 条，"
+            f"生成于 {datetime.now():%Y-%m-%d %H:%M}，代码版本 {rp.code_version()}。\n\n"
+            f"**输入矩阵**：{label}（{matrix.shape[0]} 天 × {matrix.shape[1]} 个配置），"
+            f"时段 {first:%Y-%m-%d} ~ {last:%Y-%m-%d}。\n\n"
+            f"**基准**：{settings.benchmark}，推断设定来自 config/research.toml 的 [inference]。\n\n"
+            f"**试验日志**：`research/trials.jsonl` 共 {len(trials)} 条，"
             f"与本次时段有交集的 {len(in_span)} 条。\n\n"
+            f"**口径自检**：\n"
+            f"- `n_trials_total` = {len(trials)}（全部试验日志，不按本次时段过滤）\n"
+            f"- `sr_floor` = {sr_floor:.6f}（每期；选定配置年化夏普 × {protocol.min_sharpe_ratio_vs_design} ÷ √244）\n"
+            f"- 与 `quant study` 给出相同数字的唯一合法原因是：试验日志又长了，或矩阵换了。\n\n"
         )
         (folder / "report.md").write_text(header + markdown, encoding="utf-8")
         (folder / "numbers.json").write_text(

@@ -420,6 +420,19 @@ def unavailable(reason: str, grid_label: str = "") -> dict:
     }
 
 
+# --------------------------------------------------------------------- 共用口径
+
+
+def compute_sr_floor(sharpe_annual: float, min_ratio_vs_design: float) -> float:
+    """PSR 的原假设门槛：选定配置的设计期年化夏普 × min_ratio_vs_design ÷ √244，得到每期值。
+
+    为什么是设计期夏普的一半（min_ratio_vs_design 默认 0.5）？因为 PSR 要回答的是「真夏普是不是大于某个门槛」，
+    门槛设成设计期夏普的一半，意思是「至少保住设计期表现的一半以上」——低于这个门槛的策略不值得部署。
+    这条口径在 `quant study` 和 `quant inference` 上必须一致，所以抽成共用函数。
+    """
+    return sharpe_annual * min_ratio_vs_design / math.sqrt(Q)
+
+
 # --------------------------------------------------------------------- 组装
 
 

@@ -73,8 +73,13 @@ def make_matrix(n_days=600, N=4, seed=3, end="2018-12-31"):
 def test_grid_save_load_round_trip_keeps_the_params(home):
     matrix = make_matrix()
     params = {name: gs.params_of(name) for name in matrix.columns}
-    path = gs.save("design", matrix.to_dict("series"), params=params,
-                   span=("2017-01-02", "2018-12-31"), note="测试")
+    path = gs.save(
+        "design",
+        matrix.to_dict("series"),
+        params=params,
+        span=("2017-01-02", "2018-12-31"),
+        note="测试",
+    )
     assert path == home / "research" / "grid_returns_design.parquet"
     assert gs.list_grids() == ["design"]
     back = gs.load("design")
@@ -172,8 +177,9 @@ def test_key_of_ignores_the_order_it_was_written_in():
 def test_analyse_is_deterministic_and_reuses_the_same_functions(home):
     matrix = make_matrix()
     chosen = matrix.columns[0]
-    bench = pd.Series(np.random.default_rng(1).normal(0.0001, 0.006, len(matrix)),
-                      index=matrix.index)
+    bench = pd.Series(
+        np.random.default_rng(1).normal(0.0001, 0.006, len(matrix)), index=matrix.index
+    )
     one = json.loads(ir.to_json(ir.analyse(matrix, chosen=chosen, bench=bench, **FAST)))
     two = json.loads(ir.to_json(ir.analyse(matrix, chosen=chosen, bench=bench, **FAST)))
     assert one == two  # 同输入同数字，报告里的数才能被引用
@@ -188,14 +194,20 @@ def test_analyse_is_deterministic_and_reuses_the_same_functions(home):
     mom = inf.moments(col)
     assert blocks["single"].raw["T"] == mom["T"] == len(matrix)
     assert blocks["single"].raw["psr"]["vs_zero"] == pytest.approx(
-        inf.psr(mom["SR"], mom["T"], mom["skew"], mom["kurt"], 0.0), rel=1e-12)
+        inf.psr(mom["SR"], mom["T"], mom["skew"], mom["kurt"], 0.0), rel=1e-12
+    )
     assert blocks["single"].raw["min_trl"] == pytest.approx(
-        inf.min_trl(mom["SR"], mom["skew"], mom["kurt"], 0.0), rel=1e-12)
+        inf.min_trl(mom["SR"], mom["skew"], mom["kurt"], 0.0), rel=1e-12
+    )
     assert blocks["single"].raw["se"]["mertens"] == pytest.approx(
-        inf.sharpe_se(col)["mertens"], rel=1e-12)
+        inf.sharpe_se(col)["mertens"], rel=1e-12
+    )
     row_labels = [name for name, _ in blocks["single"].rows]
-    for wanted in ("每期夏普 / 年化夏普", "PSR：真夏普 > 0 的概率",
-                   "MinTRL：要让 PSR 达到 95% 需要的交易日数"):
+    for wanted in (
+        "每期夏普 / 年化夏普",
+        "PSR：真夏普 > 0 的概率",
+        "MinTRL：要让 PSR 达到 95% 需要的交易日数",
+    ):
         assert wanted in row_labels
 
     # 没有传试验总数时，报告只用矩阵列数，并把「只数到留下的记录」写进限制里
@@ -317,16 +329,25 @@ def test_an_unknown_benchmark_name_is_refused_not_replaced(home):
     assert settings.benchmark in settings.BENCHMARKS
     broken = dataclasses.replace(settings, benchmark="buy_and_hold")
     with pytest.raises(ValueError, match="程序只实现了"):
-        broken.benchmark_returns(None, None, pd.Timestamp("2017-01-02"),
-                                 pd.Timestamp("2018-12-31"))
+        broken.benchmark_returns(None, None, pd.Timestamp("2017-01-02"), pd.Timestamp("2018-12-31"))
     universe = make_universe("510300.SH", "159915.SZ", t0=("159915.SZ",))
     days = pd.bdate_range("2017-06-01", "2018-12-31")
     bars = {}
     for i, symbol in enumerate(universe.symbols):
-        close = np.round(2.0 * np.exp(np.cumsum(
-            np.random.default_rng(9 + i).normal(0.0006, 0.011, len(days)))), 3)
-        bars[symbol] = pd.DataFrame({"open": close, "high": close * 1.01, "low": close * 0.99,
-                                     "close": close, "volume": 1e9}, index=days)
+        close = np.round(
+            2.0 * np.exp(np.cumsum(np.random.default_rng(9 + i).normal(0.0006, 0.011, len(days)))),
+            3,
+        )
+        bars[symbol] = pd.DataFrame(
+            {
+                "open": close,
+                "high": close * 1.01,
+                "low": close * 0.99,
+                "close": close,
+                "volume": 1e9,
+            },
+            index=days,
+        )
     market = make_market(bars, {}, days)
     bench = settings.benchmark_returns(market, universe, days[60], days[-1])
     simple = pd.DataFrame({s: bars[s]["close"].pct_change() for s in universe.symbols})
@@ -372,8 +393,9 @@ def test_inference_settings_refuse_silly_values(home, field, value, why):
         # 读配置时不校验名字（写了也算通过），用到基准时才拒绝：拒绝点在 benchmark_returns
         settings = rp.load_protocol(written).inference
         with pytest.raises(ValueError, match=why):
-            settings.benchmark_returns(None, None, pd.Timestamp("2017-01-02"),
-                                       pd.Timestamp("2018-12-31"))
+            settings.benchmark_returns(
+                None, None, pd.Timestamp("2017-01-02"), pd.Timestamp("2018-12-31")
+            )
         return
     with pytest.raises(ValueError, match=why):
         rp.load_protocol(written)
@@ -419,11 +441,18 @@ def test_protocol_errors_name_the_missing_field(home):
         rp.load_protocol(write("no_reg", drop_field(text, "forward_tracking", "registered_at")))
     # 缺两项时要把两项都列出来，而不是报第一个就停
     with pytest.raises(ValueError, match="walk_H"):
-        rp.load_protocol(write("two", drop_field(
-            drop_field(text, "inference", "walk_W"), "inference", "walk_H")))
+        rp.load_protocol(
+            write("two", drop_field(drop_field(text, "inference", "walk_W"), "inference", "walk_H"))
+        )
 
-    stripped = rp.load_protocol(write("no_sections", text.split(
-        "# ---------------------------------------------------------------- 统计推断")[0]))
+    stripped = rp.load_protocol(
+        write(
+            "no_sections",
+            text.split(
+                "# ---------------------------------------------------------------- 统计推断"
+            )[0],
+        )
+    )
     assert stripped.inference is None and stripped.forward is None  # 整段缺失是合法状态
 
     with pytest.raises(ValueError, match="不可能是"):
@@ -436,8 +465,18 @@ def test_protocol_errors_name_the_missing_field(home):
 
 # ---------------------------------------------------------------- 标准 5：前向跟踪
 
-BASE_REG = dict(registered_at="2026-11-22", account="paper1", mu=0.000572, sigma=0.012552,
-                z=2.32635, k=5, n_min=20, H=244, replay_divergence_log=0.004988, action="查")
+BASE_REG = dict(
+    registered_at="2026-11-22",
+    account="paper1",
+    mu=0.000572,
+    sigma=0.012552,
+    z=2.32635,
+    k=5,
+    n_min=20,
+    H=244,
+    replay_divergence_log=0.004988,
+    action="查",
+)
 
 
 def test_forward_registration_checks_its_own_fields():
@@ -445,15 +484,24 @@ def test_forward_registration_checks_its_own_fields():
     with pytest.raises(ValueError, match="不一致"):
         rp.ForwardTracking(**{**BASE_REG, "H": 252}).check()
     assert rp.ForwardTracking(**BASE_REG).check() is None
-    for bad in ({"sigma": 0.0}, {"z": 0.0}, {"k": 0}, {"n_min": 0},
-                {"replay_divergence_log": 0.0}, {"mu": 0.15}, {"sigma": 0.1961}):
+    for bad in (
+        {"sigma": 0.0},
+        {"z": 0.0},
+        {"k": 0},
+        {"n_min": 0},
+        {"replay_divergence_log": 0.0},
+        {"mu": 0.15},
+        {"sigma": 0.1961},
+    ):
         with pytest.raises(ValueError):
             rp.ForwardTracking(**{**BASE_REG, **bad}).check()
     # 判据指纹只含判据本身：换账户、换说法不算换了检验
     assert rp.ForwardTracking(**{**BASE_REG, "account": "paper2"}).signature() == (
-        rp.ForwardTracking(**BASE_REG).signature())
+        rp.ForwardTracking(**BASE_REG).signature()
+    )
     assert rp.ForwardTracking(**{**BASE_REG, "k": 6}).signature() != (
-        rp.ForwardTracking(**BASE_REG).signature())
+        rp.ForwardTracking(**BASE_REG).signature()
+    )
 
 
 def test_annualized_numbers_are_refused_not_silently_computed():
@@ -474,9 +522,13 @@ def test_annualized_numbers_are_refused_not_silently_computed():
     assert got["lower"][19] < 0 == got["cum"][19] and got["first_alert_day"] is None
     assert 0.15 * 20 - 2.32635 * 0.02 * math.sqrt(20) > 2.5  # 年化写法：下界早就跑到正数区
     with pytest.raises(ValueError, match="不可能是"):
-        rp.ForwardTracking("2026-11-21", "paper1", 0.15, 0.0125, 2.32635, 5, 20, 244, 0.005, "查").check()
+        rp.ForwardTracking(
+            "2026-11-21", "paper1", 0.15, 0.0125, 2.32635, 5, 20, 244, 0.005, "查"
+        ).check()
     with pytest.raises(ValueError, match="不可能是"):
-        rp.ForwardTracking("2026-11-21", "paper1", 0.0004, 0.20, 2.32635, 5, 20, 244, 0.005, "查").check()
+        rp.ForwardTracking(
+            "2026-11-21", "paper1", 0.0004, 0.20, 2.32635, 5, 20, 244, 0.005, "查"
+        ).check()
 
 
 def test_set_registration_needs_a_written_reason(tmp_path):
@@ -494,8 +546,13 @@ def test_set_registration_needs_a_written_reason(tmp_path):
         fw.set_registration("k", 8, "   ", config_path=target)
     assert target.read_text(encoding="utf-8") == before  # 被拒绝时一个字都不改
 
-    msg = fw.set_registration("k", 8, "设计期里 5 天误报两次", config_path=target,
-                              seen_before="已看到 11 月 20 日为止的回撤")
+    msg = fw.set_registration(
+        "k",
+        8,
+        "设计期里 5 天误报两次",
+        config_path=target,
+        seen_before="已看到 11 月 20 日为止的回撤",
+    )
     text = target.read_text(encoding="utf-8")
     assert "5 → 8" in msg and "重新起算" in msg
     assert tomllib.loads(text)["forward_tracking"]["k"] == 8
@@ -520,8 +577,9 @@ def test_set_registration_refuses_an_ambiguous_line(tmp_path):
     这里两层都钉住：读配置时被 tomllib 挡下、字符串替换层自己也能挡下。
     """
     target = tmp_path / "research.toml"
-    target.write_text('[forward_tracking]\nregistered_at = "2026-11-21"\nk = 5\nk = 6\n',
-                      encoding="utf-8")
+    target.write_text(
+        '[forward_tracking]\nregistered_at = "2026-11-21"\nk = 5\nk = 6\n', encoding="utf-8"
+    )
     before = target.read_text(encoding="utf-8")
     with pytest.raises(ValueError):  # tomllib 的重复键错误，同样是「拒绝」
         fw.set_registration("k", 7, "重复行", config_path=target)
@@ -530,7 +588,9 @@ def test_set_registration_refuses_an_ambiguous_line(tmp_path):
         fw._replace_number(before, "k", 7)
 
     missing = tmp_path / "missing.toml"
-    missing.write_text('[forward_tracking]\nregistered_at = "2026-11-21"\nk = 5\n', encoding="utf-8")
+    missing.write_text(
+        '[forward_tracking]\nregistered_at = "2026-11-21"\nk = 5\n', encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="找不到"):
         fw.set_registration("z", 1.0, "配置里没有这一项", config_path=missing)
     other = tmp_path / "other.toml"
@@ -554,14 +614,19 @@ def test_sync_state_resets_the_clock_only_when_the_criterion_changes(home):
     assert moved["start_day"] == "2026-11-26" and moved["previous_signature"] == reg.signature()
     assert moved["reset_reason"].startswith("判据与状态文件不一致")
     # action 不在判据指纹里，改它不该作废累计天数
-    kept = fw.sync_state(dataclasses.replace(changed, action="换个说法"),
-                         today=pd.Timestamp("2026-11-27").date(), path=path)
+    kept = fw.sync_state(
+        dataclasses.replace(changed, action="换个说法"),
+        today=pd.Timestamp("2026-11-27").date(),
+        path=path,
+    )
     assert kept["start_day"] == "2026-11-26"
     assert fw.sync_state(None, path=path) == {}
 
 
 def test_tracking_status_unregistered_says_so(home):
-    nav = pd.Series([1.0, 1.01, 0.9], index=pd.to_datetime(["2026-11-20", "2026-11-23", "2026-11-24"]))
+    nav = pd.Series(
+        [1.0, 1.01, 0.9], index=pd.to_datetime(["2026-11-20", "2026-11-23", "2026-11-24"])
+    )
     got = fw.tracking_status(nav, None)
     assert got["registered"] is False and "未登记，不做跟踪" in got["message"]
 
@@ -612,14 +677,17 @@ def test_tracking_status_refuses_a_nav_that_has_no_log(home):
     days = pd.bdate_range("2026-11-20", periods=5)
     state = fw.sync_state(reg, today=days[0].date(), path=home / "research" / "fwd.json")
     with pytest.raises(inf.NotEnoughData, match="非正数"):
-        fw.tracking_status(pd.Series([1.0, 0.0, 1.0, 1.0, 1.0], index=days), reg,
-                           start_day="2026-11-20")
+        fw.tracking_status(
+            pd.Series([1.0, 0.0, 1.0, 1.0, 1.0], index=days), reg, start_day="2026-11-20"
+        )
     with pytest.raises(inf.NotEnoughData, match="空格子"):
-        fw.tracking_status(pd.Series([1.0, np.nan, 1.0, 1.0, 1.0], index=days), reg,
-                           start_day="2026-11-20")
+        fw.tracking_status(
+            pd.Series([1.0, np.nan, 1.0, 1.0, 1.0], index=days), reg, start_day="2026-11-20"
+        )
     with pytest.raises(inf.NotEnoughData, match="起算日"):
-        fw.tracking_status(pd.Series([0.0, 1.0, 1.0, 1.0, 1.0], index=days), reg,
-                           start_day="2026-11-20")
+        fw.tracking_status(
+            pd.Series([0.0, 1.0, 1.0, 1.0, 1.0], index=days), reg, start_day="2026-11-20"
+        )
     with pytest.raises(inf.NotEnoughData, match="净值不足两天"):
         fw.daily_log_returns(pd.Series([1.0], index=days[:1]))
     with pytest.raises(inf.NotEnoughData, match="没有净值序列"):
@@ -630,8 +698,9 @@ def test_tracking_status_refuses_a_nav_that_has_no_log(home):
     assert "还没有一条净值记录" in empty["message"] and empty["headline"] == empty["message"]
     # 索引不是日期（比如忘了转成时间）：说清是索引的问题，而不是抛一个 pandas 的类型错误
     with pytest.raises(inf.NotEnoughData, match="索引不是交易日"):
-        fw.tracking_status(pd.Series([1.0, 1.0, 1.0], index=[0, 1, 2]), reg,
-                           start_day="2026-11-20", state=state)
+        fw.tracking_status(
+            pd.Series([1.0, 1.0, 1.0], index=[0, 1, 2]), reg, start_day="2026-11-20", state=state
+        )
 
 
 def test_replay_alert_separates_the_two_kinds_of_failure(home):
@@ -666,17 +735,20 @@ def test_replay_divergence_consumes_nav_levels_not_returns():
     journal_nav = pd.Series((1.0 + rng.normal(0.0004, 0.007, len(days))).cumprod(), index=days)
     # 整体等比缩放只改水平量、不改任何一天的收益——如果代码把净值当收益吃了，这里会差出一大截
     replay_nav = journal_nav * 0.999
-    got = fw.replay_divergence(pd.DataFrame({"journal": journal_nav, "replay": replay_nav}),
-                               0.004988)
+    got = fw.replay_divergence(
+        pd.DataFrame({"journal": journal_nav, "replay": replay_nav}), 0.004988
+    )
     assert got["comparable"] and got["days"] == len(days) - 1
     assert got["cum_log_diff"] == pytest.approx(0.0, abs=1e-12)
     assert got["paper_cum_log"] == pytest.approx(
-        math.log(journal_nav.iloc[-1] / journal_nav.iloc[0]))
+        math.log(journal_nav.iloc[-1] / journal_nav.iloc[0])
+    )
     assert got["alert"] is False
     # 每天多让 0.06%：漂移按天累积，起点那天没有「前一天」，所以是 20 天而不是 21 天
     drift = pd.Series(np.power(1.0006, np.arange(len(days))), index=days)
     off = fw.replay_divergence(
-        pd.DataFrame({"journal": journal_nav, "replay": journal_nav * drift}), 0.004988)
+        pd.DataFrame({"journal": journal_nav, "replay": journal_nav * drift}), 0.004988
+    )
     assert off["cum_log_diff"] == pytest.approx(-math.log(1.0006) * (len(days) - 1), rel=1e-6)
     assert off["alert"] is True and "已超过容差" in off["message"]
 
@@ -782,8 +854,9 @@ def _run_account(name: str, day: pd.Timestamp):
     from quant.execution.ticket import load_risk
     from quant.paper import daily
 
-    return daily.run_account(name, day.date(), load_risk(), [],
-                             controls=control.Controls(report=False))
+    return daily.run_account(
+        name, day.date(), load_risk(), [], controls=control.Controls(report=False)
+    )
 
 
 def _journal_days(name: str) -> list[pd.Timestamp]:
@@ -903,7 +976,9 @@ def test_inference_cli_lists_grids_and_refuses_a_short_matrix(project):
     head = f"{matrix.index[57]:%Y-%m-%d}"
     short = _invoke(["inference", "--grid", label, "--end", head])
     assert short.exit_code == 1 and "不到 60 个交易日" in short.output
-    reversed_ = _invoke(["inference", "--grid", label, "--start", "2026-06-01", "--end", "2026-01-06"])
+    reversed_ = _invoke(
+        ["inference", "--grid", label, "--start", "2026-06-01", "--end", "2026-01-06"]
+    )
     assert reversed_.exit_code == 1 and "结束日期早于起始日期" in reversed_.output
     assert list(paths.runs_dir().glob("inference_*")) == []  # 拒绝时不产出目录
 
@@ -922,8 +997,18 @@ def test_inference_cli_refuses_the_sealed_window_then_matches_the_library(projec
     assert half.exit_code == 1 and "--note" in half.output
     assert rp.read_trials() == []
 
-    ok = _invoke(["inference", "--grid", label, "--chosen", chosen, "--unseal",
-                  "--note", "验收：只为确认命令能跑"])
+    ok = _invoke(
+        [
+            "inference",
+            "--grid",
+            label,
+            "--chosen",
+            chosen,
+            "--unseal",
+            "--note",
+            "验收：只为确认命令能跑",
+        ]
+    )
     assert ok.exit_code == 0, ok.output
     assert "这个结论有多可信" in ok.output and "推断报告" in ok.output
 
@@ -942,15 +1027,34 @@ def test_inference_cli_refuses_the_sealed_window_then_matches_the_library(projec
     # 与库层直接跑一遍对照：基准、时段、设定全部取自 config
     from quant.config import load_universe
     from quant.market import MarketData
+    from quant.research import inference as inf_module
 
     universe = load_universe()
     settings = rp.load_protocol().inference
     market = MarketData.load(universe, until=matrix.index.max())
     bench = settings.benchmark_returns(market, universe, matrix.index.min(), matrix.index.max())
-    mine = json.loads(ir.to_json(ir.analyse(
-        matrix, chosen=chosen, bench=bench, n_trials_total=0,
-        pbo_splits=list(settings.pbo_S), walk_W=settings.walk_W, walk_H=settings.walk_H,
-        bootstrap_B=settings.bootstrap_B, seed=settings.seed, grid_label=label)))
+    # 计算 sr_floor（与 CLI 同一口径）
+    col = matrix[chosen].to_numpy(float)
+    mom = inf_module.moments(col)
+    sharpe_annual = mom["SR"] * math.sqrt(244)
+    sr_floor = ir.compute_sr_floor(sharpe_annual, rp.load_protocol().min_sharpe_ratio_vs_design)
+    mine = json.loads(
+        ir.to_json(
+            ir.analyse(
+                matrix,
+                chosen=chosen,
+                bench=bench,
+                n_trials_total=0,
+                sr_floor=sr_floor,
+                pbo_splits=list(settings.pbo_S),
+                walk_W=settings.walk_W,
+                walk_H=settings.walk_H,
+                bootstrap_B=settings.bootstrap_B,
+                seed=settings.seed,
+                grid_label=label,
+            )
+        )
+    )
     theirs = payload["result"]
     assert theirs["input"] == mine["input"]
     assert theirs["summary"] == mine["summary"]
@@ -990,9 +1094,17 @@ def test_unseal_always_costs_a_written_reason(project):
 
     # 库层入口同样要留痕：不写理由就停，一次回测都不许跑
     with pytest.raises(ValueError, match="--note"):
-        rp.run_trial(project[0], load_universe(), load_costs(), protocol,
-                     {"lookback": 20, "top_k": 1}, sealed - pd.Timedelta(days=90), sealed,
-                     label="绕过尝试", unseal=True)
+        rp.run_trial(
+            project[0],
+            load_universe(),
+            load_costs(),
+            protocol,
+            {"lookback": 20, "top_k": 1},
+            sealed - pd.Timedelta(days=90),
+            sealed,
+            label="绕过尝试",
+            unseal=True,
+        )
     assert rp.read_trials() == []
 
     refused = _invoke(["backtest", "--end", "2024-06-03"])
@@ -1021,18 +1133,29 @@ def test_study_grid_table_dumps_a_matrix_the_report_can_read(home, monkeypatch):
     bars = {}
     for i, symbol in enumerate(symbols):
         close = np.round(2.0 * np.exp(np.cumsum(rng.normal(0.0004 * (i + 1), 0.011, len(days)))), 3)
-        bars[symbol] = pd.DataFrame({"open": close, "high": close * 1.01, "low": close * 0.99,
-                                     "close": close, "volume": 1e9}, index=days)
+        bars[symbol] = pd.DataFrame(
+            {
+                "open": close,
+                "high": close * 1.01,
+                "low": close * 0.99,
+                "close": close,
+                "volume": 1e9,
+            },
+            index=days,
+        )
     market = make_market(bars, {}, days)
     protocol = rp.load_protocol()
-    cells = [{"lookback": 20, "top_k": 1},
-             {"lookback": 40, "top_k": 2, "frequency": "monthly"},
-             {"lookback": 60, "top_k": 2, "weighting": "inverse_vol"}]
+    cells = [
+        {"lookback": 20, "top_k": 1},
+        {"lookback": 40, "top_k": 2, "frequency": "monthly"},
+        {"lookback": 60, "top_k": 2, "weighting": "inverse_vol"},
+    ]
     monkeypatch.setattr(rp, "grid", lambda _p: cells)
     span = (pd.Timestamp("2017-07-03"), pd.Timestamp("2018-12-31"))
 
-    table, keys = study._grid_table(market, universe, make_costs(), protocol, span,
-                                    "测试网格", dump="design")
+    table, keys = study._grid_table(
+        market, universe, make_costs(), protocol, span, "测试网格", dump="design"
+    )
     assert len(table) == 3 and len(keys) == 3
     assert set(keys) == {gs.key_of(strategies.normalise(universe.symbols, cell)) for cell in cells}
     matrix = gs.load("design")
@@ -1049,8 +1172,12 @@ def test_study_grid_table_dumps_a_matrix_the_report_can_read(home, monkeypatch):
     assert meta["columns"][matrix.columns[0]] == strategies.normalise(universe.symbols, cells[0])
     assert gs.list_grids() == ["design"]
 
-    got = ir.analyse(matrix, chosen=matrix.columns[0],
-                     bench=pd.Series(matrix.iloc[:, 1].to_numpy(), index=matrix.index), **FAST)
+    got = ir.analyse(
+        matrix,
+        chosen=matrix.columns[0],
+        bench=pd.Series(matrix.iloc[:, 1].to_numpy(), index=matrix.index),
+        **FAST,
+    )
     blocks = {b.key: b for b in got["blocks"]}
     assert blocks["single"].usable and blocks["trials"].usable and blocks["pbo"].usable
     # 试验日志里每一次都记了参数，与矩阵列一一对应

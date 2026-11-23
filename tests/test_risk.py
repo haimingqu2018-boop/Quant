@@ -84,7 +84,9 @@ def test_max_weight_caps_and_leaves_the_rest_in_cash():
     universe = _classed_universe({"A": "x", "B": "y"})
     weights, steps = ro.apply({"A": 0.7, "B": 0.3}, view, universe, ro.Overlay(max_weight=0.4))
     assert weights == {"A": 0.4, "B": 0.3}  # 不把多出来的 0.3 分给 B
-    assert steps == [{"rule": "max_weight", "limit": 0.4, "symbols": {"A": 0.7}}]
+    assert steps == [
+        {"rule": "max_weight", "limit": 0.4, "symbols": {"A": {"from": 0.7, "to": 0.4}}}
+    ]
 
 
 def test_class_cap_scales_members_of_the_class_proportionally():
@@ -95,7 +97,9 @@ def test_class_cap_scales_members_of_the_class_proportionally():
     )
     # 股票合计 0.8 → 0.4：A 0.25、B 0.15；债券 0.2 不动
     assert weights == pytest.approx({"A": 0.25, "B": 0.15, "C": 0.2})
-    assert steps == [{"rule": "class_cap", "limit": 0.4, "classes": {"股票": 0.8}}]
+    assert steps == [
+        {"rule": "class_cap", "limit": 0.4, "classes": {"股票": {"from": 0.8, "to": 0.4}}}
+    ]
 
 
 def test_vol_target_scales_down_to_the_target_and_never_up():
@@ -115,15 +119,15 @@ def test_vol_target_scales_down_to_the_target_and_never_up():
     assert steps[0]["rule"] == "vol_target" and steps[0]["scale"] == pytest.approx(
         0.08 / sigma, abs=1e-6
     )
-    # 波动低于目标时不加仓
-    assert ro.apply({"A": 0.4}, view, universe, ro.Overlay(vol_target=0.08, vol_lookback=20)) == (
-        {"A": 0.4},
-        [],
-    )
-    assert ro.apply({"B": 1.0}, view, universe, ro.Overlay(vol_target=0.08, vol_lookback=20)) == (
-        {"B": 1.0},
-        [],
-    )
+    # 波动低于目标时不加仓，但这条规则也要留下记录（评审 F3：「估出来低于目标」和
+    # 「根本没估出来、原样放行」必须在报告里区分得开）
+    kept, steps = ro.apply({"A": 0.4}, view, universe, ro.Overlay(vol_target=0.08, vol_lookback=20))
+    assert kept == {"A": 0.4}
+    assert [s["rule"] for s in steps] == ["vol_target"] and steps[0]["scale"] == 1.0
+    assert "不高于目标" in steps[0]["note"]
+    cash_only, steps = ro.apply({"B": 1.0}, view, universe, ro.Overlay(vol_target=0.08, vol_lookback=20))  # fmt: skip
+    assert cash_only == {"B": 1.0}
+    assert steps[0]["scale"] == 1.0 and "σ=0" in steps[0]["note"]
 
 
 def test_vol_target_uses_the_covariance_of_the_portfolio():
@@ -134,7 +138,8 @@ def test_vol_target_uses_the_covariance_of_the_portfolio():
     universe = _classed_universe({"A": "x", "B": "y"})
     overlay = ro.Overlay(vol_target=0.05, vol_lookback=20)
     assert ro.portfolio_volatility({"A": 0.5, "B": 0.5}, view, 20) < 0.001
-    assert ro.apply({"A": 0.5, "B": 0.5}, view, universe, overlay) == ({"A": 0.5, "B": 0.5}, [])
+    weights, steps = ro.apply({"A": 0.5, "B": 0.5}, view, universe, overlay)
+    assert weights == {"A": 0.5, "B": 0.5} and steps[0]["scale"] == 1.0
     assert ro.apply({"A": 1.0}, view, universe, overlay)[0]["A"] < 0.4
 
 
@@ -245,6 +250,10 @@ def test_account_with_overlay_matches_backtest_replays_and_resumes(quant_home):
     assert all("risk_state" in e["state"] for e in journal)
     # 任何一天的目标权重都没有超过策略原本给的
     for note, entry in ((e["record"]["risk"], e) for e in journal if e["record"]["risk"]):
+        if entry["record"]["signal"] is None:
+            # 档位放宽的那一天不出单（非信号日不加仓），只留一条说明
+            assert note["trigger"] == "drawdown_pending"
+            continue
         assert all(
             w <= note["raw"].get(s, 0.0) + 1e-6 for s, w in entry["record"]["signal"].items()
         )
@@ -307,7 +316,15 @@ def test_daily_drawdown_check_cuts_between_signals_and_never_adds(quant_home):
     assert {o.side for o in first.orders} == {"sell"}
     # 第二次：系数从 0.5 到 0，全部清掉
     assert second.signal == {} and all(o.close_position for o in second.orders)
-    assert account.positions == {} and account.risk_state["scale"] == 0.0
+    assert account.positions == {}
+    # 清仓后净值不再变化，最高点 100 个交易日没被刷新 → 按规格重新起算，这一档的系数回到 1.0。
+    # 非信号日不加仓，所以账上仍然是空仓，但状态里的系数必须跟着新规则走，否则下一次回撤
+    # 拿旧的 0.0 当基准，该减的仓反而减不掉（评审 F7）
+    assert account.risk_state["scale"] == 1.0
+    pending = [r for r in records if r.risk and r.risk["trigger"] == "drawdown_pending"]
+    assert len(pending) == 1 and pending[0].signal is None and not pending[0].orders
+    assert pending[0].risk["steps"][0]["rule"] == "drawdown_pending"
+    assert pending[0].risk["steps"][0]["applied_scale"] == 0.0
     # 全程没有任何买入发生在减仓之后
     after = [f for r in records if r.date > first.date for f in r.fills]
     assert after and all(f.side == "sell" for f in after)
@@ -367,10 +384,17 @@ def test_var_and_es_by_hand():
     assert risk_metrics.historical_var_es({"A": 0.5}, view, 20, 0.90) == pytest.approx(
         (0.02, 0.0225)
     )
-    # 95%：floor(20 × 0.05) = 1 天
+    # 95%：ceil(20 × 0.05) = 1 天
     assert risk_metrics.historical_var_es({"A": 1.0}, view, 20, 0.95) == pytest.approx((0.05, 0.05))
-    assert risk_metrics.historical_var_es({"A": 1.0}, view, 21, 0.95) is None  # 只有 20 个日收益
+    # 只有 20 个日收益，凑不满 21 天的窗口 → 算不出来，返回 (None, None) 而不是 0
+    assert risk_metrics.historical_var_es({"A": 1.0}, view, 21, 0.95) == (None, None)
     assert risk_metrics.historical_var_es({}, view, 20) == (0.0, 0.0)
+    # 尾部天数：不少于要求的比例，且样本撑不起这个置信度时明确算不出来（评审 F12）
+    assert [risk_metrics.tail_coverage(n, 0.95) for n in (19, 20, 21, 40, 41)] == [
+        None, 1, 2, 2, 3
+    ]  # fmt: skip
+    assert risk_metrics.tail_coverage(20, 0.90) == 2  # 20 × 0.1 的二进制是 1.999…，先取整再 ceil
+    assert risk_metrics.tail_coverage(0, 0.95) is None
 
 
 def test_correlation_concentration_and_snapshot():

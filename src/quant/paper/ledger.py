@@ -251,10 +251,35 @@ def append_journal(name: str, entry: dict) -> None:
         os.fsync(handle.fileno())  # 断电时要么整行都在、要么完全没有
 
 
+def check_risk_state(
+    name: str, account: Account, timeline: list[tuple[str, AccountConfig]]
+) -> None:
+    """规则在「已经处理过的那一天」就是开着的，状态里却没有 risk_state —— 那不是「刚启用」，是丢了。
+
+    空状态只有一个合法来源：启用规则那天还没按它定过仓，`update_drawdown` 从当天净值起算。
+    日志里少掉这一个键会让回撤起算点悄悄回到今天的净值：历史高点没了、档位全部失效，
+    事后从日志上看不出来（评审 F6）。检查放在这一层而不是 `Account.from_dict`，
+    因为只有这里同时看得见「账户状态」和「当天生效的 risk 配置」——
+    不看配置就分不清「这个账户从不用回撤规则」和「状态丢了」。
+    """
+    if account.last_day is None or account.risk_state:
+        return
+    config = config_on(timeline, account.last_day)
+    if not config.build_overlay().uses_drawdown:
+        return
+    raise ValueError(
+        f"账户 {name} 的状态残缺：{account.last_day} 那天回撤规则是开着的，"
+        "但 risk_state 整段不见了。整段缺失等于把回撤起算点重置成下一次运行的净值，"
+        "高点会丢失、档位会失效。要么把状态补回来，要么先关掉规则跑一天再打开（明确地重新起算）。"
+    )
+
+
 def load_account(name: str, config: AccountConfig | None = None) -> Account:
     entries = read_journal(name)
     if entries:
-        return Account.from_dict(entries[-1]["state"])
+        account = Account.from_dict(entries[-1]["state"])
+        check_risk_state(name, account, config_timeline(name))
+        return account
     return Account.open((config or load_config(name)).initial_cash)
 
 
@@ -470,6 +495,7 @@ def verify(name: str, market: MarketData, limit: int = 10) -> list[Mismatch]:
     mark = rebase_point(name)
     if mark is not None:
         account = Account.from_dict(mark["state"])
+        check_risk_state(name, account, timeline)
         entries = [e for e in entries if e["date"] > mark["date"]]
     else:
         account = Account.open(config.initial_cash)
@@ -511,6 +537,7 @@ def replay_nav(name: str, market: MarketData) -> pd.DataFrame:
     mark = rebase_point(name)
     if mark is not None:
         account = Account.from_dict(mark["state"])
+        check_risk_state(name, account, timeline)
         entries = [e for e in entries if e["date"] > mark["date"]]
     else:
         account = Account.open(timeline[0][1].initial_cash)

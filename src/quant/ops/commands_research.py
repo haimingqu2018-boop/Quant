@@ -22,7 +22,7 @@ def register(app: typer.Typer) -> None:
         """跑完整的研究流程（设计期选参、验证期检验、敏感性分析）并生成 HTML 报告。"""
         from quant.research.study import run_study
 
-        if unseal_holdout and not note:
+        if unseal_holdout and not (note or "").strip():
             raise typer.BadParameter("解除封存期时请用 --note 写明原因")
         folder = run_study(unseal_holdout, note)
         console.print(f"研究报告：{folder / 'report.html'}", highlight=False)

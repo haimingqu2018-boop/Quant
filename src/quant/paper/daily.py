@@ -205,16 +205,21 @@ def run_account(
     if not result.mismatches and not result.halted and not result.skipped:
         try:
             result.tracking = forward.daily_tracking(
-                name, market=market, switches=switches.step_flags())
+                name, market=market, switches=switches.step_flags()
+            )
         except Exception as exc:  # noqa: BLE001 跟踪算不出来只说明它自己
-            result.tracking = {"registered": None,
-                                "headline": f"前向跟踪没算成：{type(exc).__name__}: {exc}"}
+            result.tracking = {
+                "registered": None,
+                "headline": f"前向跟踪没算成：{type(exc).__name__}: {exc}",
+            }
         line = result.tracking.get("headline") or result.tracking.get("message") or ""
         if line:
             result.notices.append(line)
         replay = result.tracking.get("replay") or {}
         if replay.get("alert"):
             result.notices.append(f"重放偏离超容差：{replay.get('message')}"[:400])
+        elif not replay.get("comparable", True):
+            result.notices.append(f"重放偏离比不了：{replay.get('message')}"[:400])
     if controls.report:
         result.report = report.build_report(
             name, market, problems=problems, mismatches=result.mismatches,

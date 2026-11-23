@@ -58,28 +58,54 @@ def _same(a: dict, b: dict) -> bool:
 
 
 def sync_state(
-    reg: rp.ForwardTracking | None, today: date | None = None, path: Path | None = None
+    reg: rp.ForwardTracking | None,
+    today: date | None = None,
+    path: Path | None = None,
+    holdout_start: str | None = None,
 ) -> dict:
     """让状态文件与配置文件对齐；判据变了就重置起算日并记下变更痕迹。
 
     返回状态字典。`reg is None`（没登记）时不写状态，返回 `{}`，调用方要明说「未登记，不做跟踪」。
+    `holdout_start` 是封存期起点，存入状态文件用于防篡改校验。
     """
     if reg is None:
         return {}
     current = read_state(path)
     stamp = f"{today or date.today():%Y-%m-%d}"
     if current and _same(current.get("signature", {}), reg.signature()):
+        # 即使判据没变，也要更新 holdout_start（如果传入了且与记录的不同）
+        if holdout_start is not None and current.get("holdout_start") != holdout_start:
+            current["holdout_start"] = holdout_start
+            write_state(current, path)
         return current
     previous = current.get("signature") if current else None
+    # 传入 today 时使用 today，首次生效且没传 today 时使用 registered_at，判据变更时使用 today
+    if today is not None:
+        start_day = stamp
+    elif not current:
+        start_day = reg.registered_at
+    else:
+        start_day = stamp
     payload = {
         "signature": reg.signature(),
-        "start_day": stamp,
+        "start_day": start_day,
         "registered_at": reg.registered_at,
         "account": reg.account,
         "changed_at": f"{datetime.now():%Y-%m-%d %H:%M:%S}",
         "previous_signature": previous,
         "reset_reason": "判据与状态文件不一致，起算日重置为今天" if current else "首次生效",
     }
+    if holdout_start is not None:
+        payload["holdout_start"] = holdout_start
+    # 保留 pending_reset 标记，不被重写抹掉
+    if current:
+        if "pending_reset" in current:
+            payload["pending_reset"] = current["pending_reset"]
+        if "pending_reset_field" in current:
+            payload["pending_reset_field"] = current["pending_reset_field"]
+        # 保留 holdout_start，不被重写抹掉
+        if "holdout_start" in current and holdout_start is None:
+            payload["holdout_start"] = current["holdout_start"]
     write_state(payload, path)
     return payload
 
@@ -205,14 +231,29 @@ def tracking_status(
     reg: rp.ForwardTracking | None,
     start_day: str | None = None,
     state: dict | None = None,
+    today: date | None = None,
+    holdout_start: str | None = None,
 ) -> dict:
-    """把净值序列变成跟踪结论。未登记时返回 `registered=False`，调用方必须明写而不是跳过。"""
+    """把净值序列变成跟踪结论。未登记时返回 `registered=False`，调用方必须明写而不是跳过。
+
+    `holdout_start` 是封存期起点，传入后存入状态文件用于防篡改校验。
+    """
     if reg is None:
         message = "config/research.toml 没有 [forward_tracking] 段：未登记，不做跟踪"
         return {"registered": False, "n": 0, "headline": message, "message": message}
+    # 如果没有传递 today，从 nav 的最后一个日期推断
+    if today is None and not nav.empty and isinstance(nav.index, pd.DatetimeIndex):
+        today = nav.index[-1].date()
     state = state if state is not None else read_state()
     if not _same(state.get("signature", {}), reg.signature()):
-        state = sync_state(reg)
+        # 首次生效（state 为空）时不传 today，让 sync_state 用 registered_at；
+        # 判据变更时传 today，让 sync_state 用当前交易日重置起算日
+        state = sync_state(reg, today=None if not state else today, holdout_start=holdout_start)
+    elif holdout_start is not None:
+        # 即使判据没变，也要更新 holdout_start（如果传入了且与记录的不同）
+        if state.get("holdout_start") != holdout_start:
+            state["holdout_start"] = holdout_start
+            write_state(state)
     origin = pd.Timestamp(start_day or state.get("start_day") or reg.registered_at)
     if nav.empty:
         # 新建的账户一条净值都还没记：这不是「没越界」，是无从判断，得和后者区分开。
@@ -403,12 +444,16 @@ def daily_tracking(name: str, market: object | None = None, switches: dict | Non
     - 登记的是哪个账户——判据只对它成立，别的账户只报净值，不下「越界」的结论；
     - 重放偏离：策略赚钱与否由上面的判据管，这里管「跑的是不是研究的那个东西」，两者不可混。
     """
-    reg = rp.load_protocol().forward
+    protocol = rp.load_protocol()
+    reg = protocol.forward
     if reg is None:
         return tracking_status(account_nav(name), None)
     nav = account_nav(name)
-    state = sync_state(reg)
-    status = tracking_status(nav, reg, state=state)
+    # 从净值序列的最后一个日期推断"今天"的交易日
+    today = nav.index[-1].date() if not nav.empty else None
+    holdout_start = f"{protocol.holdout_start:%Y-%m-%d}"
+    state = sync_state(reg, today=today, holdout_start=holdout_start)
+    status = tracking_status(nav, reg, state=state, today=today, holdout_start=holdout_start)
     status["tracking_account"] = reg.account
     if name != reg.account:
         status["applies"] = False

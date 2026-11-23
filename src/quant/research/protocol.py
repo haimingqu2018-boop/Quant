@@ -125,12 +125,29 @@ class Protocol:
         return self.periods[name]
 
     def check_sealed(self, end: pd.Timestamp, unseal: bool, note: str = "") -> None:
-        """封存期的两道门：不看要拦住，看了要留原因。
+        """封存期的门：不看要拦住，看了要留原因，配置被篡改时要检测。
 
         理由必填这件事放在这里而不是各条命令里各写一遍，是因为 `--unseal` 的含义只有一句：
         「我要读封存期里的数据」。只有结束日期真落进封存期时才算数——设计期、验证期的回测
         带着 `--unseal` 但没碰到封存数据，不该被这条规则拦住。
+
+        防篡改：封存期起点被记录在状态文件里，配置被修改时会检测到。
         """
+        # 防篡改校验：比对配置里的 holdout_start 与状态文件里记录的
+        from quant.research import forward
+
+        state = forward.read_state()
+        if state and "holdout_start" in state:
+            registered_holdout = state["holdout_start"]
+            current_holdout = f"{self.holdout_start:%Y-%m-%d}"
+            if registered_holdout != current_holdout:
+                raise HoldoutSealed(
+                    f"封存期起点被改动：配置里是 {current_holdout}，"
+                    f"但状态文件记录的是 {registered_holdout}。"
+                    "封存期起点不能中途修改，这会破坏研究的可重复性。"
+                    "如需调整，请删除 research/forward_tracking.json 后重新初始化。"
+                )
+
         if end < self.holdout_start:
             return
         if not unseal:
@@ -331,7 +348,17 @@ def equal_weight_index(
     prices = market.view(end).adjusted_close(symbols)
     returns = prices.pct_change(fill_method=None)
     window = returns[(returns.index >= start) & (returns.index <= end)]
-    daily = window.mean(axis=1, skipna=True).fillna(0.0)
+    # 检查是否有全天所有标的都没数据的日子
+    all_missing = window.isna().all(axis=1)
+    if all_missing.any():
+        missing_days = all_missing[all_missing].index
+        raise ValueError(
+            f"有 {len(missing_days)} 天没有任何标的的行情，基准算不了："
+            f"{missing_days[:5].strftime('%Y-%m-%d').tolist()}"
+            f"{'...' if len(missing_days) > 5 else ''}。"
+            "缺数据不能粉饰成 0% 收益，请检查数据源或调整时段。"
+        )
+    daily = window.mean(axis=1, skipna=True)
     nav = (1 + daily).cumprod()
     return pd.concat([pd.Series([1.0], index=[start - pd.Timedelta(days=1)]), nav])
 

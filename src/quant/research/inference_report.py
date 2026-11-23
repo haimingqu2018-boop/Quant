@@ -40,9 +40,8 @@ class Block:
     note: str = ""
 
     def fail(self, exc: Exception, hint: str = "") -> Block:
-        self.status = (
-            "insufficient" if isinstance(exc, (inf.NotEnoughData, ValueError)) else "error"
-        )
+        # NotEnoughData 是数据不足；其他 ValueError 是参数错误，归为计算失败
+        self.status = "insufficient" if isinstance(exc, inf.NotEnoughData) else "error"
         self.rows = [(STATUS_LABEL[self.status], f"{exc}")]
         self.raw = {"reason": str(exc), "kind": type(exc).__name__}
         if hint:
@@ -147,7 +146,7 @@ def block_single(series: pd.Series, chosen_label: str, sr_floor: float = 0.0) ->
             (
                 "Lo 的 η(q)（自相关把有效样本缩了多少）",
                 f"{_num(lo['eta'], 1)}（滞后 1 阶自相关 {_num(lo['lag1'], 3)}，"
-                f"{'显著' if lo['lag1_sig'] else '不显著'}）",
+                f"{'显著' if abs(lo['lag1']) > lo['lag1_sig'] else '不显著'}）",
             )
         )
         psr0 = inf.psr(sr, t, mom["skew"], mom["kurt"], 0.0)
@@ -359,7 +358,15 @@ def block_rc(grid: pd.DataFrame, bench: pd.Series, B: int, seed: int) -> Block:
     )
 
     def run():
-        joined = pd.concat([grid, bench.rename("__bench__")], axis=1).dropna()
+        joined = pd.concat([grid, bench.rename("__bench__")], axis=1)
+        # 检查日期对齐：基准与网格的日期必须完全一致，不能静默丢弃不匹配的行
+        if joined.isna().any().any():
+            missing_grid = joined[joined.columns[:-1]].isna().any().sum()
+            missing_bench = joined["__bench__"].isna().sum()
+            raise ValueError(
+                f"基准与网格日期不对齐：网格缺 {missing_grid} 天，基准缺 {missing_bench} 天。"
+                "RC 检验要求基准与网格的交易日完全一致，不能静默丢弃不匹配的行"
+            )
         array = joined[grid.columns].to_numpy(float)
         curve = joined["__bench__"].to_numpy(float)
         length = inf.block_length(curve)["b"]
@@ -371,6 +378,7 @@ def block_rc(grid: pd.DataFrame, bench: pd.Series, B: int, seed: int) -> Block:
             "naive_best": naive,
             "best_column": names[got["best"]],
             "block_length": length,
+            "n": len(joined),
         }
         block.rows.append(("统计量最大的配置", names[got["best"]]))
         block.rows.append(
@@ -522,7 +530,8 @@ def analyse(grid: pd.DataFrame, chosen: str | None = None, bench: pd.Series | No
         "summary": {
             "blocks": len(blocks),
             "usable": usable,
-            "insufficient": [b.key for b in blocks if not b.usable],
+            "insufficient": [b.key for b in blocks if b.status == "insufficient"],
+            "error": [b.key for b in blocks if b.status == "error"],
         },
     }
 

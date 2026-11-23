@@ -251,9 +251,17 @@ def test_every_trial_is_logged_including_holdout_flag(quant_home):
     with pytest.raises(rp.HoldoutSealed):
         rp.run_trial(*args, days[10], pd.Timestamp("2026-05-29"), label="想偷看")
     with pytest.raises(ValueError, match="--note"):
-        rp.run_trial(*args, days[10], pd.Timestamp("2026-05-29"), label="解了封没写理由", unseal=True)
-    rp.run_trial(*args, days[10], pd.Timestamp("2026-05-29"), label="正式解封", unseal=True,
-                 note="定稿后的唯一一次验收")
+        rp.run_trial(
+            *args, days[10], pd.Timestamp("2026-05-29"), label="解了封没写理由", unseal=True
+        )
+    rp.run_trial(
+        *args,
+        days[10],
+        pd.Timestamp("2026-05-29"),
+        label="正式解封",
+        unseal=True,
+        note="定稿后的唯一一次验收",
+    )
     trials = rp.read_trials()
     assert [(t["label"], t["holdout"]) for t in trials] == [("第一次", False), ("正式解封", True)]
     assert trials[0]["params"] == {"lookback": 5, "top_k": 1}

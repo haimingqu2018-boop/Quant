@@ -200,12 +200,10 @@ def psr(sr: float, T: int, skew: float, kurt: float, sr0: float = 0.0) -> float:
     """U3 §2a：真实夏普大于 `sr0` 的把握。`sr`、`sr0` 都用**每期**值。
 
     它只回答抽样误差，不管这个夏普是不是从很多次尝试里挑出来的——那是 `dsr` 的事。
-    `sr ≤ sr0` 时返回 0（论文的定义里 PSR 只在 `SR > SR*` 时有内容）。
+    定义式对 SR < SR* 照样成立，只是值很小（Φ(负数)）。不再短路成 0，保留完整信息。
     """
     if T < 3:
         raise NotEnoughData(f"PSR 需要至少 3 个观测，给了 {T}")
-    if sr <= sr0:
-        return 0.0
     shape = shape_term(sr, skew, kurt)
     if shape <= 0:
         raise NotEnoughData(f"PSR 根号内是 {shape:.6g} ≤ 0，不取绝对值硬算")
@@ -278,9 +276,25 @@ def effective_trials(corr: npt.ArrayLike, share: float = 0.95) -> dict:
     c = np.asarray(corr, dtype=float)
     if c.ndim != 2 or c.shape[0] != c.shape[1] or c.shape[0] < 2:
         raise NotEnoughData(f"相关矩阵是 {c.shape}，至少 2×2")
+    # 检查 NaN 值
+    if np.isnan(c).any():
+        raise NotEnoughData("相关矩阵里有 NaN 值，无法计算有效试验数")
+    # 检查对角线是否为 1（相关矩阵的基本要求）
+    if not np.allclose(np.diag(c), 1.0):
+        raise ValueError("相关矩阵的对角线必须为 1")
+    # 检查对称性
+    if not np.allclose(c, c.T):
+        raise ValueError("相关矩阵必须对称")
     M = c.shape[0]
     rho = float(c[~np.eye(M, dtype=bool)].mean())
-    lam = np.clip(np.linalg.eigvalsh((c + c.T) / 2.0)[::-1], 0.0, None)
+    # 检查矩阵是否正定（特征值是否都非负）
+    eigenvalues = np.linalg.eigvalsh((c + c.T) / 2.0)
+    if (eigenvalues < -1e-10).any():
+        raise ValueError(
+            f"相关矩阵不是半正定矩阵：最小特征值 {eigenvalues.min():.6g} < 0。"
+            "这通常意味着输入的不是合法的相关矩阵"
+        )
+    lam = np.clip(eigenvalues[::-1], 0.0, None)
     total = float(lam.sum())
     if total <= 0:
         raise NotEnoughData("相关矩阵的特征值合计为 0")
@@ -344,10 +358,10 @@ def max_pbo_S() -> int:
     return S
 
 
-def pbo_cscv(returns: npt.ArrayLike, S: int = 16) -> dict:
+def pbo_cscv(returns: npt.ArrayLike, S: int = 16, select: callable | None = None) -> dict:
     """U3 §4：回测过拟合概率（CSCV）。
 
-    问的是「一半数据上选出来的最优配置，在另一半数据上排到中位数以下的频率」。
+    问的是「一半数据上选出来的出来的最优配置，在另一半数据上排到中位数以下的频率」。
     它评价的是**选参这个过程**，不是策略赚不赚钱。指标用每期夏普（`ddof=1`）。
 
     - `T` 不能被 `S` 整除时丢掉**最早**的 `T mod S` 行（pypbo 的做法）。
@@ -357,6 +371,8 @@ def pbo_cscv(returns: npt.ArrayLike, S: int = 16) -> dict:
       只在 N 为奇数（且无并列）时与 `< 0` 有差别；本文取 `≤ 0`，同时返回 `< 0` 的值。
     - 可靠性：`C(S, S/2)` 个 logit 来自同一份数据的重排，高度相关，**不能**把它们当独立样本算 PBO 的抽样误差。
       N 只有 14 时，PBO 的模拟标准差约 0.21（见 U3 §4 的可靠性模拟），所以 0.4 与 0.6 的差别说明不了什么。
+    - `select` 参数：可选的选参规则函数，输入训练集收益矩阵，输出最优列的索引。
+      默认使用每期夏普 argmax。项目真实规则（如平滑选参）可通过此参数注入。
     """
     m = _matrix(returns)
     T, N = m.shape
@@ -388,12 +404,16 @@ def pbo_cscv(returns: npt.ArrayLike, S: int = 16) -> dict:
             raise NotEnoughData(f"第 {bad} 列在这段样本里没有波动，样本内/外夏普无法排序")
         return a.mean(axis=0) / sd
 
+    # 默认选参规则：每期夏普 argmax
+    if select is None:
+        select = lambda train: int(per_column_sharpe(train).argmax())
+
     lam, picks, ranks, out_negative = [], [], [], 0
     for chosen in combos:
         sel = set(chosen)
         train = np.vstack([c for i, c in enumerate(chunks) if i in sel])
         test = np.vstack([c for i, c in enumerate(chunks) if i not in sel])
-        best = int(per_column_sharpe(train).argmax())
+        best = select(train)
         picks.append(best)
         out_sr = per_column_sharpe(test)
         rank = rank_average(out_sr, best)
@@ -428,16 +448,17 @@ def block_length(r: npt.ArrayLike, floor_b: float = 5.0, cap: float = 10.0) -> d
     """U3 §5 的平均块长规则【自推，建立在 Politis & White 2004 与 Patton–Politis–White 2009 之上】。
 
     `b_AR1(ρ, T) = (2|ρ| / (1 − ρ²))^(2/3) · T^(1/3)`；
-    `b = min(max(b_AR1(ρ1(r), T), b_AR1(ρ1(|r|), T), floor_b), T / cap)`。
+    `b = max(floor_b, min(max(b_AR1(ρ1(r), T), b_AR1(ρ1(|r|), T)), T / cap))`。
     对 `|r|` 也算一遍：日收益本身几乎不自相关，但波动有聚集，而回撤与夏普的误差对波动聚集敏感。
-    下限 5 对应一个周调仓周期；上限 `T/10` 防止块太长。报告时另用 `b/2` 与 `2b` 各算一遍。
+    下限 5 对应一个周调仓周期；上限 `T/10` 防止块太长。下限优先于上限：短样本恰恰最需要「至少一周一个块」。
+    报告时另用 `b/2` 与 `2b` 各算一遍。
     """
     a = _clean(r, "收益序列（块长）")
     T = a.size
     rho_ret = float(acf(a, 1)[0])
     rho_abs = float(acf(np.abs(a), 1)[0])
     b_ret, b_abs = b_ar1(rho_ret, T), b_ar1(rho_abs, T)
-    return {"b": min(max(b_ret, b_abs, floor_b), T / cap), "b_from_returns": b_ret,
+    return {"b": max(floor_b, min(max(b_ret, b_abs), T / cap)), "b_from_returns": b_ret,
             "b_from_abs": b_abs, "rho_returns": rho_ret, "rho_abs": rho_abs,
             "T": int(T)}  # fmt: skip
 
@@ -500,8 +521,8 @@ def stationary_bootstrap(
     if b is None:
         b = block_length(a)["b"]
     b = float(b)
-    if not 1.0 <= b <= T:
-        raise ValueError(f"平均块长 b 要在 1 与样本长度 {T} 之间，给了 {b}")
+    if not 5.0 <= b <= T:
+        raise ValueError(f"平均块长 b 要在 5（一周调仓周期）与样本长度 {T} 之间，给了 {b}")
     if B < 10:
         raise ValueError(f"重复次数 B 至少 10，给了 {B}")
     p = 1.0 / b
@@ -530,13 +551,18 @@ def stationary_bootstrap(
 
 
 def walk_forward(
-    returns: npt.ArrayLike, W: int, H: int, mode: str = "anchored", q: int = PERIODS_PER_YEAR
+    returns: npt.ArrayLike,
+    W: int,
+    H: int,
+    mode: str = "anchored",
+    q: int = PERIODS_PER_YEAR,
+    select: callable | None = None,
 ) -> dict:
-    """U3 §6：滚动再选参。`returns` 是 (交易日 × 试验) 矩阵，每列一个配置在整段上各回测一次。
+    """U3 §6：滚动再选参。`returns` 是 (交易日 × 试验) 矩阵，每列一个配置在整整段上各回测一次。
 
     - 测试窗 `[W + k·H, W + (k+1)·H)`；训练窗锚定式 `[0, W + k·H)`、滚动式 `[k·H, W + k·H)`，
       **左闭右开**，训练窗止于测试窗起点之前（把测试窗第一天算进训练窗是最常见的错）。
-    - 选参规则默认「每期夏普最大，`ddof=1`，并列取下标最小」。
+    - 选参规则默认「每期夏普最大，`ddof=1`，并列取下标最小」。可通过 `select` 参数注入项目真实规则。
     - 不足 `H` 的尾段丢弃。
     - 各段样本外收益**按时间顺序首尾拼成一条序列**（长度 = 段数 × H），再由这条序列算年化与回撤。
       先分段算指标再平均、或拼接净值，都是错的。
@@ -555,21 +581,30 @@ def walk_forward(
         raise ValueError(f"mode 只能是 anchored 或 rolling，给了 {mode}")
     if W < 3 or H < 1 or W + H > T:
         raise NotEnoughData(f"训练窗 {W} + 测试窗 {H} 放不下，样本只有 {T} 天（{N} 个配置）")
+
+    # 默认选参规则：每期夏普 argmax
+    if select is None:
+
+        def select(train: np.ndarray) -> int:
+            sd = train.std(axis=0, ddof=1)
+            bad = [int(j) for j in range(train.shape[1]) if _flat(train[:, j], float(sd[j]))]
+            if bad:
+                raise NotEnoughData(f"第 {bad} 列在这段样本里没有波动，夏普无法比较")
+            return int((train.mean(axis=0) / sd).argmax())
+
     picks, oos, segments = [], [], []
     k = 0
     while W + (k + 1) * H <= T:
         t0, t1 = W + k * H, W + (k + 1) * H
         a0 = 0 if mode == "anchored" else k * H
         train, test = m[a0:t0, :], m[t0:t1, :]
-        sd = train.std(axis=0, ddof=1)
-        bad = [int(j) for j in range(N) if _flat(train[:, j], float(sd[j]))]
-        if bad:
-            raise NotEnoughData(f"第 {k} 段的训练窗里第 {bad} 列没有波动，夏普无法比较")
-        train_sr = train.mean(axis=0) / sd
-        best = int(train_sr.argmax())
+        best = select(train)
         changed = bool(k > 0 and best != picks[k - 1])
         picks.append(best)
         oos.append(test[:, best])
+        # 计算训练夏普用于记录
+        sd = train.std(axis=0, ddof=1)
+        train_sr = train.mean(axis=0) / sd
         segments.append({"segment": k, "train": (a0, t0), "test": (t0, t1), "pick": best,
                          "changed": changed, "train_sr": train_sr})  # fmt: skip
         k += 1

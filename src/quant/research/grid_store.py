@@ -61,18 +61,22 @@ def key_of(params: dict) -> str:
         value = params[name]
         if isinstance(value, (list, tuple)):
             value = ",".join(str(v) for v in value)
+        elif isinstance(value, dict):
+            value = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
         parts.append(f"{name}={value}")
     return "/".join(parts)
 
 
 def params_of(key: str) -> dict:
-    """列名还原成参数（数字还原成数字，逗号分隔还原成列表）。只用于展示与追溯。"""
+    """列名还原成参数（数字还原成数字，逗号分隔还原成列表，JSON 对象还原成字典）。只用于展示与追溯。"""
     out: dict = {}
     for part in key.split("/"):
         if not part or "=" not in part:
             continue
         name, raw = part.split("=", 1)
-        if "," in raw:
+        if raw.startswith("{"):
+            out[name] = json.loads(raw)
+        elif "," in raw:
             out[name] = [_number(v) for v in raw.split(",")]
         else:
             out[name] = _number(raw)
@@ -80,12 +84,26 @@ def params_of(key: str) -> dict:
 
 
 def _number(text: str):
+    """把字符串还原成 Python 值：布尔值、数字、或原样返回。"""
+    # 先处理布尔值
+    if text.lower() == "true":
+        return True
+    if text.lower() == "false":
+        return False
+    # 再尝试数字
     for cast in (int, float):
         try:
             return cast(text)
         except ValueError:
             continue
     return text
+
+
+def _values_equal(a, b) -> bool:
+    """比较两个值是否相等，类型不同则不等（防止 20 与 20.0 静默混同）。"""
+    if type(a) is not type(b):
+        return False
+    return a == b
 
 
 def daily_returns(nav: pd.Series) -> pd.Series:
@@ -133,7 +151,8 @@ def save(label: str, columns: dict[str, pd.Series], *, params: dict[str, dict] |
         "start": f"{matrix.index.min():%Y-%m-%d}",
         "end": f"{matrix.index.max():%Y-%m-%d}",
         "span": [f"{pd.Timestamp(span[0]):%Y-%m-%d}", f"{pd.Timestamp(span[1]):%Y-%m-%d}"]
-        if span else None,  # fmt: skip
+        if span
+        else None,  # fmt: skip
         "note": note,
         "columns": {key: (params or {}).get(key) for key in matrix.columns},
     }
@@ -163,11 +182,13 @@ def match(names: list[str], spec: dict | str) -> str:
     命中多列时报错列出候选，不随便挑一列（挑错了整份报告就都在说另一个配置）。
     """
     wanted = parse_key(spec) if isinstance(spec, str) else dict(spec)
-    hits = [name for name in names if all(params_of(name).get(k) == v for k, v in wanted.items())]
+    hits = [
+        name
+        for name in names
+        if all(_values_equal(params_of(name).get(k), v) for k, v in wanted.items())
+    ]
     if not hits:
-        raise KeyError(
-            f"矩阵里没有 {key_of(wanted)} 这一列。现有列：{names}"
-        )
+        raise KeyError(f"矩阵里没有 {key_of(wanted)} 这一列。现有列：{names}")
     if len(hits) > 1:
         raise KeyError(
             f"{key_of(wanted)} 同时对上 {len(hits)} 列：{hits}。请把参数写全（例如补上 frequency=…）"
@@ -190,7 +211,9 @@ def load(label_or_path: str | Path) -> pd.DataFrame:
     if meta:
         for name, want in (("T", matrix.shape[0]), ("N", matrix.shape[1])):
             if meta.get(name) is not None and int(meta[name]) != want:
-                raise GridError(f"{path.name} 与它的元数据不符：{name} 记的是 {meta[name]}，实际是 {want}")
+                raise GridError(
+                    f"{path.name} 与它的元数据不符：{name} 记的是 {meta[name]}，实际是 {want}"
+                )
     if matrix.empty or matrix.shape[1] == 0:
         raise GridError(f"{path.name} 是空的，做不了推断")
     if not isinstance(matrix.index, pd.DatetimeIndex):

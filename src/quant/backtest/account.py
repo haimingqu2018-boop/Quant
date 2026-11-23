@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 
 from quant.backtest.rules import scale_order_quantity, scale_shares
+from quant.risk import overlay as risk_overlay
 
 
 def _cents(value: float) -> float:
@@ -249,6 +250,10 @@ class Account:
 
     @classmethod
     def from_dict(cls, data: dict) -> Account:
+        risk_state = dict(data.get("risk_state") or {})
+        if risk_state:
+            # 空表示「还没有起算点」，合法；非空但残缺必须当场炸，不能让最高净值被悄悄重置
+            risk_overlay.read_state(risk_state, where="账户状态里的 risk_state")
         return cls(
             cash=float(data["cash"]),
             units=float(data["units"]),
@@ -257,5 +262,5 @@ class Account:
             positions={s: Position(**p) for s, p in data["positions"].items()},
             pending=[Order(**o) for o in data["pending"]],
             receivables=[Receivable(**r) for r in data.get("receivables", [])],
-            risk_state=dict(data.get("risk_state", {})),
+            risk_state=risk_state,
         )

@@ -69,7 +69,62 @@ RULE_NAMES = {
     "class_cap": "资产类别上限",
     "vol_target": "波动率目标",
     "drawdown": "回撤降仓",
+    "drawdown_pending": "回撤档位（待恢复）",
+    "drop_dust": "零头留作现金",
 }
+
+RISK_HEADS = {
+    "signal": "今天的信号经过风控之后",
+    "drawdown": "今天的回撤减仓",
+    "drawdown_pending": "今天的回撤档位",
+}
+
+
+def step_detail(step: dict) -> str:
+    """一条风控记录写成一句人话。旧日志里的字段形状（classes 只有合计、没有 to）也要能读。"""
+    rule = step["rule"]
+    note = str(step.get("note") or "")
+    base = ""
+    if rule == "max_weight":
+        limit = step.get("limit")
+        parts = []
+        for symbol, value in (step.get("symbols") or {}).items():
+            before = value["from"] if isinstance(value, dict) else value
+            parts.append(f"{symbol} {before:.1%} → {limit:.1%}")
+        base = "、".join(parts) + f"（单只上限 {limit:.1%}）"
+    elif rule == "class_cap":
+        limit = step.get("limit")
+        parts = [
+            f"{name} {value['from']:.1%} → {value['to']:.1%}"
+            if isinstance(value, dict)
+            else f"{name} {value:.1%} → {limit:.1%}"
+            for name, value in (step.get("classes") or {}).items()
+        ]
+        base = "、".join(parts) + f"（同一资产类别合计上限 {limit:.1%}）"
+    elif rule == "vol_target":
+        scale = step.get("scale", 1.0)
+        base = (
+            f"估计年化波动 {step['estimated']:.1%}，目标 {step['target']:.1%}，"
+            f"仓位乘 {scale:.4f}（按最近 {step.get('lookback', '?')} 个交易日、"
+            f"{step.get('history_days', 0)} 天样本）"
+            if "estimated" in step
+            else f"仓位乘 {scale:.4f}，历史不足，没有缩放"
+        )
+    elif rule == "drawdown":
+        base = (
+            f"回撤 {step.get('drawdown', 0):.2%}：仓位系数 {step['from']:.0%} → "
+            f"{step['to']:.0%}，持仓按比例乘 {step.get('scale', 1):.4f}"
+            if "to" in step
+            else f"回撤 {step.get('drawdown', 0):.2%}：仓位乘 {step.get('scale', 1):.4f}"
+        )
+    elif rule == "drawdown_pending":
+        base = (
+            f"回撤 {step.get('drawdown', 0):.2%}：这一档允许 {step.get('tier_scale', 0):.0%}，"
+            f"账上是 {step.get('applied_scale', 0):.0%}"
+        )
+    elif rule == "drop_dust":
+        base = f"丢掉 {len(step.get('symbols') or {})} 条零头权重"
+    return "；".join(text for text in (base, note) if text)
 
 
 def risk_lines(snapshot: dict, names: dict | None = None) -> list[tuple[str, str]]:
@@ -80,15 +135,28 @@ def risk_lines(snapshot: dict, names: dict | None = None) -> list[tuple[str, str
         return "数据不足" if value is None else f"{value:.{digits}%}"
 
     focus = snapshot["concentration"]
+    vol_note = snapshot.get("volatility_note") or ""
+    vol_days = (snapshot.get("volatility_sample") or {}).get("days") or 0
+    var_note = snapshot.get("var_note") or ""
+    if snapshot["volatility"] is None:
+        vol_text = f"数据不足：{vol_note}" if vol_note else "数据不足"
+    else:
+        vol_text = f"{snapshot['volatility']:.2%}"
+        if vol_note:
+            vol_text += f"（{vol_note}）"
+        if vol_days:
+            vol_text += f"，样本 {vol_days} 天"
+    if snapshot["var"] is None:
+        var_text = f"数据不足：{var_note}" if var_note else "数据不足"
+    else:
+        var_text = (
+            f"{snapshot['var']:.2%} / {snapshot['es']:.2%}"
+            f"（约 {snapshot['var_amount']:,.0f} 元 / {snapshot['es_amount']:,.0f} 元，"
+            f"样本 {snapshot['var_sample']['days']} 天）"
+        )
     rows = [
-        ("组合年化波动（近 60 个交易日）", pct(snapshot["volatility"])),
-        (
-            "一日 95% VaR / ES（历史模拟，近 250 个交易日）",
-            "数据不足"
-            if snapshot["var"] is None
-            else f"{snapshot['var']:.2%} / {snapshot['es']:.2%}"
-            f"（约 {snapshot['var_amount']:,.0f} 元 / {snapshot['es_amount']:,.0f} 元）",
-        ),
+        ("组合年化波动（近 60 个交易日）", vol_text),
+        ("一日 95% VaR / ES（历史模拟，近 250 个交易日）", var_text),
         (
             "最大单只权重",
             "空仓"
@@ -119,6 +187,8 @@ def risk_lines(snapshot: dict, names: dict | None = None) -> list[tuple[str, str
         )
         if state["to_next_tier"] is not None:
             text += f"；再回撤 {state['to_next_tier']:.2%} 到下一档"
+        if state.get("gap"):
+            text += f"。{state['gap']}"
         rows.append(("回撤规则", text))
     rows.append(("启用的风控规则", "；".join(snapshot["rules"]) or "没有启用"))
     return rows
@@ -139,14 +209,12 @@ def risk_html(
     )
     note = record.get("risk")
     if note and note["steps"]:
-        rows = []
-        for step in note["steps"]:
-            detail = step.get("note") or "、".join(
-                f"{k} {v}" for k, v in step.items() if k not in ("rule", "note")
-            )
-            rows.append([RULE_NAMES.get(step["rule"], step["rule"]), detail])
+        rows = [
+            [RULE_NAMES.get(step["rule"], step["rule"]), step_detail(step)]
+            for step in note["steps"]
+        ]
         raw = "、".join(f"{s} {w:.1%}" for s, w in note["raw"].items()) or "空仓"
-        head = "今天的回撤减仓" if note["trigger"] == "drawdown" else "今天的信号经过风控之后"
+        head = RISK_HEADS.get(note["trigger"], "今天的信号经过风控之后")
         out += f'<p class="muted">{head}：改动前的权重是 {h.esc(raw)}。</p>'
         out += h.table(["规则", "做了什么"], rows, css="text")
     return out

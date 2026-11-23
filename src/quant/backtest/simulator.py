@@ -291,26 +291,59 @@ class Simulator:
         drawdown: risk_overlay.DrawdownState,
         record: DayRecord,
     ) -> None:
-        """非信号日：回撤档位比上次定仓位时更差，就把现有持仓按比例减到新的档位。
+        """非信号日：回撤档位变深就减仓；档位放宽只留记录，不买回。
 
-        只减仓、不换品种；恢复仓位等信号日。当天没有行情的持仓动不了，保持原样。
+        `drawdown.scale` 记的是**上一次按规则定出的仓位系数**（信号日定仓和这里都写它），
+        只有委托没完全成交时它才和账上敞口分开。三种结果都要看得见（评审 F7）：
+        - 新系数更小：按比例 `新/旧` 减仓，只减不加、不换品种；当天没行情的持仓动不了，保持原样。
+        - 新系数更大（中途 `account-reconfigure` 放宽档位，或净值回升后又落进浅档）：不买回——
+          非信号日不加仓是规格写死的。但系数必须跟着新规则走，否则状态里留着旧的深档系数，
+          下一次回撤拿它当基准，该减的仓反而减不掉；原先这里直接 return，调整被静默吞掉。
+          现在同时记一条 `drawdown_pending`，把「规则允许的仓位」和「上次定仓的仓位」并列写出来。
+        - 两者相等（含只有浮点差）：什么都不做。
         """
         depth, scale = risk_overlay.drawdown_scale(drawdown, nav, self.overlay)
-        if scale >= drawdown.scale - 1e-12:
-            return
-        ratio = scale / drawdown.scale
-        current, weights = {}, {}
+        applied = drawdown.scale
+        current = {}
         for symbol, position in sorted(account.positions.items()):
             bar = self.market.bar(symbol, day)
-            if bar is not None:
+            if bar is not None and equity > 0:
                 current[symbol] = position.shares * bar.close / equity
-                weights[symbol] = current[symbol] * ratio
+        if scale > applied + risk_overlay.EPS:
+            drawdown.scale = scale
+            record.risk = risk_overlay.RiskNote(
+                current,
+                [
+                    {
+                        "rule": "drawdown_pending",
+                        "tier_scale": round(scale, 6),
+                        "applied_scale": round(applied, 6),
+                        "drawdown": round(depth, 6),
+                        "note": f"这一档允许的仓位是 {scale:.0%}，上次定仓只用了 {applied:.0%}；"
+                        "非信号日不加仓，等下一个信号日恢复。",
+                    }
+                ],  # fmt: skip
+                trigger="drawdown_pending",
+            ).to_dict()
+            return
+        if scale >= applied - risk_overlay.EPS:
+            return
+        if not current:
+            record.rejected += [
+                {"symbol": s, "side": "-", "quantity": p.shares,
+                 "reason": f"回撤档位要求把仓位降到 {scale:.0%}，但当天没有行情，卖不掉"}
+                for s, p in sorted(account.positions.items())
+            ]  # fmt: skip
+            return
+        ratio = scale / applied if applied > risk_overlay.EPS else 0.0
+        weights = {s: w * ratio for s, w in current.items()}
         account.pending, notes = self.make_orders(account, weights, day, equity)
         drawdown.scale = scale
         record.rejected += notes
         record.signal = {s: round(w, 6) for s, w in sorted(weights.items()) if w > 0}
         record.orders = [Order(**asdict(o)) for o in account.pending]
-        step = {"rule": "drawdown", "scale": round(ratio, 6), "drawdown": round(depth, 6)}
+        step = {"rule": "drawdown", "scale": round(ratio, 6), "drawdown": round(depth, 6),
+                "from": round(applied, 6), "to": round(scale, 6)}  # fmt: skip
         record.risk = risk_overlay.RiskNote(current, [step], trigger="drawdown").to_dict()
 
     # ---- 分步实现

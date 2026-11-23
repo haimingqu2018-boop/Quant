@@ -14,14 +14,13 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
-
 from conftest import Scripted, make_bars, make_costs, make_market, make_universe
+from test_risk import LONG, _alternating, _classed_universe, _market  # fmt: skip
 
 from quant.backtest.account import Account
 from quant.paper import ledger
 from quant.risk import metrics as risk_metrics
 from quant.risk import overlay as ro
-from test_risk import LONG, _alternating, _classed_universe, _market  # fmt: skip
 
 
 def test_missing_day_counts_as_zero_return_instead_of_deleting_the_row():

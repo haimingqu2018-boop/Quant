@@ -19,7 +19,6 @@ import pandas as pd
 
 from quant import paths
 
-
 ETF_NAV_COLUMNS = ["symbol", "date", "iopv", "nav", "premium_rate"]
 
 

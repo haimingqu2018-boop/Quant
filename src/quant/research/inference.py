@@ -387,7 +387,7 @@ def pbo_cscv(returns: npt.ArrayLike, S: int = 16, select: callable | None = None
         raise NotEnoughData(f"{T} 行切成 {S} 块，每块不到 2 天，指标算不稳")
     n_combos = pbo_combo_count(S)
     if n_combos > MAX_PBO_COMBOS:
-        raise ValueError(
+        raise NotEnoughData(
             f"S={S} 要枚举 {n_combos:,} 种切法，超过上限 {MAX_PBO_COMBOS:,}"
             f"（上限内最大偶数是 {max_pbo_S()}）。切法再多也不增加独立信息：这些 logit 来自同一份数据的重排，"
             "PBO 在 S=16 前后就稳了。真要跑得更快应该减少切法而不是增加。"
@@ -406,7 +406,10 @@ def pbo_cscv(returns: npt.ArrayLike, S: int = 16, select: callable | None = None
 
     # 默认选参规则：每期夏普 argmax
     if select is None:
-        select = lambda train: int(per_column_sharpe(train).argmax())
+        # 写成 def 而不是 `select = lambda ...`：同一个东西，但 def 有名字、
+        # 出错时的 traceback 里看得懂（E731）
+        def select(train):
+            return int(per_column_sharpe(train).argmax())
 
     lam, picks, ranks, out_negative = [], [], [], 0
     for chosen in combos:

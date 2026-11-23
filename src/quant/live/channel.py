@@ -15,6 +15,25 @@ from typing import Literal, Protocol
 Side = Literal["buy", "sell"]
 
 
+class Disconnected(RuntimeError):
+    """通道当前不可用；上层应停止报单，等待人工恢复或显式重连。
+
+    定义在这里而不是各通道实现里，是因为执行器只 `except Disconnected` 一次：
+    模拟通道和真实通道各自定义一个同名类的话，mode=live 断线就会越过
+    执行器的恢复分支、直接把命令打崩（第 7 轮评审 D1）。
+    """
+
+
+class SubmitRefused(RuntimeError):
+    """通道在本地就把这笔提交拒了——没发给柜台，或者发没发出去查不清。
+
+    与 `Disconnected` 的区别是"为什么要停"：断线是通道坏了，等恢复就能继续；
+    被拒是**这条请求本身**有问题（不在交易时段、同委托号内容变了、柜台状态不明），
+    重试一百次也不会变成成功。两种都要让执行器停在当前这笔，但通知的措辞和处理办法
+    不一样，所以分成两个类。执行器对二者都只 `except` 基类，实现不必各自定义异常。
+    """
+
+
 @dataclass(frozen=True)
 class OrderRequest:
     """要报出去的委托。"""
@@ -87,9 +106,13 @@ class Channel(Protocol):
     实现要求：
     - submit：同一 client_order_id 重复调用返回同一个 OrderAck，不重复报单。
     - cancel：只能撤未成交部分；已终态返回 rejected。
-    - query：断线时抛 TimeoutError；恢复后返回最新状态。
+    - query：断线时抛 `Disconnected`；恢复后返回最新状态。
     - on_message：注册回调；成交推送按发生顺序到达，断线期间缓存、恢复后补齐。
     - heartbeat：健康检查。返回 False 表示通道当前不可用。
+      **heartbeat 不等于重连**：模拟通道按配置的概率自行恢复（这是它的骰子语义），
+      真实通道（QMT）只读状态、绝不自己 connect——官方没有自动重连，重连必须由上层显式发起，
+      否则同一会话两次 connect 间隔不足 3 秒的问题会被 heartbeat 高频触发。
+    - 断线一律抛本模块的 `Disconnected`，不要各实现另立同名异常。
     """
 
     def submit(self, request: OrderRequest) -> OrderAck: ...

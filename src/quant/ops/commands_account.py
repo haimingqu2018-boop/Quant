@@ -52,7 +52,9 @@ def register(app: typer.Typer) -> None:
             None,
             "--risk",
             "-R",
-            help="风险覆盖层的规则，写成 vol_target=0.12，可重复；不写则取 config/risk.toml 的 [overlay]",
+            # help 文本走 rich 的标记解析：写成 [overlay] 会被当样式标签吃掉，
+            # 人只看到"config/risk.toml 的 "——段名正好是要看的那个。
+            help="风险覆盖层的规则，写成 vol_target=0.12，可重复；不写则取 config/risk.toml 里 overlay 段的规则",
         ),
     ) -> None:
         """新建一个账户。建账时把策略、标的池、费率、撮合设定、风控规则写进账户；之后用 account-reconfigure 调整。"""

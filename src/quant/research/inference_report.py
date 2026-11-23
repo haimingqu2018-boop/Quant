@@ -285,6 +285,16 @@ def block_bootstrap(series: pd.Series, chosen_label: str, B: int, seed: int) -> 
             )
         )
         for tag, b in (("b", length["b"]), ("b/2", length["b"] / 2), ("2b", length["b"] * 2)):
+            # 推荐 b 落在下限 5 时，b/2 会掉到 <5，stationary_bootstrap 会拒；
+            # 这里跳过并明确写出来，不让整个 block 变 error
+            if b < 5.0:
+                block.rows.append(
+                    (
+                        f"块长 {tag}（{_num(b, 1)} 天）",
+                        "跳过——b 已到 floor_b=5（一周交易日）的下限，b/2 无意义",
+                    )
+                )
+                continue
             got = inf.stationary_bootstrap(r, b=b, B=B, seed=seed)
             key = f"b_{tag}"
             block.raw[key] = {k: v for k, v in got.items() if k not in {"first_indices"}}

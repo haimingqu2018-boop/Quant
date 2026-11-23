@@ -124,7 +124,6 @@ def _confidence_section(market, universe, protocol, chosen, design_row, span) ->
     网格矩阵，所以两边给出的数字必须逐位相同（tests/test_r4_integration.py 里钉着这条）。
     任何一项准备不齐（没有设定、没有矩阵、日期对不上），这一节仍然出现，内容写「数据不足：原因」。
     """
-    import math
 
     from quant.research import grid_store
     from quant.research import inference_report as ir

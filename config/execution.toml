@@ -1,9 +1,12 @@
-# 自动执行（第 6 轮）的配置。默认全部关闭：报单开关不打开，任何 quant auto-run/submit-order 都只出提示。
+# 自动执行（第 6/7 轮）的配置。默认全部关闭：报单开关不打开，任何 quant auto-run/submit-order 都只出提示。
 # 与 config/control.toml 里的 master.enabled、account.<名字>.enabled、stages.execution 一起构成三重开关。
 
 [auto_trade]
 enabled = false  # 打开才会把清单转成订单；关时 quant auto-run 直接跳过
-mode = "sim"     # sim=模拟通道；live 在第 7 轮接入 QMT 之前会被拒绝
+mode = "sim"     # sim=模拟通道；live=QMT 真实通道，需要同时满足 [qmt] 段全部有效 + 环境变量 QMT_CONFIRM
+# mode=live 时，环境变量 QMT_CONFIRM 必须等于下面这行 confirm_phrase（默认"我已知风险并自担合规"）
+# 目的：让"要下真实单"这件事在 shell 里显式敲一遍，防止误改到 live 就自动跑起来。
+confirm_phrase = "我已知风险并自担合规"
 
 [sim_channel]
 # 模拟通道的行为参数。random_seed=0 意味着不启用可复现随机；给一个正整数即可复现同一份成交序列。
@@ -25,3 +28,32 @@ unresolved_policy = "block"   # block=未决订单卡住，等人处理；cancel
 [limits]
 max_amount_per_order = 1000000  # 单笔上限（元）
 max_orders_per_day = 20         # 每日最多提交笔数
+
+# QMT 真实通道（第 7 轮）。默认全部为空，mode=sim 时本段一概不生效。
+# mode=live 时，缺 path / account / session_id 中任一项，QmtChannel 构造阶段直接抛错。
+#
+# 要真的走到真实报单，四件事必须同时成立（缺一不可，命令会拒绝并说明缺哪一条）：
+#   1. config/control.toml：master.enabled=true、本账户 enabled=true、stages.execution 开着；
+#   2. 本文件：[auto_trade].enabled=true 且 mode="live"，[qmt] 段三项都填上；
+#   3. 环境变量 QMT_CONFIRM 与本文件 confirm_phrase 逐字相等，例如 PowerShell：
+#        $env:QMT_CONFIRM = "我已知风险并自担合规"
+#   4. 这台机器装有 MiniQMT 客户端并 pip install xtquant（xtquant 官方只支持 Windows x64，
+#      Python 版本三处文档打架，U1 §5 结论是 3.11/3.12 最稳；本项目要求 3.12，落在支持范围内，
+#      但**真机能否 import 成功尚未实测**，见 review/R7_field_checklist.md 第 14、15 项）。
+# 先决条件还没跟券商书面确认清楚（个人能否开 miniQMT、以及"读外部清单下单"是否算接入，
+# 见 review/C_rules_facts.md 与 U1 §6.1 的合规提醒）之前，不要实盘。
+# 时段闸门（第 7 轮第二次返工补上，实现见 src/quant/live/window.py）：报单只在北京时间
+# 9:15–9:25:59 开盘集合竞价、9:30–11:30、13:00–14:57 三段放行；撤单窗口另算（9:10–11:30、
+# 13:00–15:05）；午休一律拒绝；非交易日或日历覆盖不到也拒绝。故意没做成配置开关——
+# 拦的是真金白银，"要不要守时"这种开关迟早会在某次赶时间时被顺手关掉。
+# 柜台在非交易时段到底怎么处理委托仍未实测（§6 清单第 2、3 项）：闸门按"宁可不报"的口径写，
+# 就算实测证明柜台自己会拒，也只调窗口边界，不把闸门撤掉。
+# 第一次上真终端请只做只读探测：quant qmt-probe --account <账号>（不报单、不撤单）。
+[qmt]
+path = ""                     # MiniQMT 客户端的 userdata_mini 完整路径，例如 "D:/迅投_QMT_模拟/userdata_mini"
+session_id = 0                # 与 MiniQMT 通信的会话 ID，非 0 整数；不同进程要不同（官方示例用 int(time.time())）
+                              # 同一 session 两次 connect 必须间隔 >3 秒，适配器会写 runs/live/qmt_session_<id>.connect 守住它
+account = ""                  # 资金账号，例如 "1000000365"
+account_type = "STOCK"        # 可选 STOCK / HUGANGTONG / SHENGANGTONG（U1 §1.1）
+strategy_name = "quant"       # 报单时填的 strategy_name，U1 §5.3 说可以用它过滤"本系统发出的委托"
+order_remark_prefix = "Q"     # 幂等键 remark 前缀，≤1 个 ASCII 字符；remark = prefix + sha1(cid)[:24-len(prefix)]

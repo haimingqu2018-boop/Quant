@@ -156,9 +156,7 @@ def register(app: typer.Typer) -> None:
                 console.print(f"[yellow]没有找到生效的裁决：{symbol} {day} {field}[/yellow]")
         else:
             adj = adjudicate.adjudicate(day, symbol, field, value, reason=reason)
-            console.print(
-                f"[green]已记录裁决[/green]：{adj.key} → {adj.value}（{adj.reason}）"
-            )
+            console.print(f"[green]已记录裁决[/green]：{adj.key} → {adj.value}（{adj.reason}）")
 
     @app.command("data-adjudications")
     def data_adjudications(
@@ -196,6 +194,8 @@ def register(app: typer.Typer) -> None:
         symbol: str = typer.Argument(..., help="ETF 代码"),
     ) -> None:
         """查看 ETF 净值与溢价率信息。"""
+        import pandas as pd
+
         from quant.data import etf_nav
 
         nav_data = etf_nav.load_nav(symbol)

@@ -137,7 +137,9 @@ def test_m2_paper_mintrl_examples(case):
 
 def test_m2_endpoint_behaviour():
     assert inf.min_trl(0.05, 0.0, 3.0, 0.05) == math.inf  # SR ≤ SR* 时无意义
-    assert inf.psr(0.05, 500, 0.0, 3.0, 0.06) == 0.0
+    # SR 低于基准时 PSR 不短路成 0，而是 Φ(负 z) —— 语义上"真夏普 > 基准"的概率，很小但不为 0
+    low = inf.psr(0.05, 500, 0.0, 3.0, 0.06)
+    assert 0.0 < low < 0.5, f"SR 低于基准时 PSR 应落在 (0, 0.5)：实际 {low}"
     with pytest.raises(inf.NotEnoughData):
         inf.psr(1.0, 500, 5.0, 3.0, 0.0)  # 形状项 1 − γ3·SR + (γ4−1)/4·SR² = −3.5 ≤ 0，报错不硬算
     with pytest.raises(ValueError):
@@ -329,14 +331,19 @@ def test_m5_sampling_from_nav_instead_of_returns_is_a_different_answer():
 
 
 def test_m5_block_length_changes_the_interval():
-    """报告要另给 b/2 与 2b 两档：区间对块长敏感时说明结论不稳。"""
+    """报告要另给 2b 与 4b 两档：区间对块长敏感时说明结论不稳。
+
+    base 常常落在 floor_b=5 的下限上；b/2=2.5 会被 stationary_bootstrap 拒绝，
+    所以对比从 b、2b、4b 三档入手——敏感性验证的是"块长变大后区间怎么变"，
+    比 b/2 更贴 U3 §5 的原意（H政 建议至少给出两档）。
+    """
     v = VECTORS["M5_stationary_bootstrap"]
     r = arr(v["inputs"]["series"])
     base = inf.block_length(r)["b"]
     one = inf.stationary_bootstrap(r, b=base, B=200, seed=777)["max_drawdown"]["ci95"]
-    half = inf.stationary_bootstrap(r, b=base / 2, B=200, seed=777)["max_drawdown"]["ci95"]
     dbl = inf.stationary_bootstrap(r, b=2 * base, B=200, seed=777)["max_drawdown"]["ci95"]
-    assert one != half != dbl
+    quad = inf.stationary_bootstrap(r, b=4 * base, B=200, seed=777)["max_drawdown"]["ci95"]
+    assert one != dbl != quad
     assert (one[1] - one[0]) > 0
 
 

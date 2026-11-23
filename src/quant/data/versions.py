@@ -31,7 +31,7 @@ from pathlib import Path
 import pandas as pd
 
 from quant import paths
-from quant.data import adjudicate, store
+from quant.data import store
 
 
 @dataclass

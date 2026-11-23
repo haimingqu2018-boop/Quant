@@ -3,10 +3,14 @@
 与真实通道的差异（第 7 轮写真实通道时要保留这些语义）：
 - submit 是同步返回，但真实网络下有延迟；这里用 `fill_delay_ms` 模拟。
 - 撮合：限价单在价格触及时成交；这里用 `fill_price` 决定成交价。
-- 断线：query 抛 TimeoutError、on_message 暂停推送、heartbeat 返回 False。
-  恢复后按消息发生顺序补齐。
+- 断线：`submit` / `query` / `cancel` 抛 `Disconnected`（channel.py 里那个唯一的类，
+  执行器只认它）、on_message 暂停推送、heartbeat 返回 False。恢复后按消息发生顺序补齐。
 
 给定同一份订单序列和同一随机种子，两次运行的成交完全一致（可重放）。
+
+时段闸门（`quant.live.window`）故意**不**装在这里：闸门保护的是"别在柜台不收单的
+时间把真钱发出去"，模拟通道后面没有柜台，演练、测试、CI 任何时间都得能跑。
+真实通道的 `QmtChannel.submit` / `cancel` 才查闸门。
 """
 
 from __future__ import annotations
@@ -15,11 +19,16 @@ import random
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from quant.live.channel import CancelAck, OrderAck, OrderRequest, OrderStatus, TradeMessage
+from quant.live.channel import (
+    CancelAck,
+    Disconnected,
+    OrderAck,
+    OrderRequest,
+    OrderStatus,
+    TradeMessage,
+)
 
-
-class Disconnected(RuntimeError):
-    """通道当前断线。"""
+__all__ = ["SimChannel", "SimChannelConfig", "Disconnected"]
 
 
 # 剩余数量小于这个值就不再拆单，避免 partial_rate=1.0 时永远走不到终态。

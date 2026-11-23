@@ -9,8 +9,7 @@
 
 from __future__ import annotations
 
-import json
-from datetime import date, datetime
+from datetime import date
 
 import pytest
 
@@ -18,7 +17,6 @@ from quant.live import executor as ex
 from quant.live import order as om
 from quant.live.channel import OrderRequest
 from quant.live.sim_channel import Disconnected, SimChannel, SimChannelConfig
-
 
 # ---------------------------------------------------------------- 状态机
 
@@ -260,8 +258,16 @@ def test_sim_channel_message_flush_on_reconnect():
 
 
 def test_executor_config_rejects_live_mode():
-    with pytest.raises(ex.ExecutionConfigError, match="live"):
+    """mode=live 必须填齐 [qmt] 段——R7 起改成缺配置就拒，不再直接 blanket-reject。"""
+    with pytest.raises(ex.ExecutionConfigError, match="mode=live"):
         ex.ExecutorConfig(mode="live")
+    # 补齐后不再抛
+    from quant.live.executor import QmtConfig
+
+    ex.ExecutorConfig(
+        mode="live",
+        qmt=QmtConfig(path="C:/nonexistent", session_id=1, account="1000000365"),
+    )
 
 
 def test_executor_config_rejects_bad_policy():

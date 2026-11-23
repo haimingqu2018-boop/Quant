@@ -1,8 +1,9 @@
-"""自动交易链路（第 6 轮）相关的命令。
+"""自动交易链路（第 6/7 轮）相关的命令。
 
-系统仍在模拟/受控阶段：真实通道未接入（mode=live 直接拒绝）；三重开关
-（master、account.enabled、stages.execution、auto_trade.enabled + mode!=live）
-任意一层未打开都不报单。
+系统仍在模拟/受控阶段：默认 mode=sim 走 SimChannel；mode=live 走 QmtChannel，需要
+四道同时打开——三重开关（master、account.enabled、stages.execution、auto_trade.enabled）
++ `QMT_CONFIRM` 环境变量匹配 `[auto_trade].confirm_phrase` + `[qmt]` 段填齐。任一未通过
+都在通知里写明是哪一层拦住的，不静默。
 
 清单**不**从 CSV 反读——那张表只带 lines，不带 blocked / warnings / signal_date，
 回读等于把风控拦过的清单洗白。命令直接调 `daily.make_ticket`，与 run-daily 用同一份代码。
@@ -16,6 +17,7 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 console = Console()
@@ -32,7 +34,9 @@ STATUS_ZH = {
 
 
 def _fail(message: str) -> None:
-    console.print(f"[red]{message}[/red]", highlight=False)
+    # 这些消息里带 config 的段名（[auto_trade].enabled、[qmt].path）。rich 会把方括号
+    # 当样式标记吃掉，人看到的是"的 .enabled"——正好把最该看的段名丢了，所以动态文本一律 escape。
+    console.print(f"[red]{escape(message)}[/red]", highlight=False)
     raise typer.Exit(code=1)
 
 
@@ -48,11 +52,17 @@ def _parse_day(text: str | None) -> date | None:
 
 
 def _triple_gate(name: str) -> tuple[bool, str]:
-    """读取三重开关 + mode，返回 (是否全开, 未开的原因)。
+    """读取三重开关 + mode + QMT 实盘确认，返回 (是否全开, 未开的原因)。
 
-    mode=live 现在还没接入真实通道，也在这一层拦下——省得 ExecutorConfig 构造时才炸，
-    也保证所有入口用同一段代码判定，不会哪一条命令漏了检查。
+    mode=live 现在不再直接拒——第 7 轮 QmtChannel 已接入。但 gate 层额外检查两件事，
+    任一不过都不让 submit / auto-run 通过：
+
+    1. `QMT_CONFIRM` 环境变量必须等于 `config/execution.toml` 里的 confirm_phrase；
+    2. `[qmt]` 段的 path / account / session_id 必须齐（ExecutorConfig 装载阶段就会拦，
+       但 gate 提前拦住能给出更清楚的中文提示）。
     """
+    import os
+
     from quant import control
     from quant.live import executor as ex
 
@@ -70,15 +80,66 @@ def _triple_gate(name: str) -> tuple[bool, str]:
             False,
             f"执行环节关闭（config/control.toml 的 stages.execution 或 account.{name}.execution）",
         )
-    cfg = ex.load_execution_config()
+    try:
+        cfg = ex.load_execution_config()
+    except ex.ExecutionConfigError as exc:
+        return False, f"config/execution.toml 配置有误：{exc}"
     if not cfg.enabled:
         return False, "自动执行未开启（config/execution.toml 的 [auto_trade].enabled）"
     if cfg.mode == "live":
-        return False, (
-            "mode=live 需要真实通道，第 7 轮才接入；"
-            "请把 config/execution.toml 的 [auto_trade].mode 改回 sim"
-        )
+        env_confirm = os.environ.get("QMT_CONFIRM", "")
+        if env_confirm != cfg.confirm_phrase:
+            return False, (
+                "mode=live 需要环境变量 QMT_CONFIRM 与 [auto_trade].confirm_phrase 一致："
+                f"当前 QMT_CONFIRM={env_confirm!r}，confirm_phrase={cfg.confirm_phrase!r}"
+                "（防止误改到 live 就自动跑起来；确认要下真实单再 export QMT_CONFIRM=...）"
+            )
+        missing = cfg.qmt.missing()
+        if missing:
+            return False, "mode=live 但 [qmt] 段缺 " + "、".join(missing)
     return True, ""
+
+
+def _build_executor(cfg):
+    """装配执行器，把通道层的配置/确认/连接问题翻译成中文退出，而不是一屏 traceback。
+
+    `--force` 能跳过三重开关，但跳不过 QmtChannel 自己的确认门：mode=live 时
+    环境变量不匹配、`[qmt]` 段无效、xtquant 没装、connect/subscribe 失败，
+    都在这里给出可执行的下一步。
+    """
+    from quant.live import executor as ex
+    from quant.live import qmt as qmt_module
+
+    try:
+        return ex.Executor(cfg)
+    except (
+        qmt_module.QmtConfigError,
+        qmt_module.QmtConfirmMismatch,
+        qmt_module.QmtImportError,
+        qmt_module.QmtConnectError,
+        qmt_module.QmtSubscribeError,
+    ) as exc:
+        _fail(f"执行通道装配失败（{type(exc).__name__}）：{exc}")
+
+
+def _window_precheck(cfg) -> None:
+    """mode=live 时在报单之前先看一眼时段闸门。
+
+    不提前查也能被 `QmtChannel.submit` 拦住，但那时今天的第一笔已经落了 pending；
+    提前拦住只是让命令行更干净，两层判断用的是同一个函数，不会出现口径不一致。
+    """
+    if cfg.mode != "live":
+        return
+    from quant.live.window import (
+        TradingWindowBlocked,
+        check_trading_window,
+        utc_now,
+    )
+
+    try:
+        check_trading_window(utc_now(), action="submit")
+    except TradingWindowBlocked as exc:
+        _fail(f"时段闸门拦住了这次报单：{exc}")
 
 
 def _fresh_ticket(name: str):
@@ -129,10 +190,12 @@ def register(app: typer.Typer) -> None:
             "带 --force 会在终端上打出醒目警告",
         ),
     ) -> None:
-        """把当前挂起的委托对应的调仓清单，通过模拟通道报出去。
+        """把当前挂起的委托对应的调仓清单，通过执行通道报出去。
 
-        清单走 `daily.make_ticket`，被风控 blocked 时直接停下——不会读 CSV 洗白。真实通道未接入
-        （mode=live 会在 _triple_gate 里拒绝）。
+        清单走 `daily.make_ticket`，被风控 blocked 时直接停下——不会读 CSV 洗白。
+        mode=sim 走模拟通道；mode=live 走 QMT 真实通道，四道门（三重开关 + enabled +
+        `[qmt]` 段齐 + `QMT_CONFIRM`）全开才走到柜台，另外还有一道时段闸门（`quant.live.window`）
+        只在交易时段放行报单。
         """
         from quant.live import executor as ex
         from quant.paper import ledger
@@ -143,11 +206,12 @@ def register(app: typer.Typer) -> None:
             if not force:
                 _fail(f"三重开关未全部打开：{reason}")
             console.print(
-                f"[bold red]!! --force 跳过了三重开关：{reason} !![/bold red]", highlight=False
+                f"[bold red]!! --force 跳过了三重开关：{escape(reason)} !![/bold red]",
+                highlight=False,
             )
 
         cfg = ex.load_execution_config()
-        executor = ex.Executor(cfg)
+        executor = _build_executor(cfg)
         nav, targets = _nav_and_targets(entries, config)
         result = executor.submit_ticket(  # fmt: skip
             ticket, ledger.account_dir(name), nav=nav, targets=targets,
@@ -198,7 +262,7 @@ def register(app: typer.Typer) -> None:
                 f"{o.filled_quantity:,}",
                 f"{o.avg_fill_price:.4f}" if o.avg_fill_price else "-",
                 o.updated_at or "-",
-                o.reason or "",
+                escape(o.reason or ""),
             )  # fmt: skip
         console.print(table)
 
@@ -224,7 +288,8 @@ def register(app: typer.Typer) -> None:
             _fail(f"三重开关未全部打开：{reason}")
         if not open_ and force:
             console.print(
-                f"[bold red]!! --force 跳过了三重开关：{reason} !![/bold red]", highlight=False
+                f"[bold red]!! --force 跳过了三重开关：{escape(reason)} !![/bold red]",
+                highlight=False,
             )
 
         cfg = ex.load_execution_config()
@@ -235,8 +300,9 @@ def register(app: typer.Typer) -> None:
                 highlight=False,
             )
             return
+        _window_precheck(cfg)
 
-        executor = ex.Executor(cfg)
+        executor = _build_executor(cfg)
         nav, targets = _nav_and_targets(entries, config)
         result = executor.submit_ticket(  # fmt: skip
             ticket, ledger.account_dir(name), nav=nav, targets=targets,
@@ -260,15 +326,174 @@ def register(app: typer.Typer) -> None:
     def auto_reconcile(
         name: str = typer.Argument(..., help="账户名"),
         day: str = typer.Option(None, "--date", help="交易日，默认今天"),
+        force: bool = typer.Option(
+            False, "--force", help="即便三重开关未全开也照样对账（仅用于演练）"
+        ),
     ) -> None:
-        """手动跑一次收盘对账（重启用它把当日未决订单按 policy 处理）。"""
+        """手动跑一次收盘对账（重启用它把当日未决订单按 policy 处理）。
+
+        这道命令在 `unresolved_policy = "cancel"` 时会**向通道发撤单指令**，
+        所以它和 submit-order/auto-run 一样要过三重开关：mode=live 时 `QMT_CONFIRM`
+        没匹配上、`[qmt]` 没填齐都必须停在这里，不能让人以为"只是对个账"就动到柜台。
+        """
         from quant.live import executor as ex
 
         trade_day = _parse_day(day) or date.today()
+        open_, reason = _triple_gate(name)
+        if not open_:
+            if not force:
+                _fail(f"三重开关未全部打开：{reason}")
+            console.print(
+                f"[bold red]!! --force 跳过了三重开关：{escape(reason)} ——"
+                "对账可能仍会向通道发撤单指令 !![/bold red]",
+                highlight=False,
+            )
         cfg = ex.load_execution_config()
-        executor = ex.Executor(cfg)
+        executor = _build_executor(cfg)
         result = executor.reconcile(_account_dir(name), trade_day)
         _print_result(f"{name} {trade_day} 对账", result)
+
+    @app.command("qmt-probe")
+    def qmt_probe(
+        account: str = typer.Option(..., "--account", help="QMT 资金账号"),
+        path: str = typer.Option(
+            "",
+            "--path",
+            # help 文本也走 rich 的标记解析，写成 [qmt].path 会被当样式标签吃掉，
+            # 人看到的是"缺省时读 .path"——段名丢了。这里用不带方括号的写法。
+            help="MiniQMT 客户端 userdata_mini 完整路径；缺省时读 execution.toml 里 qmt 段的 path",
+        ),
+        session_id: int = typer.Option(
+            0,
+            "--session-id",
+            help="会话 ID。缺省每次现取一个新值——官方 FAQ 里同一 session_id 两次 connect 之间要隔 "
+            "3 秒（QmtConnectError 那个 95 秒报错就是这个），换新值不受限制；"
+            "要复现某次探测时才手动传",
+        ),
+        confirm: bool = typer.Option(
+            False,
+            "--confirm",
+            help="显式确认：不带本参数时脚本只走只读探测，且必须 QMT_CONFIRM 匹配才初始化 trader",
+        ),
+    ) -> None:
+        """QMT 只读探测：连接七步 + asset/positions/orders 三查，不下单不撤单。
+
+        在有 MiniQMT 客户端的机器上跑一次，把 xtquant 的实际返回结构打印出来，
+        对照 review/R7_field_checklist.md 逐字段勾选。这台机器上没有终端，
+        未装 xtquant 时会返回"未安装 xtquant，跳过实际连接"——不抛 traceback。
+
+        session_id 缺省用当前时间戳现取（和 scripts/qmt_field_probe.py 一个口径），
+        每次探测不同号：既不受 3 秒间隔限制，也不会撞掉 mode=live 那次 connect 的时间戳记录。
+        """
+        import os
+        import time
+
+        from quant.live import executor as ex
+        from quant.live import qmt as qmt_module
+
+        cfg = ex.load_execution_config()
+        q = cfg.qmt
+        use_path = path or q.path
+        use_session = session_id or int(time.time())
+        if not use_path or not os.path.isdir(use_path):
+            console.print(
+                f"[yellow]{escape(f'[qmt].path 无效：{use_path!r}')}[/yellow]"
+                "——"
+                "在有 MiniQMT 的机器上填 userdata_mini 完整路径"
+            )
+            return
+        console.print(
+            "本次探测的 session_id ="
+            f" {use_session}"
+            + ("" if session_id else "（现取的，下次探测会换）")
+            + escape(
+                " ——只读探测不改动 [qmt].session_id，也不会占用正式连接那份 session 的 3 秒间隔"
+                "（间隔时间戳按 session 分文件记，探测记在探测那个号上）"
+            )
+        )
+        if confirm and os.environ.get("QMT_CONFIRM", "") != cfg.confirm_phrase:
+            console.print(
+                "[red]--confirm 需要环境变量 QMT_CONFIRM 与 [auto_trade].confirm_phrase 一致[/red]——"
+                f"当前 QMT_CONFIRM={os.environ.get('QMT_CONFIRM', '')!r}"
+            )
+            raise typer.Exit(code=1)
+        try:
+            channel = qmt_module.QmtChannel(
+                account=account,
+                path=use_path,
+                session_id=use_session,
+                confirm_phrase=cfg.confirm_phrase,
+                read_only=True,  # 只读：submit/cancel 会被 ReadOnlyMode 拒
+                account_type=q.account_type,
+                strategy_name=q.strategy_name,
+                order_remark_prefix=q.order_remark_prefix,
+            )
+        except qmt_module.QmtImportError as exc:
+            console.print(f"[yellow]{escape(str(exc))}[/yellow]")
+            console.print("跳过实际连接——把本文件在有 QMT 终端的机器上再跑一次")
+            return
+        except qmt_module.QmtConfirmMismatch as exc:
+            console.print(f"[red]{escape(str(exc))}[/red]")
+            console.print(
+                "探测是只读的，但代码层仍要求 QMT_CONFIRM 匹配——"
+                f"export QMT_CONFIRM={cfg.confirm_phrase!r} 再试"
+            )
+            raise typer.Exit(code=1) from None
+        except (
+            qmt_module.QmtConfigError,
+            qmt_module.QmtConnectError,
+            qmt_module.QmtSubscribeError,
+        ) as exc:
+            console.print(f"[red]{escape(f'探测失败：{exc}')}[/red]")
+            raise typer.Exit(code=1) from None
+
+        console.print(
+            f"[green]connect + subscribe 通过[/green]  account={account}  path={use_path}  "
+            f"session={use_session}"
+        )
+        # 三项只读查询
+        for label, fn in (
+            ("asset", lambda: channel.trader.query_stock_asset(channel.account)),
+            ("positions", lambda: channel.trader.query_stock_positions(channel.account)),
+            ("orders", lambda: channel.trader.query_stock_orders(channel.account)),
+        ):
+            try:
+                result = fn()
+            except Exception as exc:  # noqa: BLE001 - 探测就是要把异常原样吐出来
+                console.print(f"[red]{escape(f'{label}：抛异常 {exc!r}')}[/red]")
+                continue
+            if result is None:
+                console.print(
+                    f"[yellow]{label}：返回 None[/yellow]——U1 §2.1 说无法区分'空'与'失败'"
+                )
+                continue
+            console.print(f"[bold]{label}[/bold] · {type(result).__name__}")
+            _dump_attrs(result)
+        console.print(
+            "[dim]本命令只读，不会报单也不会撤单；需要看委托与成交字段的原样，"
+            "在有终端的机器上跑 python scripts/qmt_field_probe.py（默认同样只读）。"
+            "把两边输出对照 review/R7_field_checklist.md 逐条打勾。[/dim]"
+        )
+
+
+def _dump_attrs(obj) -> None:
+    """把对象的公开字段名和值原样打印出来——U1 §2.2 说不同版本字段可能增删。"""
+    if isinstance(obj, list):
+        console.print(f"  list 长度 = {len(obj)}")
+        for i, item in enumerate(obj[:3]):
+            console.print(f"  [{i}] {type(item).__name__}")
+            _dump_attrs(item)
+        return
+    for name in sorted(dir(obj)):
+        if name.startswith("_"):
+            continue
+        try:
+            value = getattr(obj, name)
+        except Exception:  # noqa: BLE001
+            continue
+        if callable(value):
+            continue
+        console.print(f"  {name} = {value!r}", markup=False)
 
 
 def _account_dir(name: str) -> Path:
@@ -278,14 +503,16 @@ def _account_dir(name: str) -> Path:
 
 
 def _print_result(title: str, result) -> None:
+    # 下面每一处动态文本都要 escape：这些字符串里满是 [auto_trade]、[qmt] 这样的段名，
+    # 不转义的话 rich 会把它们当样式标记吃掉，人正好看不到该看的那一段。
     if result.error:
-        console.print(f"[red]{title}：{result.error}[/red]", highlight=False)
+        console.print(f"[red]{escape(f'{title}：{result.error}')}[/red]", highlight=False)
     if result.blocked_by_gate:
         for line in result.blocked_by_gate:
-            console.print(f"[yellow]开关拦截：[/yellow] {line}", highlight=False)
+            console.print(f"[yellow]开关拦截：[/yellow] {escape(line)}", highlight=False)
     if result.blocked_by_limits:
         for line in result.blocked_by_limits:
-            console.print(f"[yellow]限制拦截：[/yellow] {line}", highlight=False)
+            console.print(f"[yellow]限制拦截：[/yellow] {escape(line)}", highlight=False)
     if result.submitted:
         table = Table(title=f"{title} · 提交 {len(result.submitted)} 笔")
         for column in ("委托号", "证券", "方向", "状态", "成交数量"):
@@ -321,6 +548,10 @@ def _print_result(title: str, result) -> None:
             ),
             highlight=False,
         )
+    for note in result.anomalies:
+        # 不是错误：单子状态没变，但通道给的两个来源对不上、或状态机转不过去。
+        # 藏在角落里等于没有——收盘对账要人一眼看到才有人去查。
+        console.print(f"[yellow]疑点：[/yellow] {escape(note)}", highlight=False)
     if not any(
         (
             result.error,
@@ -330,6 +561,7 @@ def _print_result(title: str, result) -> None:
             result.skipped_idempotent,
             result.reconciled,
             result.unresolved,
+            result.anomalies,
         )  # fmt: skip
     ):
         console.print(f"{title}：没有需要处理的事情")

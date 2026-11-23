@@ -49,9 +49,21 @@ def write_symbol(symbol, frame):
 
 
 def write_raw(built):
-    """把合成行情写进原始层，让 run-daily 能从清洗层读到。"""
+    """把合成行情写进原始层，并顺跑一遍 curate——R5 数据层把 raw→curated 拆开后，
+    `MarketData.load` 只读 curated/，光有 raw/ 会读到空表。"""
+    from quant.config import load_universe
+    from quant.data import calendar, curate
+
     for symbol, frame in built.bars.items():
         write_symbol(symbol, frame)
+    try:
+        universe = load_universe()
+        kinds = {s: universe.kind_of(s) for s in universe.symbols}
+    except Exception:  # noqa: BLE001 - 有些测试没配 universe，退化成 fund
+        kinds = {}
+    days = calendar.load()
+    for symbol in built.bars:
+        curate.curate_symbol(symbol, days, kinds.get(symbol, "fund"))
 
 
 def run(day, extra=()):

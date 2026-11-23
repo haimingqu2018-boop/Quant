@@ -10,8 +10,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
-from pathlib import Path
+from datetime import date
 
 import pandas as pd
 import pytest
@@ -301,3 +300,46 @@ def test_adjudicate_integrated_with_daily_workflow(quant_home):
     # 验证裁决列表可以正常读取
     records = adjudicate.read_adjudications()
     assert len(records) >= 1
+
+
+def test_etf_nav_command_prints_latest_row(quant_home):
+    """`quant etf-nav` 走到有数据的那条分支要真打得通。
+
+    第 7 轮跑 ruff 时发现这个命令体里用了 `pd.notna(...)` 却没 import pandas——
+    只要查到净值就是 NameError，退出码 1。之前所有测试都只测 `load_nav`/
+    `check_buy_protection` 这些库函数，CLI 这条分支一次都没走过，所以没人撞到。
+    """
+    from typer.testing import CliRunner
+
+    from quant.ops.cli import app
+
+    symbol = "510880.SH"
+    dates = pd.date_range("2026-11-16", periods=3, freq="B")
+    etf_nav.save_nav(
+        symbol,
+        pd.DataFrame(
+            {
+                "symbol": [symbol] * 3,
+                "date": dates,
+                "iopv": [1.20, 1.21, 1.22],
+                "nav": [1.20, 1.21, 1.225],
+                "premium_rate": [0.0, 0.0, 0.0041],
+            }
+        ),
+    )
+    out = CliRunner().invoke(app, ["etf-nav", symbol])
+    assert out.exit_code == 0, out.output
+    assert "1.2200" in out.output  # IOPV
+    assert "1.2250" in out.output  # NAV
+    assert "2026-11-18" in out.output
+
+
+def test_etf_nav_command_without_data(quant_home):
+    """没有净值数据时说清楚"没找到"，不要抛 traceback。"""
+    from typer.testing import CliRunner
+
+    from quant.ops.cli import app
+
+    out = CliRunner().invoke(app, ["etf-nav", "512100.SH"])
+    assert out.exit_code == 0
+    assert "没有找到" in out.output

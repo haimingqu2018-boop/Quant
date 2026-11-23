@@ -8,6 +8,12 @@
 
 任一关闭都在通知里写明是哪一层拦住的，不静默。
 
+mode 参数（第 7 轮起）：
+- `sim`：走 `SimChannel`，与本地模拟柜台对接；
+- `live`：走 `QmtChannel`，对接 xtquant。构造时 `[qmt]` 段必须齐、环境变量
+  `QMT_CONFIRM` 必须等于 `[auto_trade].confirm_phrase`——两道不过就在 gate 层拦住，
+  到不了 QmtChannel.__init__。
+
 幂等：client_order_id 相同的重复提交返回第一次的结果，靠 order.read_orders 兜住。
 
 断点恢复：读当天已有的 orders/<day>.jsonl，未决订单继续 query，不重复报单。
@@ -23,8 +29,8 @@ from pathlib import Path
 from quant import paths
 from quant.execution.ticket import Ticket
 from quant.live import order as order_module
-from quant.live.channel import OrderRequest
-from quant.live.sim_channel import Disconnected, SimChannel, SimChannelConfig
+from quant.live.channel import Channel, Disconnected, OrderRequest, SubmitRefused
+from quant.live.sim_channel import SimChannel, SimChannelConfig
 
 
 class ExecutionConfigError(ValueError):
@@ -36,23 +42,50 @@ class TripleGateClosed(RuntimeError):
 
 
 @dataclass(frozen=True)
+class QmtConfig:
+    """`[qmt]` 段。mode=live 时按 QmtChannel 参数原样传给适配器。"""
+
+    path: str = ""
+    session_id: int = 0
+    account: str = ""
+    account_type: str = "STOCK"
+    strategy_name: str = "quant"
+    order_remark_prefix: str = "Q"
+
+    def missing(self) -> list[str]:
+        out: list[str] = []
+        if not self.path:
+            out.append("path")
+        if not self.account:
+            out.append("account")
+        if not isinstance(self.session_id, int) or self.session_id == 0:
+            out.append("session_id")
+        return out
+
+
+@dataclass(frozen=True)
 class ExecutorConfig:
     enabled: bool = False
     mode: str = "sim"  # sim | live
+    confirm_phrase: str = "我已知风险并自担合规"
     poll_interval_sec: int = 5
     close_auction_time: str = "15:00"
     unresolved_policy: str = "block"  # block | cancel
     max_amount_per_order: float = 1_000_000.0
     max_orders_per_day: int = 20
     sim: SimChannelConfig = field(default_factory=SimChannelConfig)
+    qmt: QmtConfig = field(default_factory=QmtConfig)
 
     def __post_init__(self) -> None:
         if self.mode not in ("sim", "live"):
             raise ExecutionConfigError(f"mode 只能是 sim 或 live：{self.mode}")
         if self.mode == "live":
-            raise ExecutionConfigError(
-                "真实通道未在本轮实现（mode=live 属于第 7 轮）；先把 mode 改回 sim"
-            )
+            missing = self.qmt.missing()
+            if missing:
+                raise ExecutionConfigError(
+                    "mode=live 需要 config/execution.toml 的 [qmt] 段填齐，缺少："
+                    + "、".join(missing)
+                )
         if self.unresolved_policy not in ("block", "cancel"):
             raise ExecutionConfigError(
                 f"unresolved_policy 只能是 block 或 cancel：{self.unresolved_policy}"
@@ -85,6 +118,7 @@ def load_execution_config(path: Path | None = None) -> ExecutorConfig:
     sim_raw = raw.get("sim_channel", {})
     executor_raw = raw.get("executor", {})
     limits_raw = raw.get("limits", {})
+    qmt_raw = raw.get("qmt", {})
     sim = SimChannelConfig(
         fill_delay_ms=int(sim_raw.get("fill_delay_ms", 0)),
         partial_rate=float(sim_raw.get("partial_rate", 0.0)),
@@ -97,15 +131,25 @@ def load_execution_config(path: Path | None = None) -> ExecutorConfig:
             for symbol, band in (sim_raw.get("price_bands") or {}).items()
         },
     )
+    qmt = QmtConfig(
+        path=str(qmt_raw.get("path", "") or ""),
+        session_id=int(qmt_raw.get("session_id", 0) or 0),
+        account=str(qmt_raw.get("account", "") or ""),
+        account_type=str(qmt_raw.get("account_type", "STOCK")),
+        strategy_name=str(qmt_raw.get("strategy_name", "quant")),
+        order_remark_prefix=str(qmt_raw.get("order_remark_prefix", "Q")),
+    )
     return ExecutorConfig(
         enabled=bool(auto.get("enabled", False)),
         mode=str(auto.get("mode", "sim")),
+        confirm_phrase=str(auto.get("confirm_phrase", "我已知风险并自担合规")),
         poll_interval_sec=int(executor_raw.get("poll_interval_sec", 5)),
         close_auction_time=str(executor_raw.get("close_auction_time", "15:00")),
         unresolved_policy=str(executor_raw.get("unresolved_policy", "block")),
         max_amount_per_order=float(limits_raw.get("max_amount_per_order", 1_000_000)),
         max_orders_per_day=int(limits_raw.get("max_orders_per_day", 20)),
         sim=sim,
+        qmt=qmt,
     )
 
 
@@ -119,6 +163,7 @@ class ExecutionResult:
     blocked_by_gate: list[str] = field(default_factory=list)
     unresolved: list[order_module.Order] = field(default_factory=list)
     reconciled: list[order_module.Order] = field(default_factory=list)
+    anomalies: list[str] = field(default_factory=list)
     error: str = ""
 
     @property
@@ -127,11 +172,33 @@ class ExecutionResult:
 
 
 class Executor:
-    """自动执行器。channel 通过构造参数注入，方便测试时替换成 SimChannel。"""
+    """自动执行器。channel 通过构造参数注入，方便测试时替换成 SimChannel 或 fake QmtChannel。
 
-    def __init__(self, config: ExecutorConfig, channel: SimChannel | None = None) -> None:
+    不注入时按 cfg.mode 自动装配：sim → SimChannel；live → QmtChannel（xtquant）。
+    """
+
+    def __init__(self, config: ExecutorConfig, channel: Channel | None = None) -> None:
         self.config = config
-        self.channel = channel if channel is not None else SimChannel(config.sim)
+        self.anomalies: list[str] = []
+        if channel is not None:
+            self.channel: Channel = channel
+        elif config.mode == "live":
+            # 延迟 import：只有真要用 QMT 时才需要 xtquant 依赖，
+            # 免得所有 quant 命令在没有装 xtquant 的机器上直接崩
+            from quant.live.qmt import QmtChannel
+
+            q = config.qmt
+            self.channel = QmtChannel(
+                account=q.account,
+                path=q.path,
+                session_id=q.session_id,
+                confirm_phrase=config.confirm_phrase,
+                account_type=q.account_type,
+                strategy_name=q.strategy_name,
+                order_remark_prefix=q.order_remark_prefix,
+            )
+        else:
+            self.channel = SimChannel(config.sim)
 
     def build_requests(
         self, ticket: Ticket, nav: float, fingerprint: str
@@ -229,6 +296,13 @@ class Executor:
                     f"（原始异常：{exc}）"
                 )
                 return result
+            except SubmitRefused as exc:
+                # 时段闸门、同委托号内容冲突、柜台状态不明——三种都没有把新单报出去
+                # （或无法确认有没有报出去）。pending 已经落盘，停在这里等人工处置；
+                # 继续往下走只会把后面的单子也带进不确定的状态。
+                result.error = f"{order.client_order_id} 未提交：{exc}"
+                result.anomalies = list(self.anomalies)
+                return result
             ext_id = ack.external_id if ack.external_id else None
             submitted = known.transition("submitted", external_order_id=ext_id)
             order_module.append_order(path, submitted)
@@ -238,6 +312,8 @@ class Executor:
                 final = submitted.transition("rejected", reason=ack.reason or "通道拒单")
             order_module.append_order(path, final)
             result.submitted.append(final)
+        self._drain_channel_notes()
+        result.anomalies = list(self.anomalies)
         return result
 
     def poll(self, account_dir: Path, trade_day: date) -> list[order_module.Order]:
@@ -265,63 +341,160 @@ class Executor:
                 except Disconnected:
                     updated.append(o)
                     continue
-            new_order = self._apply_status(o, status)
-            if new_order != o:
-                order_module.append_order(path, new_order)
+            self._drain_channel_notes()
+            new_order = self._map_status(path, o, status)
+            if new_order is not None and new_order != o:
                 updated.append(new_order)
             else:
-                updated.append(o)
+                updated.append(o if new_order is None else new_order)
         return updated
 
-    def reconcile(
-        self, account_dir: Path, trade_day: date, *, unresolved_policy: str | None = None
-    ) -> ExecutionResult:
-        """收盘对账。先向通道拉一次最新状态，再把剩下的未决订单按策略处理（block 或 cancel）。"""
-        policy = unresolved_policy or self.config.unresolved_policy
-        path = order_module.orders_path(account_dir, trade_day)
-        result = ExecutionResult()
-        for o in self.poll(account_dir, trade_day):
-            if o.is_terminal:
-                result.reconciled.append(o)
-                continue
-            if policy == "cancel":
-                ack = self.channel.cancel(o.client_order_id)
-                if ack.status == "cancelled":
-                    new_order = o.transition(
-                        "cancelled",
-                        filled_quantity=o.filled_quantity,
-                        avg_fill_price=o.avg_fill_price,
-                        reason=ack.reason or "收盘自动撤单",
-                    )
-                    order_module.append_order(path, new_order)
-                    result.reconciled.append(new_order)
-                else:
-                    result.unresolved.append(o)
-            else:
-                result.unresolved.append(o)
-        return result
+    def _drain_channel_notes(self) -> None:
+        """把通道积累的观察疑点（成交表与委托表对不上等）收进本次执行结果。
 
-    def _apply_status(self, o: order_module.Order, status) -> order_module.Order:
+        通道自己不抛异常也不改账，但那些疑点必须浮到日报里，否则就烂在队列里了。
+        """
+        drain = getattr(self.channel, "drain_anomalies", None)
+        if drain is None:
+            return
+        for note in drain():
+            self._anomaly(note)
+
+    def _anomaly(self, note: str) -> None:
+        if note not in self.anomalies:
+            self.anomalies.append(note)
+
+    @staticmethod
+    def _bridge(frm: str, to: str) -> list[str]:
+        """状态机允许的推进路径；柜台跨级返回时补上中间态。
+
+        真实柜台会一次跳两级：`query` 在报单后第一次轮询就可能返回"已成"，
+        而本地只记到 submitted。submitted → filled 在状态机里是非法的，
+        但 submitted → accepted → filled 完全成立（柜台确实受理过）。
+        不补这一级，poll 就会抛 IllegalTransition 把当天剩下的单子扔在半路。
+        """
+        if to in order_module.TRANSITIONS[frm]:
+            return [to]
+        if frm in ("pending", "submitted") and to in order_module.TRANSITIONS["accepted"]:
+            return ["accepted", to]
+        return [to]
+
+    def _advance(
+        self, path: Path, o: order_module.Order, to: str, **kw
+    ) -> order_module.Order | None:
+        """按状态机推进（必要时补中间态），每步都落盘；状态机不接受就返回 None 并记疑点。"""
+        current = o
+        steps = self._bridge(o.status, to)
+        for i, step in enumerate(steps):
+            last = i == len(steps) - 1
+            try:
+                current = current.transition(step, **kw) if last else current.transition(step)
+            except order_module.IllegalTransition as exc:
+                self._anomaly(
+                    f"{o.client_order_id}：通道返回 {to}，但本地状态 {o.status} 转不过去（{exc}）——"
+                    "这笔保持原状，收盘对账再看"
+                )
+                return None
+            order_module.append_order(path, current)
+        return current
+
+    def _map_status(self, path: Path, o: order_module.Order, status) -> order_module.Order | None:
         """把通道返回的状态映射到 Order 的转换。"""
         if status.status == "filled":
-            return o.transition(
+            return self._advance(
+                path,
+                o,
                 "filled",
                 filled_quantity=status.filled_quantity,
                 avg_fill_price=status.avg_fill_price,
             )
         if status.status == "partial":
-            return o.transition(
+            if status.filled_quantity == o.quantity:
+                # 部成却已成交量等于委托量：按已成处理（柜台口径未实测，§6 清单第 6 项）
+                self._anomaly(
+                    f"{o.client_order_id}：通道返回 partial 但成交量 {status.filled_quantity} "
+                    "已等于委托量，按 filled 记"
+                )
+                return self._advance(
+                    path, o, "filled", filled_quantity=o.quantity, avg_fill_price=status.avg_fill_price
+                )  # fmt: skip
+            if o.status == "partial" and status.filled_quantity <= o.filled_quantity:
+                # 同一份部分成交被重复读到：不是前进，不需要新记录
+                return o
+            return self._advance(
+                path,
+                o,
                 "partial",
                 filled_quantity=status.filled_quantity,
                 avg_fill_price=status.avg_fill_price,
             )
         if status.status == "cancelled":
-            return o.transition(
+            # 部撤（柜台 53）与成交后撤（52→53）都带着已成交数量。只写本地值的话，
+            # 柜台说"成了 300 股"而本地还没 poll 到过，这 300 股就在账面上消失了，
+            # 而 STATUS_MAP 那句"部撤：终态，保留已成交"成了空话。取两边较大的那个：
+            # 数量倒退 order.transition 本来就会拦（IllegalTransition），均价同理为 0 时不覆盖。
+            filled = max(o.filled_quantity, int(status.filled_quantity or 0))
+            avg = status.avg_fill_price or o.avg_fill_price
+            return self._advance(
+                path,
+                o,
                 "cancelled",
-                filled_quantity=o.filled_quantity,
-                avg_fill_price=o.avg_fill_price,
+                filled_quantity=filled,
+                avg_fill_price=avg,
                 reason=status.reason or "通道返回已撤",
-            )
+            )  # fmt: skip
         if status.status == "rejected":
-            return o.transition("rejected", reason=status.reason or "通道拒单")
+            return self._advance(path, o, "rejected", reason=status.reason or "通道拒单")
         return o
+
+    def reconcile(
+        self, account_dir: Path, trade_day: date, *, unresolved_policy: str | None = None
+    ) -> ExecutionResult:
+        """收盘对账。先向通道拉一次最新状态，再把剩下的未决订单按策略处理（block 或 cancel）。
+
+        撤单是异步的：U1 §1.3 明确 `cancel_order_stock` 返回 0 只代表"指令成功发出"，
+        撤没撤成要看后续状态。所以发出撤单指令后再轮询一遍，一次调用尽量收敛；
+        第二遍之后仍未决的就是真未决，交给下一天或人工。
+        """
+        policy = unresolved_policy or self.config.unresolved_policy
+        path = order_module.orders_path(account_dir, trade_day)
+        result = ExecutionResult()
+        pending_cancel = False
+        for o in self.poll(account_dir, trade_day):
+            if o.is_terminal:
+                result.reconciled.append(o)
+                continue
+            if policy != "cancel":
+                result.unresolved.append(o)
+                continue
+            try:
+                ack = self.channel.cancel(o.client_order_id)
+            except (Disconnected, SubmitRefused) as exc:
+                # 撤不出去也要继续看别的单子：这里抛出去会把整条对账命令打崩，
+                # 而人看到的反而是"对账没跑完"。
+                self._anomaly(f"{o.client_order_id} 撤单未发出：{exc}")
+                result.unresolved.append(o)
+                continue
+            if ack.status == "cancelled":
+                new_order = self._advance(
+                    path,
+                    o,
+                    "cancelled",
+                    filled_quantity=o.filled_quantity,
+                    avg_fill_price=o.avg_fill_price,
+                    reason=ack.reason or "收盘自动撤单",
+                )
+                if new_order is not None:
+                    result.reconciled.append(new_order)
+                else:
+                    result.unresolved.append(o)
+            else:
+                self._anomaly(f"{o.client_order_id}：撤单回执 {ack.status}（{ack.reason}）")
+                pending_cancel = True
+                result.unresolved.append(o)
+        if pending_cancel:
+            after = self.poll(account_dir, trade_day)
+            result.reconciled = [o for o in after if o.is_terminal]
+            result.unresolved = [o for o in after if not o.is_terminal]
+        result.anomalies = list(self.anomalies)
+        return result

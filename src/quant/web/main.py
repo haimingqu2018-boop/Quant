@@ -24,11 +24,22 @@ def create_app() -> FastAPI:
     )
     templates.env.cache_size = 0
 
-    # 注册路由（传入共享的 templates 实例）
+    # 注册页面路由（传入共享的 templates 实例）
     from quant.web.pages import dashboard, data, research, accounts, ops
 
     for module in (dashboard, data, research, accounts, ops):
         module.templates = templates
         app.include_router(module.router)
+
+    # 注册 API 路由
+    from quant.web.api import data as api_data
+    from quant.web.api import research as api_research
+    from quant.web.api import accounts as api_accounts
+    from quant.web.api import ops as api_ops
+
+    app.include_router(api_data.router)
+    app.include_router(api_research.router)
+    app.include_router(api_accounts.router)
+    app.include_router(api_ops.router)
 
     return app

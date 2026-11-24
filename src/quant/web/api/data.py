@@ -1,0 +1,220 @@
+"""数据域 API。"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from datetime import date
+from pathlib import Path
+
+from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
+
+router = APIRouter(prefix="/api/data", tags=["data"])
+
+# 后台任务状态
+_update_tasks: dict[str, dict] = {}
+
+
+@router.get("/health")
+async def get_health():
+    """数据源健康度。"""
+    try:
+        from quant.data import health as data_health
+        from quant.web.dependencies import get_universe
+
+        universe = get_universe()
+        today = date.today()
+        report = data_health.check_all_sources([*universe.symbols, universe.benchmark], today)
+        return {
+            "sources": [
+                {
+                    "name": name,
+                    "completeness": h.completeness,
+                    "staleness_days": h.staleness_days,
+                    "healthy": h.healthy,
+                    "problem_count": len(h.problem_symbols),
+                    "problem_symbols": h.problem_symbols[:5],
+                }
+                for name, h in report.items()
+            ],
+            "date": f"{today:%Y-%m-%d}",
+        }
+    except Exception as e:
+        return {"sources": [], "error": str(e)}
+
+
+@router.post("/update")
+async def trigger_update():
+    """触发数据更新（异步）。"""
+    task_id = str(uuid.uuid4())[:8]
+    _update_tasks[task_id] = {
+        "status": "running",
+        "progress": 0,
+        "stage": "准备中",
+        "result": None,
+    }
+    asyncio.create_task(_run_update(task_id))
+    return {"task_id": task_id}
+
+
+@router.get("/update/{task_id}")
+async def get_update_progress(task_id: str):
+    """查询更新进度（SSE）。"""
+    task = _update_tasks.get(task_id)
+    if not task:
+        return {"error": "任务不存在", "status": "not_found"}
+    return task
+
+
+@router.get("/update/{task_id}/stream")
+async def stream_update_progress(task_id: str):
+    """SSE 流：实时推送更新进度。"""
+    async def event_stream():
+        task = _update_tasks.get(task_id)
+        if not task:
+            yield f"data: {json.dumps({'error': '任务不存在'})}\n\n"
+            return
+
+        while task["status"] == "running":
+            yield f"data: {json.dumps(task, ensure_ascii=False)}\n\n"
+            await asyncio.sleep(1)
+
+        # 最终状态
+        yield f"data: {json.dumps(task, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+async def _run_update(task_id: str):
+    """后台执行数据更新。"""
+    task = _update_tasks[task_id]
+    try:
+        from quant.config import load_universe
+        from quant.data.update import update_all
+
+        task["stage"] = "加载标的池"
+        task["progress"] = 5
+        universe = load_universe()
+
+        task["stage"] = "获取数据中"
+        task["progress"] = 10
+
+        # 在线程池中运行（避免阻塞事件循环）
+        loop = asyncio.get_event_loop()
+        report = await loop.run_in_executor(None, update_all, universe, True, True)
+
+        task["stage"] = "清洗数据"
+        task["progress"] = 90
+
+        # 汇总结果
+        fetched = {}
+        failures = []
+        for symbol, sources in report.fetched.items():
+            for source, result in sources.items():
+                if isinstance(result, int):
+                    fetched[f"{symbol}/{source}"] = result
+                else:
+                    failures.append(f"{symbol}/{source}: {result}")
+
+        task["status"] = "done"
+        task["progress"] = 100
+        task["stage"] = "完成"
+        task["result"] = {
+            "fetched_count": len(fetched),
+            "total_rows": sum(fetched.values()),
+            "failures": failures[:10],
+            "revisions": report.revisions,
+        }
+    except Exception as e:
+        task["status"] = "error"
+        task["stage"] = f"失败：{type(e).__name__}"
+        task["result"] = {"error": str(e)}
+
+
+@router.get("/symbols")
+async def list_symbols():
+    """标的池列表。"""
+    try:
+        from quant.web.dependencies import get_universe
+
+        universe = get_universe()
+        return {
+            "symbols": [
+                {
+                    "symbol": s,
+                    "kind": universe.kind_of(s),
+                    "asset_class": universe.instruments[s].asset_class,
+                    "t0": universe.instruments[s].t0,
+                }
+                for s in universe.symbols
+            ],
+            "benchmark": universe.benchmark,
+        }
+    except Exception as e:
+        return {"symbols": [], "error": str(e)}
+
+
+@router.get("/symbols/{symbol}")
+async def get_symbol_detail(symbol: str):
+    """单只证券详情。"""
+    try:
+        from quant.data import curate, store
+
+        frame = curate.read_curated(symbol, only_ok=False)
+        if frame.empty:
+            return {"error": f"没有 {symbol} 的数据"}
+
+        ok_frame = curate.read_curated(symbol, only_ok=True)
+        raw = store.read_daily(symbol)
+
+        return {
+            "symbol": symbol,
+            "total_rows": len(frame),
+            "ok_rows": len(ok_frame),
+            "pending_rows": len(frame) - len(ok_frame),
+            "date_range": {
+                "first": str(frame["date"].min().date()) if not frame.empty else None,
+                "last": str(frame["date"].max().date()) if not frame.empty else None,
+            },
+            "sources": list(raw["source"].unique()) if not raw.empty else [],
+            "status_counts": frame["status"].value_counts().to_dict() if not frame.empty else {},
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@router.get("/calendar")
+async def get_calendar(month: int | None = None, year: int | None = None):
+    """交易日历。"""
+    try:
+        from quant.data import calendar
+
+        cal = calendar.load()
+        today = date.today()
+        y = year or today.year
+        m = month or today.month
+
+        import pandas as pd
+
+        month_start = pd.Timestamp(y, m, 1)
+        month_end = month_start + pd.offsets.MonthEnd(0)
+        month_days = calendar.trading_days(month_start.date(), month_end.date())
+
+        # 检查信号日（默认周度）
+        from quant.strategy.schedule import parse
+
+        schedule = parse("weekly")
+        signal_days = [d for d in month_days if schedule.is_signal_day(d)]
+
+        return {
+            "year": y,
+            "month": m,
+            "trading_days": [str(d.date()) for d in month_days],
+            "signal_days": [str(d.date()) for d in signal_days],
+            "today": str(today),
+            "is_trading_day": calendar.is_trading_day(today),
+        }
+    except Exception as e:
+        return {"error": str(e)}

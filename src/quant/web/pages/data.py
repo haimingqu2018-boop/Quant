@@ -8,9 +8,13 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.templating import Jinja2Templates
 
+from quant.web.help_content import PAGE_HELP
+from quant.web.logging_config import get_logger
+
+logger = get_logger("data")
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).parent.parent / "templates")
-templates.env.cache_size = 0
+templates.env.cache_size = 400
 
 
 @router.get("/data")
@@ -54,6 +58,7 @@ async def data_overview(request: Request):
 @router.get("/data/update")
 async def data_update_page(request: Request):
     """数据更新页。"""
+    logger.info("数据更新页被访问")
     return templates.TemplateResponse(
         request,
         "pages/data_update.html",
@@ -61,6 +66,8 @@ async def data_update_page(request: Request):
             "page_title": "数据更新",
             "current_domain": "data",
             "current_page": "update",
+            "page_key": "data_update",
+            "help_items": PAGE_HELP,
         },
     )
 

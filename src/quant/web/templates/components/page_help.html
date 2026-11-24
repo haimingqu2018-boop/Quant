@@ -1,0 +1,42 @@
+{% macro page_help(page_key, help_items) %}
+<details class="help-panel" style="margin-bottom:var(--s-24);border:1px solid var(--line);border-radius:var(--r-card);background:var(--paper);">
+  <summary style="cursor:pointer;padding:var(--s-12) var(--s-16);font-size:var(--t-14);font-weight:600;color:var(--ink-2);">
+    ❓ 页面帮助
+  </summary>
+  <div style="padding:var(--s-16);">
+    <p style="font-size:var(--t-14);margin-bottom:var(--s-12);" id="help-description">加载中...</p>
+    <div id="help-tips" style="font-size:var(--t-13);color:var(--ink-2);"></div>
+    <div id="help-params" style="margin-top:var(--s-12);"></div>
+  </div>
+</details>
+
+<script>
+(function() {
+  const pageKey = '{{ page_key }}';
+  const helpData = {
+    {% for key, info in help_items.items() %}
+    '{{ key }}': {
+      description: {{ info.description | tojson }},
+      tips: {{ info.tips | tojson }},
+      params: {{ info.params | default({}) | tojson }},
+    },
+    {% endfor %}
+  };
+
+  const help = helpData[pageKey];
+  if (help) {
+    document.getElementById('help-description').textContent = help.description;
+
+    if (help.tips && help.tips.length > 0) {
+      document.getElementById('help-tips').innerHTML = '<strong style="font-size:var(--t-13);">使用提示：</strong><ul style="margin:var(--s-8) 0;padding-left:var(--s-20);">' +
+        help.tips.map(t => '<li>' + t + '</li>').join('') + '</ul>';
+    }
+
+    if (help.params && Object.keys(help.params).length > 0) {
+      document.getElementById('help-params').innerHTML = '<strong style="font-size:var(--t-13);">参数说明：</strong><dl style="margin:var(--s-8) 0;">' +
+        Object.entries(help.params).map(([k, v]) => '<dt style="font-weight:600;font-size:var(--t-13);">' + k + '</dt><dd style="font-size:var(--t-13);color:var(--ink-2);margin:0 0 var(--s-8) var(--s-16);">' + v + '</dd>').join('') + '</dl>';
+    }
+  }
+})();
+</script>
+{% endmacro %}

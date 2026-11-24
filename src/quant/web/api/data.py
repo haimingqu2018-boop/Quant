@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 import uuid
 from datetime import date
 from pathlib import Path
@@ -11,6 +12,9 @@ from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
+from quant.web.logging_config import get_logger
+
+logger = get_logger("api.data")
 router = APIRouter(prefix="/api/data", tags=["data"])
 
 # 后台任务状态
@@ -49,6 +53,7 @@ async def get_health():
 async def trigger_update():
     """触发数据更新（异步）。"""
     task_id = str(uuid.uuid4())[:8]
+    logger.info(f"数据更新任务 {task_id} 已创建")
     _update_tasks[task_id] = {
         "status": "running",
         "progress": 0,
@@ -139,6 +144,7 @@ async def _run_update(task_id: str):
         task["status"] = "done"
         task["progress"] = 100
         task["stage"] = "完成"
+        logger.info(f"数据更新 {task_id} 完成：{len(fetched)} 份数据，{sum(fetched.values())} 行")
         task["result"] = {
             "fetched_count": len(fetched),
             "total_rows": sum(fetched.values()),

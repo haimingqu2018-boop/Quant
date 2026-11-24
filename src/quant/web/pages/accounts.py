@@ -9,7 +9,7 @@ from fastapi.templating import Jinja2Templates
 
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).parent.parent / "templates")
-templates.env.cache_size = 0
+templates.env.cache_size = 400
 
 
 @router.get("/accounts")

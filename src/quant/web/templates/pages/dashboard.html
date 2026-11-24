@@ -1,6 +1,9 @@
 {% extends "layout.html" %}
+{% from "components/page_help.html" import page_help %}
 
 {% block content %}
+{{ page_help(page_key, help_items) }}
+
 <div class="page-header">
   <h1>总览</h1>
   <p class="subtitle">今天状态怎么样？需要做什么？</p>

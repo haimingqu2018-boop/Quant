@@ -7,14 +7,19 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.templating import Jinja2Templates
 
+from quant.web.help_content import PAGE_HELP
+from quant.web.logging_config import get_logger
+
+logger = get_logger("research")
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).parent.parent / "templates")
-templates.env.cache_size = 0
+templates.env.cache_size = 400
 
 
 @router.get("/research")
 async def research_overview(request: Request):
     """研究概览。"""
+    logger.info("研究概览页被访问")
     return templates.TemplateResponse(
         request,
         "pages/research_overview.html",
@@ -22,6 +27,8 @@ async def research_overview(request: Request):
             "page_title": "研究概览",
             "current_domain": "research",
             "current_page": "overview",
+            "page_key": "research_overview",
+            "help_items": PAGE_HELP,
         },
     )
 
@@ -29,6 +36,7 @@ async def research_overview(request: Request):
 @router.get("/research/backtest")
 async def research_backtest_page(request: Request):
     """运行回测页。"""
+    logger.info("运行回测页被访问")
     return templates.TemplateResponse(
         request,
         "pages/research_backtest.html",
@@ -36,6 +44,8 @@ async def research_backtest_page(request: Request):
             "page_title": "运行回测",
             "current_domain": "research",
             "current_page": "backtest",
+            "page_key": "research_backtest",
+            "help_items": PAGE_HELP,
         },
     )
 

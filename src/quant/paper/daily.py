@@ -596,7 +596,8 @@ def run_daily(
             "fetch",
             f"data_health/{source}",
             f"数据来源 {source} 的完整度或新鲜度不达标",
-            body="阈值取 config/data.toml 的健康度段；quant data-health 看明细",
+            body="阈值取 config/data_health.toml 的 [health] 段（这个文件可以不写，"
+            "缺了就用内置默认值）；quant data-health 看明细",
         )
 
     problems = validate.validate(scope, asof, data_report.references if do_fetch else None)

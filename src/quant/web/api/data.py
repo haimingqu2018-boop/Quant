@@ -157,13 +157,30 @@ async def list_symbols():
     """标的池列表。"""
     try:
         from quant.web.dependencies import get_universe
+        from quant.data import update as data_update
+        import pandas as pd
 
         universe = get_universe()
+
+        # 读取证券名称
+        names = {}
+        sec_path = data_update.securities_path()
+        if sec_path.exists():
+            sec_df = pd.read_parquet(sec_path)
+            names = dict(zip(sec_df["symbol"], sec_df["name"]))
+
+        # 品种中文名映射
+        kind_names = {
+            "fund": "基金", "stock": "股票", "cbond": "可转债", "index": "指数",
+        }
+
         return {
             "symbols": [
                 {
                     "symbol": s,
+                    "name": names.get(s, ""),
                     "kind": universe.kind_of(s),
+                    "kind_cn": kind_names.get(universe.kind_of(s), universe.kind_of(s)),
                     "asset_class": universe.instruments[s].asset_class,
                     "t0": universe.instruments[s].t0,
                 }

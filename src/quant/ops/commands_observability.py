@@ -175,7 +175,7 @@ def register(app: typer.Typer) -> None:
         day: str = typer.Option(None, "--date", help="检查哪一天，默认今天"),
         as_json: bool = typer.Option(False, "--json", help="输出 JSON，供脚本判断"),
     ) -> None:
-        """盘前检查（只读）。四件事：今天是不是交易日、有没有未确认的 error、
+        """盘前检查（只读）。五件事：今天是不是交易日、上一次运行跑完没有、有没有未确认的 error、
         今天该不该有清单、实盘账户有没有待导入的成交。
 
         退出码 0 = 不需要人处理（含非交易日）；1 = 有需要人处理的事。
@@ -185,7 +185,7 @@ def register(app: typer.Typer) -> None:
 
         from quant import control
         from quant.data import calendar
-        from quant.ops import alerts
+        from quant.ops import alerts, stages
         from quant.paper import daily, ledger
         from quant.strategy import schedule
 
@@ -224,6 +224,39 @@ def register(app: typer.Typer) -> None:
             return
 
         add("交易日", "ok", f"{target} 是交易日")
+
+        # 第 10 轮补的一步：上一次运行有没有跑完。原来盘前四件事一件都不读阶段记录，
+        # 于是"账已经记上去了、但日报/告警那几步没跑"这种半程状态只有 `daily-log` 说得出——
+        # 而人盘前敲的是 pre-market。判据用退出码：`exit is None` 就是崩在半路（正常退出必写）。
+        last_run = stages.latest_run()
+        if last_run is None:
+            add(
+                "上次运行",
+                "not_run",
+                "还没有任何阶段记录（升级前的运行不留这份记录），跑一次 quant run-daily 就有了",
+            )
+        else:
+            payload, note = stages.read_run_or_note(last_run)
+            if payload is None:
+                add("上次运行", "attention", f"最近一份阶段记录读不出来：{note}")
+            elif payload.get("exit") is None:
+                缺 = stages.unrecorded(payload)
+                add(
+                    "上次运行",
+                    "attention",
+                    f"{last_run.name} 那次（开始于 {payload.get('started_at')}）没跑完，退出码没写"
+                    + (f"。缺的阶段记录：{'、'.join(缺)}" if 缺 else "")
+                    + "（跑 quant daily-log 看详情，再跑一次 run-daily 补上）",
+                )
+            elif payload.get("exit"):
+                add(
+                    "上次运行",
+                    "attention",
+                    f"{last_run.name} 那次退出码 {payload.get('exit')}，原因写在 daily-log 与告警里"
+                    "（可能和下面的账户/成交那条是同一件事）",
+                )
+            else:
+                add("上次运行", "ok", f"{last_run.name} 那次跑完了，退出码 0")
 
         unacked = [row for row in alerts.list_alerts() if row.level == "error"]
         if unacked:

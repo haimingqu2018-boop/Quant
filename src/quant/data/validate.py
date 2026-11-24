@@ -159,24 +159,30 @@ def validate(
             elif failed:
                 add("warning", symbol, "配套数据来源未取到：" + "、".join(sorted(failed)))
 
-    # 数据源健康度检查
+    # 数据源健康度检查。阈值读 config/data_health.toml：能写却改了不生效，等于给了个假旋钮；
+    # 原先这里硬编码 0.95 与 5 天，而 `SourceHealth.healthy`（fetch 阶段的 sources_unhealthy、
+    # 驾驶舱用的）读的是同一份配置里的 0.95 与 3 天——同一个数字两套标准。
+    # 检查本身出错要留一条痕：原来是光秃秃的 `pass`，坏了半年没人知道（同第 9 轮 versions.record_run）。
     try:
+        thresholds = health.health_config()
         health_report = health.check_all_sources([*universe.symbols, universe.benchmark], asof)
         for source_name, source_h in health_report.items():
-            if source_h.completeness < 0.95:
+            if source_h.completeness < thresholds["min_completeness"]:
                 add(
                     "warning",
                     source_name,
-                    f"数据完整度 {source_h.completeness:.1%}（低于 95%）",
+                    f"数据完整度 {source_h.completeness:.1%}"
+                    f"（低于 {thresholds['min_completeness']:.0%}）",
                 )
-            if source_h.staleness_days > 5:
+            if source_h.staleness_days > thresholds["max_staleness_days"]:
                 add(
                     "warning",
                     source_name,
-                    f"数据已 {source_h.staleness_days} 天未更新（超过 5 天）",
+                    f"数据已 {source_h.staleness_days} 天未更新"
+                    f"（超过 {thresholds['max_staleness_days']} 天）",
                 )
-    except Exception:  # noqa: BLE001 健康检查失败不阻断流程
-        pass
+    except Exception as exc:  # noqa: BLE001 健康检查失败不阻断流程，但要留下痕迹
+        add("warning", "数据源健康度", f"健康检查没跑成：{type(exc).__name__}: {exc}"[:200])
 
     # 人工裁决检查：如果有未解决的裁决，提醒用户
     try:
@@ -188,8 +194,8 @@ def validate(
                 "人工裁决",
                 f"有 {len(pending_adjudications)} 条未撤销的裁决：{sample}",
             )
-    except Exception:  # noqa: BLE001 裁决检查失败不阻断流程
-        pass
+    except Exception as exc:  # noqa: BLE001 不阻断流程，但要留痕（同上面的健康检查）
+        add("warning", "人工裁决", f"裁决记录没读成：{type(exc).__name__}: {exc}"[:200])
 
     # 第 8 轮的 data-override：这类裁决真的参与计算，日报里必须说清今天被谁改过
     try:
@@ -211,7 +217,11 @@ def validate(
                 "人工裁决（override）",
                 f"{expected:%Y-%m-%d} 被人工标记为停牌，该日不产生行情",
             )
-    except Exception:  # noqa: BLE001 裁决检查失败不阻断流程
-        pass
+    except Exception as exc:  # noqa: BLE001 不阻断流程，但坏了不能无声（同上）
+        add(
+            "warning",
+            "人工裁决（override）",
+            f"override 记录没读成：{type(exc).__name__}: {exc}"[:200],
+        )
 
     return problems

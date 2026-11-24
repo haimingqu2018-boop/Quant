@@ -19,12 +19,17 @@ from quant.data import adjudicate, etf_nav, health, versions
 
 
 @pytest.fixture
-def quant_home(tmp_path):
-    import os
+def quant_home(tmp_path, monkeypatch):
+    """临时家目录。
 
-    os.environ["QUANT_HOME"] = str(tmp_path)
+    原来这里写的是裸 `os.environ`，teardown 弹的键名还拼成了 `QUANTHOME`，于是
+    `QUANT_HOME` 一路泄漏给后面的用例：`paths.py` 是每次调用才读环境变量，
+    所以不请求本夹具的用例会落到**别人那一份**临时家里——既看不见真家目录被写了什么
+    （第 9 轮的哨兵 `_不许碰真家目录` 因此失效），"家里本来是空的"这类断言也只是靠执行顺序才成立。
+    改成 `monkeypatch.setenv`，与 `tests/conftest.py` 的同名夹具一个做法，用完自动回退。
+    """
+    monkeypatch.setenv("QUANT_HOME", str(tmp_path))
     yield tmp_path
-    os.environ.pop("QUANTHOME", None)
 
 
 # ---------------------------------------------------------------- ETF 净值

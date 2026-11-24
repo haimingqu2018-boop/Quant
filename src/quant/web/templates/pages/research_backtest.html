@@ -95,11 +95,95 @@
 <script>
 document.getElementById('backtest-form').addEventListener('submit', function(e) {
   e.preventDefault();
-  document.getElementById('backtest-result').style.display = 'block';
-  // TODO: actual API call
+
+  const btn = document.querySelector('#backtest-form .btn-primary');
+  btn.disabled = true;
+  btn.textContent = '运行中...';
+
+  const params = {
+    lookback: parseInt(document.getElementById('lookback').value) || 60,
+    top_k: parseInt(document.getElementById('top_k').value) || 2,
+    min_momentum: parseFloat(document.getElementById('min_momentum').value) || 0,
+    frequency: document.getElementById('frequency').value,
+    weighting: document.getElementById('weighting').value,
+    start_date: document.getElementById('start_date').value,
+    end_date: document.getElementById('end_date').value,
+    initial_cash: parseFloat(document.getElementById('initial_cash').value) || 20000,
+  };
+
+  const resultDiv = document.getElementById('backtest-result');
+  resultDiv.style.display = 'block';
+  resultDiv.innerHTML = '<div class="card"><div class="card-title">回测进度</div><div class="progress-bar" style="margin-bottom:var(--s-8)"><div class="progress-fill" id="bt-progress-fill" style="width:0%"></div></div><div id="bt-progress-text" class="text-muted" style="font-size:var(--t-14)">准备中...</div></div>';
+
+  fetch('/api/research/backtest', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(params),
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.error) { showError(data.error); return; }
+    pollBacktest(data.task_id);
+  })
+  .catch(err => showError(err.message));
 });
 
-// 设置默认结束日期为今天
+function pollBacktest(taskId) {
+  const evt = new EventSource('/api/research/backtest/' + taskId + '/stream');
+  evt.onmessage = function(event) {
+    const d = JSON.parse(event.data);
+    const fill = document.getElementById('bt-progress-fill');
+    const text = document.getElementById('bt-progress-text');
+    if (fill) fill.style.width = d.progress + '%';
+    if (text) text.textContent = d.stage;
+
+    if (d.status === 'done') {
+      evt.close();
+      showBacktestResult(d.result);
+      const btn = document.querySelector('#backtest-form .btn-primary');
+      btn.disabled = false;
+      btn.textContent = '运行回测';
+    } else if (d.status === 'error') {
+      evt.close();
+      showError(d.result ? d.result.error : '未知错误');
+      const btn = document.querySelector('#backtest-form .btn-primary');
+      btn.disabled = false;
+      btn.textContent = '重试';
+    }
+  };
+}
+
+function showBacktestResult(r) {
+  if (!r) return;
+  const m = r.metrics || {};
+  const resultDiv = document.getElementById('backtest-result');
+  resultDiv.innerHTML = `
+    <div class="card" style="margin-bottom:var(--s-16)">
+      <div class="card-title">回测结果</div>
+      <div class="grid-3" style="margin-bottom:var(--s-16)">
+        <div><div class="text-muted" style="font-size:var(--t-12)">年化收益</div><div style="font-size:var(--t-22);font-weight:700;color:${m.annual_return >= 0 ? 'var(--good)' : 'var(--bad)'}">${(m.annual_return * 100).toFixed(2)}%</div></div>
+        <div><div class="text-muted" style="font-size:var(--t-12)">夏普比率</div><div style="font-size:var(--t-22);font-weight:700">${m.sharpe.toFixed(2)}</div></div>
+        <div><div class="text-muted" style="font-size:var(--t-12)">最大回撤</div><div style="font-size:var(--t-22);font-weight:700;color:var(--bad)">${(m.max_drawdown * 100).toFixed(2)}%</div></div>
+      </div>
+      <div class="grid-4">
+        <div><div class="text-muted" style="font-size:var(--t-12)">年化波动</div><div style="font-variant-numeric:tabular-nums">${(m.annual_volatility * 100).toFixed(1)}%</div></div>
+        <div><div class="text-muted" style="font-size:var(--t-12)">卡尔玛</div><div style="font-variant-numeric:tabular-nums">${m.calmar.toFixed(2)}</div></div>
+        <div><div class="text-muted" style="font-size:var(--t-12)">总费用</div><div style="font-variant-numeric:tabular-nums">${m.total_fees.toLocaleString()}</div></div>
+        <div><div class="text-muted" style="font-size:var(--t-12)">成交笔数</div><div style="font-variant-numeric:tabular-nums">${m.trades}</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">净值走势</div>
+      <div style="height:200px;background:var(--paper);border-radius:var(--r-field);display:flex;align-items:center;justify-content:center;color:var(--ink-3);font-size:var(--t-14)">图表组件待实现</div>
+    </div>
+  `;
+}
+
+function showError(msg) {
+  const resultDiv = document.getElementById('backtest-result');
+  resultDiv.innerHTML = '<div class="card"><div class="alert-banner alert-bad"><strong>回测失败</strong>' + msg + '</div><div style="margin-top:var(--s-12)"><button class="btn btn-secondary" onclick="document.getElementById(\'backtest-result\').style.display=\'none\'">关闭</button></div></div>';
+}
+
 document.getElementById('end_date').value = new Date().toISOString().split('T')[0];
 </script>
 {% endblock %}

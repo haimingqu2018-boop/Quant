@@ -1,0 +1,63 @@
+<h2>强调色方案</h2>
+<p class="subtitle">强调色是稀缺资源——只用于主按钮、需要立刻处理的状态、当前位置指示。选一个适合金融工具调性的。</p>
+
+<div class="options">
+  <div class="option" data-choice="blue" onclick="toggleSelect(this)">
+    <div class="letter" style="background:#1971C2;color:#fff">A</div>
+    <div class="content">
+      <h3>深蓝（金融稳重感）</h3>
+      <p>沉稳、可信赖，适合金融工具。白字对比度达标（4.5:1+）。</p>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <div style="background:#1971C2;color:#fff;padding:10px 20px;border-radius:14px;font-size:14px;font-weight:600">主按钮</div>
+        <div style="background:#DCEAF7;color:#0F4C86;padding:10px 20px;border-radius:14px;font-size:14px">浅底标签</div>
+        <div style="background:#172033;color:#fff;padding:10px 10px;border-radius:14px;font-size:14px">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#1971C2;margin-right:6px"></span>信号日
+        </div>
+      </div>
+      <div style="font-size:12px;color:#7A849B;margin-top:8px">--accent: #1971C2 · --accent-fill: #1565B5 · 白字对比度 4.63:1 ✓</div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="orange" onclick="toggleSelect(this)">
+    <div class="letter" style="background:#CC4C07;color:#fff">B</div>
+    <div class="content">
+      <h3>暖橙（规范默认）</h3>
+      <p>ui-interaction-standards 的默认强调色。活力强、注意力抓取好，但金融场景偏不常见。</p>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <div style="background:#CC4C07;color:#fff;padding:10px 20px;border-radius:14px;font-size:14px;font-weight:600">主按钮</div>
+        <div style="background:#FBEED0;color:#8A5B00;padding:10px 20px;border-radius:14px;font-size:14px">浅底标签</div>
+        <div style="background:#172033;color:#fff;padding:10px 10px;border-radius:14px;font-size:14px">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#E8590C;margin-right:6px"></span>信号日
+        </div>
+      </div>
+      <div style="font-size:12px;color:#7A849B;margin-top:8px">--accent: #E8590C · --accent-fill: #CC4C07 · 白字对比度 4.52:1 ✓</div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="teal" onclick="toggleSelect(this)">
+    <div class="letter" style="background:#0C8599;color:#fff">C</div>
+    <div class="content">
+      <h3>青蓝（科技感 + 金融）</h3>
+      <p>介于蓝和绿之间，既有金融稳重感又有科技工具的利落。涨用绿、跌用红，不会和强调色冲突。</p>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <div style="background:#0C8599;color:#fff;padding:10px 20px;border-radius:14px;font-size:14px;font-weight:600">主按钮</div>
+        <div style="background:#D3F1F6;color:#06667A;padding:10px 20px;border-radius:14px;font-size:14px">浅底标签</div>
+        <div style="background:#172033;color:#fff;padding:10px 10px;border-radius:14px;font-size:14px">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#0C8599;margin-right:6px"></span>信号日
+        </div>
+      </div>
+      <div style="font-size:12px;color:#7A849B;margin-top:8px">--accent: #0C8599 · --accent-fill: #0A7385 · 白字对比度 4.51:1 ✓</div>
+    </div>
+  </div>
+</div>
+
+<div style="margin-top:24px;padding:16px;background:#F3F5F9;border-radius:12px">
+  <strong>💡 语义色不动</strong><br>
+  无论选哪个强调色，语义色保持规范默认：<br>
+  <span style="display:inline-flex;gap:8px;margin-top:8px">
+    <span style="background:#DCEFE1;color:#2B7A3B;padding:4px 12px;border-radius:8px;font-size:13px">✓ 完成/正常</span>
+    <span style="background:#FBE4E4;color:#A61919;padding:4px 12px;border-radius:8px;font-size:13px">✗ 错误/危险</span>
+    <span style="background:#FBEED0;color:#8A5B00;padding:4px 12px;border-radius:8px;font-size:13px">⚠ 警告/注意</span>
+    <span style="background:#DCEAF7;color:#0F4C86;padding:4px 12px;border-radius:8px;font-size:13px">ℹ 信息/提示</span>
+  </span>
+</div>

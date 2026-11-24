@@ -377,10 +377,13 @@ class Reference:
             #    改成把导入的成交按第 5 节的顺序记进账；没成交完的部分照样落到第 4 节顺延或放弃。
             remaining: list[dict] = []
             if fills_for is not None:
-                cash, receivable, remaining, day_fills = self._book_live(
+                cash, receivable, remaining, day_fills, outside = self._book_live(
                     list(fills_for(day) or []), day, cash, receivable, positions, pending
                 )
                 deferred += [f"unfilled/{order['symbol']}" for order in remaining]
+                # 清单外成交：引擎在 `rejected` 里写中文，参考实现这里给同一口径的机器可读码
+                # （撮合规则.md 第 5 节末句）。码里带上数量，对账才不是只比"有没有发生"。
+                deferred += [f"outside/{symbol}/{side}/{extra}" for symbol, side, extra in outside]
                 queue: list[dict] = []
             else:
                 queue = pending
@@ -522,6 +525,11 @@ class Reference:
         真实的买入缺的钱不超过应收分红时，说明那笔钱在券商那边已经到了：按记账先后把应收整笔
         提前转入现金（撮合规则.md 第 5 节「分红先到的情况」）。记完之后回到第 4 节：
         没成交完的委托该顺延顺延、该放弃放弃，超出现象（清单外多出来的成交）单独记一条。
+
+        第五个返回值 `outside` 就是"超出现象"那一条：核销完所有挂单之后仍然多出来的
+        `(标的, 方向, 份数)`。引擎在 `rejected` 里用中文写同一件事
+        （`simulator.py` 那句「计划外的成交（不在调仓清单里，或数量超出）」），
+        第 9 轮时这一支只有引擎单边断言、没有参与对账（矩阵 §8.7 第 7 条），本轮补上。
         """
 
         def book(fill: dict, quantity: int, already: int) -> None:
@@ -619,7 +627,11 @@ class Reference:
             )  # fmt: skip
             for fill in [*sells, *buys]
         ]
-        return cash, receivable, remaining, booked
+        # 核销完所有挂单之后还剩下的份数 = 清单外的成交（第 5 节末句"超出现象"）
+        outside = [
+            (symbol, side, extra) for (symbol, side), extra in sorted(done.items()) if extra > 0
+        ]
+        return cash, receivable, remaining, booked, outside
 
     def _orders(self, positions, pending, cash, receivable, equity, weights, day):
         """把目标权重换算成委托。当天没有行情的持仓原样留着，它的委托继续挂。

@@ -1,7 +1,9 @@
 """数据来源健康度监控。
 
 监控每个数据源的：
-- 完整率：过去 N 天里，该源有数据的交易日占比
+- 完整率：回看窗口内（默认 60 个自然日、按交易日历数），缺行不超过 5% 的标的占比。
+  注意它统计的是"多少个标的达标"，不是"多少比例的交易日有数据"；缺的是哪些标的，
+  看 `problem_symbols`。
 - 时效性：数据到达时间与预期时间的差距
 - 一致性：与其他源的同日数据偏差
 
@@ -57,22 +59,52 @@ class SourceHealth:
         return "，".join(parts)
 
 
+_DEFAULTS = {
+    "min_completeness": 0.95,
+    "max_staleness_days": 3,
+    "max_deviation": 0.05,
+    "lookback_days": 60,
+}
+
+
 def health_config() -> dict:
-    """健康度阈值配置。"""
+    """健康度阈值配置：缺哪一项用默认值补哪一项。
+
+    原来是"文件里有几项就只给几项"，少写一个 `min_completeness` 就让下面的
+    `config["min_completeness"]` 抛 KeyError，而这个 KeyError 落在逐标的循环的
+    `except Exception` 里，效果是每个标的都被记成"问题标的"、完整度一律 0.0%。
+    误报不喊疼，只会教会人忽略这条提醒。
+    """
     import tomllib
 
+    merged = dict(_DEFAULTS)
     config_path = paths.config_dir() / "data_health.toml"
     if not config_path.exists():
-        # 默认配置
-        return {
-            "min_completeness": 0.95,
-            "max_staleness_days": 3,
-            "max_deviation": 0.05,
-            "lookback_days": 60,
-        }
+        return merged
     with open(config_path, "rb") as f:
-        raw = tomllib.load(f)
-    return raw.get("health", {})
+        merged.update(tomllib.load(f).get("health", {}))
+    return merged
+
+
+def expected_trading_days(start_date: date, end_date: date) -> set[date]:
+    """窗口内"本来应该有多少个交易日"，以交易日历为准。
+
+    不能用工作日：60 天窗口里只要有国庆或春节，按工作日算每个来源都凭空"缺 8 天"，
+    完整度于是常年 0.0%、三个来源一律判成不健康，而当天数据其实是齐的——第 10 轮第一次
+    真实端到端实测到（`runs\\daily\\20261124_143914.json`：fetch 阶段 `sources_unhealthy=3`，
+    validate 阶段 tdx/baostock/sina 各一条"数据完整度 0.0%（低于 95%）"）。
+    日历覆盖不到这个窗口时退回工作日：宁可偏严，也不要因为日历没更新就整项检查不了。
+    """
+    from quant.data import calendar
+
+    try:
+        calendar.require_covered(end_date)
+        days = calendar.trading_days(start=start_date, end=end_date)
+    except Exception:  # noqa: BLE001 日历缺失或没延伸到位，都退回工作日
+        return set(pd.bdate_range(start_date, end_date).date)
+    if len(days) == 0:
+        return set(pd.bdate_range(start_date, end_date).date)
+    return {d.date() for d in days}
 
 
 def check_source_health(
@@ -89,8 +121,9 @@ def check_source_health(
     lookback = config.get("lookback_days", 60)
     start_date = end_date - timedelta(days=lookback)
 
-    # 统计完整率
-    total_days = len(pd.bdate_range(start_date, end_date))
+    # 统计完整率：分母是日历上的交易日，不是工作日
+    expected_dates = expected_trading_days(start_date, end_date)
+    total_days = len(expected_dates)
     complete_count = 0
     problem_symbols = []
 
@@ -105,7 +138,6 @@ def check_source_health(
                     problem_symbols.append(symbol)
                     continue
                 dates_with_data = set(data["date"].dt.date)
-                expected_dates = set(pd.bdate_range(start_date, end_date).date)
                 missing = expected_dates - dates_with_data
                 if len(missing) > total_days * (1 - config["min_completeness"]):
                     problem_symbols.append(symbol)

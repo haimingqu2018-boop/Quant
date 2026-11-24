@@ -69,12 +69,31 @@ async def data_update_page(request: Request):
 async def data_symbols_page(request: Request):
     """证券浏览页。"""
     symbols = []
+    kind_names = {"fund": "基金", "stock": "股票", "cbond": "可转债", "index": "指数"}
     try:
         from quant.web.dependencies import get_universe
+        from quant.data import update as data_update
+        import pandas as pd
 
         universe = get_universe()
+
+        # 读取证券名称
+        names = {}
+        sec_path = data_update.securities_path()
+        if sec_path.exists():
+            sec_df = pd.read_parquet(sec_path)
+            names = dict(zip(sec_df["symbol"], sec_df["name"]))
+
         for s in universe.symbols:
-            symbols.append({"symbol": s, "kind": universe.kind_of(s)})
+            kind = universe.kind_of(s)
+            symbols.append({
+                "symbol": s,
+                "name": names.get(s, ""),
+                "kind": kind,
+                "kind_cn": kind_names.get(kind, kind),
+                "asset_class": universe.instruments[s].asset_class,
+                "t0": universe.instruments[s].t0,
+            })
     except Exception:
         pass
 

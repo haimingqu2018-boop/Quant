@@ -1,0 +1,70 @@
+<h2>实现方案：三种技术路径</h2>
+<p class="subtitle">Python 后端 + 原生前端确定了，具体怎么组合？</p>
+
+<div class="options">
+  <div class="option" data-choice="htmx" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>FastAPI + HTMX + 原生 JS（推荐）</h3>
+      <p>后端 FastAPI 提供 JSON API + 少量 HTML 片段，前端用 HTMX 做局部刷新（不整页跳转），交互用原生 JS。不需要构建工具，不需要 npm。</p>
+      <div class="pros-cons">
+        <div class="pros"><h4>优势</h4><ul>
+          <li>体验接近 SPA，但代码简单</li>
+          <li>FastAPI 自动生成交互式 API 文档</li>
+          <li>HTMX 文件仅 14KB，无依赖</li>
+          <li>复用现有 Python 环境，零额外安装</li>
+          <li>异步支持好，长时间操作（回测、数据更新）不阻塞</li>
+        </ul></div>
+        <div class="cons"><h4>取舍</h4><ul>
+          <li>需要引入 htmx.min.js（一个文件）</li>
+          <li>复杂交互（图表缩放）仍需原生 JS</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="mpa" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Flask + Jinja2 多页应用（纯服务端渲染）</h3>
+      <p>每个操作都是完整页面刷新，表单 POST 后重定向。最传统，最简单，但每次操作都要等整页重载。</p>
+      <div class="pros-cons">
+        <div class="pros"><h4>优势</h4><ul>
+          <li>最简单，无前端复杂度</li>
+          <li>Flask 成熟稳定</li>
+        </ul></div>
+        <div class="cons"><h4>取舍</h4><ul>
+          <li>每次操作整页刷新，体验差</li>
+          <li>回测运行可能要等 30 秒+，页面白等</li>
+          <li>难以实现实时进度反馈</li>
+          <li>Flask 不如 FastAPI 适合异步</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="spa" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>FastAPI + 纯原生 JS 单页应用</h3>
+      <p>后端纯 JSON API，前端完全用原生 JS 写 SPA（自己管理路由、状态）。零依赖但开发量大。</p>
+      <div class="pros-cons">
+        <div class="pros"><h4>优势</h4><ul>
+          <li>零外部依赖，纯手写</li>
+          <li>完全控制</li>
+        </ul></div>
+        <div class="cons"><h4>取舍</h4><ul>
+          <li>手写路由、状态管理，代码量大</li>
+          <li>十几个页面全部手写 DOM 操作</li>
+          <li>开发周期最长</li>
+          <li>维护成本高</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="margin-top:24px;padding:16px;background:#DCEFE1;border-radius:12px;border-left:4px solid #2F9E44">
+  <strong>✅ 推荐方案 A 的理由</strong><br>
+  HTMX 是近几年兴起的「超媒体驱动」方案——在 HTML 属性里声明"这个按钮点了之后把结果塞到哪个 div"，浏览器端只多一个 14KB 文件。它让你<strong>用服务端渲染的方式写出接近 SPA 的体验</strong>。特别适合这个场景：单用户、本地运行、操作需要即时反馈（更新数据、跑回测）、但不需要复杂前端状态。
+</div>

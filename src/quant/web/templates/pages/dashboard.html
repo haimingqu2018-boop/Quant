@@ -6,11 +6,7 @@
   <p class="subtitle">今天状态怎么样？需要做什么？</p>
 </div>
 
-<div class="grid-4" style="margin-bottom: var(--s-24);"
-     hx-get="/api/data/health"
-     hx-trigger="load"
-     hx-swap="innerHTML"
-     hx-target="#status-cards">
+<div class="grid-4" style="margin-bottom: var(--s-24);">
   <div id="status-cards" class="grid-4" style="grid-column: 1 / -1;">
     <div class="card"><div class="status-card-subtitle">📊 数据状态</div><div class="status-card-value text-muted">加载中...</div></div>
     <div class="card"><div class="status-card-subtitle">💰 账户</div><div class="status-card-value text-muted">加载中...</div></div>
@@ -20,7 +16,6 @@
 </div>
 
 <script>
-// 加载状态卡片
 fetch('/api/data/health')
   .then(r => r.json())
   .then(data => {
@@ -51,34 +46,104 @@ fetch('/api/data/health')
         <div class="status-card-subtitle">交易日</div>
       </div>
     `;
-    // 加载账户状态
     fetch('/api/accounts').then(r => r.json()).then(acct => {
       const count = acct.accounts ? acct.accounts.length : 0;
-      document.getElementById('account-value').textContent = count + ' 个';
-      document.getElementById('account-subtitle').textContent = count > 0 ? '点击查看' : '还没有账户';
+      const accEl = document.getElementById('account-value');
+      const accSub = document.getElementById('account-subtitle');
+      if (count > 0) {
+        accEl.innerHTML = '<a href="/accounts" style="color:var(--accent-ink);text-decoration:none;">' + count + ' 个</a>';
+        accSub.innerHTML = '<a href="/accounts" style="color:var(--accent-ink);text-decoration:none;font-size:var(--t-12);">点击查看 →</a>';
+      } else {
+        accEl.textContent = '0';
+        accSub.textContent = '还没有账户';
+      }
     });
-    // 加载告警
     fetch('/api/ops/alerts').then(r => r.json()).then(alerts => {
       const count = alerts.alerts ? alerts.alerts.length : 0;
       document.getElementById('alert-value').textContent = count;
       document.getElementById('alert-value').className = 'status-card-value ' + (count === 0 ? 'text-good' : 'text-warn');
     });
+
+    // 判断数据是否已更新：所有源都健康则标记"更新数据"为已完成
+    window.__dataHealthy = (healthy === total && total > 0);
+    renderTodos();
   });
+
+function renderTodos() {
+  const dataDone = window.__dataHealthy || false;
+  const container = document.getElementById('todo-list');
+  container.innerHTML = `
+    <div class="todo-item ${dataDone ? 'todo-done' : 'todo-action'}">
+      ${dataDone
+        ? '<span class="todo-check text-good">✓</span>'
+        : '<a href="/data/update" class="todo-btn">更新数据 <span class="todo-arrow">→</span></a>'}
+    </div>
+    <div class="todo-item">
+      <a href="/research/backtest" class="todo-btn todo-secondary">运行回测 <span class="todo-arrow">→</span></a>
+    </div>
+    <div class="todo-item">
+      <span class="todo-text todo-dim">导入成交（收盘后）</span>
+    </div>
+  `;
+}
 </script>
+
+<style>
+.todo-item {
+  display: flex;
+  align-items: center;
+  padding: var(--s-12) 0;
+  border-bottom: 1px solid var(--paper);
+  min-height: var(--tap);
+}
+.todo-item:last-child { border-bottom: none; }
+
+/* 已完成 */
+.todo-done { opacity: 0.5; }
+.todo-check {
+  font-size: var(--t-18);
+  font-weight: 700;
+  width: 28px;
+  text-align: center;
+}
+
+/* 待办行动点 */
+.todo-action { }
+.todo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-8);
+  font-size: var(--t-16);
+  font-weight: 600;
+  color: var(--accent-ink);
+  text-decoration: none;
+  padding: var(--s-8) var(--s-12);
+  border-radius: var(--r-field);
+  transition: background var(--ease);
+  min-height: var(--tap);
+}
+.todo-btn:hover {
+  background: var(--warn-soft);
+}
+.todo-btn.todo-secondary {
+  color: var(--ink);
+  font-weight: 500;
+}
+.todo-btn.todo-secondary:hover {
+  background: var(--paper);
+}
+.todo-arrow {
+  font-size: var(--t-14);
+  opacity: 0.6;
+}
+.todo-text { font-size: var(--t-14); }
+.todo-dim { color: var(--ink-3); }
+</style>
 
 <div class="card">
   <div class="card-title">📋 待办</div>
-  <div class="todo-item">
-    <span class="todo-icon todo-icon-pending"></span>
-    <a href="/data/update" class="todo-text todo-pending">更新数据</a>
-  </div>
-  <div class="todo-item">
-    <span class="todo-icon" style="border: 2px solid var(--line);"></span>
-    <a href="/research/backtest" class="todo-text">运行回测</a>
-  </div>
-  <div class="todo-item">
-    <span class="todo-icon" style="border: 2px solid var(--line);"></span>
-    <span class="todo-text text-muted">导入成交（收盘后）</span>
+  <div id="todo-list">
+    <div class="todo-item"><span class="text-muted" style="font-size: var(--t-14);">加载中...</span></div>
   </div>
 </div>
 {% endblock %}

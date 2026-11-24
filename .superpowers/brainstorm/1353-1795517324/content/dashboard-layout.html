@@ -1,0 +1,137 @@
+<h2>总览页：三种布局思路</h2>
+<p class="subtitle">打开系统第一眼要回答一个问题：「今天状态怎么样？需要我做什么？」</p>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>状态卡片 + 待办驱动（推荐）</h3>
+      <p>上方 4 张状态卡片（数据 / 账户 / 告警 / 日历），下方一个「今天要做的事」清单。<br>
+      一切正常就显示绿色对勾，有问题直接跳到对应页面。<strong>空态也不浪费空间——会解释原因并给下一步。</strong></p>
+      <div style="margin-top:12px;padding:16px;background:#F8F9FB;border-radius:12px;border:1px solid #DDE3ED">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
+          <div style="background:#fff;padding:14px;border-radius:14px;border:1px solid #DDE3ED">
+            <div style="font-size:12px;color:#7A849B;margin-bottom:4px">📊 数据状态</div>
+            <div style="font-size:22px;font-weight:700;color:#2F9E44">✓ 已更新</div>
+            <div style="font-size:12px;color:#55607A;margin-top:4px">今天 15:32 · 4 源全部正常</div>
+          </div>
+          <div style="background:#fff;padding:14px;border-radius:14px;border:1px solid #DDE3ED">
+            <div style="font-size:12px;color:#7A849B;margin-bottom:4px">💰 账户净值</div>
+            <div style="font-size:22px;font-weight:700;color:#172033">21,458.30</div>
+            <div style="font-size:12px;color:#2F9E44;margin-top:4px">+0.82% 今日 · +7.29% 累计</div>
+          </div>
+          <div style="background:#fff;padding:14px;border-radius:14px;border:1px solid #DDE3ED">
+            <div style="font-size:12px;color:#7A849B;margin-bottom:4px">🔔 告警</div>
+            <div style="font-size:22px;font-weight:700;color:#172033">0</div>
+            <div style="font-size:12px;color:#55607A;margin-top:4px">无需处理</div>
+          </div>
+          <div style="background:#fff;padding:14px;border-radius:14px;border:1px solid #DDE3ED">
+            <div style="font-size:12px;color:#7A849B;margin-bottom:4px">📅 今天</div>
+            <div style="font-size:22px;font-weight:700;color:#E8590C">信号日</div>
+            <div style="font-size:12px;color:#55607A;margin-top:4px">周五 · 周度调仓</div>
+          </div>
+        </div>
+        <div style="background:#fff;padding:14px;border-radius:14px;border:1px solid #DDE3ED">
+          <div style="font-size:14px;font-weight:600;color:#172033;margin-bottom:8px">📋 待办</div>
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #EDF0F6">
+            <span style="color:#2F9E44">✓</span>
+            <span style="font-size:14px;color:#172033">更新数据</span>
+            <span style="font-size:12px;color:#7A849B;margin-left:auto">15:32 完成</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #EDF0F6">
+            <span style="width:16px;height:16px;border-radius:50%;border:2px solid #E8590C;display:inline-block"></span>
+            <span style="font-size:14px;color:#172033;font-weight:600">查看调仓清单</span>
+            <span style="font-size:12px;color:#E8590C;margin-left:auto">待操作 →</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 0">
+            <span style="width:16px;height:16px;border-radius:50%;border:2px solid #DDE3ED;display:inline-block"></span>
+            <span style="font-size:14px;color:#55607A">导入成交（收盘后）</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>深色面板 + 数据密集</h3>
+      <p>深色总览面板突出关键数字，配合净值走势图和持仓明细。信息密度高，适合每天盯盘。<br>
+      <strong>注意</strong>：深色面板需要独立令牌族（按规范 §1.6）。</p>
+      <div style="margin-top:12px;padding:16px;background:#172033;border-radius:12px;color:#C4CFE4">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px">
+          <div>
+            <div style="font-size:12px;color:#8FA0BE">净值</div>
+            <div style="font-size:28px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums">1.0729</div>
+            <div style="font-size:12px;color:#63C178">▲ +0.82%</div>
+          </div>
+          <div>
+            <div style="font-size:12px;color:#8FA0BE">权益</div>
+            <div style="font-size:28px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums">21,458</div>
+            <div style="font-size:12px;color:#8FA0BE">初始 20,000</div>
+          </div>
+          <div>
+            <div style="font-size:12px;color:#8FA0BE">最大回撤</div>
+            <div style="font-size:28px;font-weight:700;color:#F3C24B;font-variant-numeric:tabular-nums">-3.2%</div>
+            <div style="font-size:12px;color:#8FA0BE">阈值 -15%</div>
+          </div>
+        </div>
+        <div style="background:#223052;border-radius:10px;padding:12px;height:80px;display:flex;align-items:flex-end;gap:3px">
+          <div style="flex:1;background:#41506F;border-radius:2px;height:30%"></div>
+          <div style="flex:1;background:#41506F;border-radius:2px;height:45%"></div>
+          <div style="flex:1;background:#41506F;border-radius:2px;height:35%"></div>
+          <div style="flex:1;background:#41506F;border-radius:2px;height:55%"></div>
+          <div style="flex:1;background:#41506F;border-radius:2px;height:60%"></div>
+          <div style="flex:1;background:#41506F;border-radius:2px;height:50%"></div>
+          <div style="flex:1;background:#41506F;border-radius:2px;height:65%"></div>
+          <div style="flex:1;background:#41506F;border-radius:2px;height:70%"></div>
+          <div style="flex:1;background:#41506F;border-radius:2px;height:75%"></div>
+          <div style="flex:1;background:#FF8A3D;border-radius:2px;height:85%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>混合：状态面板 + 走势</h3>
+      <p>上半部分深色面板（净值、关键指标、走势图），下半部分浅色待办 + 告警。<br>
+      兼顾视觉冲击力和可操作性。</p>
+      <div style="margin-top:12px;border-radius:12px;overflow:hidden;border:1px solid #DDE3ED">
+        <div style="padding:16px;background:#172033;color:#C4CFE4">
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
+            <div>
+              <div style="font-size:12px;color:#8FA0BE">净值</div>
+              <div style="font-size:22px;font-weight:700;color:#fff">1.0729</div>
+              <div style="font-size:12px;color:#63C178">+0.82%</div>
+            </div>
+            <div>
+              <div style="font-size:12px;color:#8FA0BE">信号日</div>
+              <div style="font-size:22px;font-weight:700;color:#FF8A3D">是</div>
+              <div style="font-size:12px;color:#8FA0BE">周五调仓</div>
+            </div>
+            <div>
+              <div style="font-size:12px;color:#8FA0BE">数据</div>
+              <div style="font-size:22px;font-weight:700;color:#63C178">✓</div>
+              <div style="font-size:12px;color:#8FA0BE">4 源正常</div>
+            </div>
+          </div>
+        </div>
+        <div style="padding:14px;background:#fff">
+          <div style="font-size:14px;font-weight:600;color:#172033;margin-bottom:8px">📋 今天要做的事</div>
+          <div style="font-size:14px;color:#172033;padding:6px 0">→ 查看调仓清单 <span style="font-size:12px;color:#E8590C">待操作</span></div>
+          <div style="font-size:14px;color:#55607A;padding:6px 0">○ 导入成交（收盘后）</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="margin-top:24px;padding:16px;background:#DCEAF7;border-radius:12px;border-left:4px solid #1971C2">
+  <strong>📐 规范约束</strong><br>
+  · 一屏只回答一个问题：「今天状态怎么样？需要我做什么？」<br>
+  · 强调色（橙色）只用于：信号日标识 / 待操作项 / 需要立刻处理的状态<br>
+  · 空态要给下一步，不许「暂无数据」<br>
+  · 数字用等宽数字（tabular-nums），表格不跳动
+</div>

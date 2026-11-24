@@ -1,0 +1,62 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="page-header">
+  <h1>总览</h1>
+  <p class="subtitle">今天状态怎么样？需要做什么？</p>
+</div>
+
+<div class="grid-4" style="margin-bottom: var(--s-24);">
+  <div class="card">
+    <div class="status-card-subtitle">📊 数据状态</div>
+    <div class="status-card-value {% if data_status.status == 'ok' %}text-good{% elif data_status.status == 'warn' %}text-warn{% else %}text-bad{% endif %}">
+      {{ data_status.value }}
+    </div>
+    <div class="status-card-subtitle">{{ data_status.subtitle }}</div>
+  </div>
+
+  <div class="card">
+    <div class="status-card-subtitle">💰 账户</div>
+    <div class="status-card-value">{{ account_status.value }}</div>
+    <div class="status-card-subtitle">{{ account_status.subtitle }}</div>
+  </div>
+
+  <div class="card">
+    <div class="status-card-subtitle">🔔 告警</div>
+    <div class="status-card-value {% if alert_status.status == 'ok' %}text-good{% elif alert_status.status == 'warn' %}text-warn{% else %}text-bad{% endif %}">
+      {{ alert_status.value }}
+    </div>
+    <div class="status-card-subtitle">{{ alert_status.subtitle }}</div>
+  </div>
+
+  <div class="card">
+    <div class="status-card-subtitle">📅 今天</div>
+    <div class="status-card-value {% if calendar_status.status == 'warn' %}text-accent{% else %}text-good{% endif %}">
+      {{ calendar_status.value }}
+    </div>
+    <div class="status-card-subtitle">{{ calendar_status.subtitle }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">📋 待办</div>
+  {% for item in todo_items %}
+  <div class="todo-item">
+    {% if item.status == 'done' %}
+      <span class="todo-icon text-good">✓</span>
+      <span class="todo-text todo-done">{{ item.text }}</span>
+    {% elif item.status == 'pending' %}
+      <span class="todo-icon todo-icon-pending"></span>
+      {% if item.link %}
+        <a href="{{ item.link }}" class="todo-text todo-pending">{{ item.text }}</a>
+      {% else %}
+        <span class="todo-text todo-pending">{{ item.text }}</span>
+      {% endif %}
+    {% else %}
+      <span class="todo-icon" style="border: 2px solid var(--line);"></span>
+      <span class="todo-text text-muted">{{ item.text }}</span>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

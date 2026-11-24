@@ -1,0 +1,73 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/research">概览</a>
+  <a href="/research/backtest">运行回测</a>
+  <a href="/research/grid">参数网格</a>
+  <a href="/research/trials" aria-current="page">试验日志</a>
+  <a href="/research/inference">统计推断</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>试验日志</h1>
+  <p class="subtitle">全部试验记录，每次回测自动记录</p>
+</div>
+
+{% if trials %}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>时间</th>
+        <th>标签</th>
+        <th>时段</th>
+        <th>年化收益</th>
+        <th>夏普</th>
+        <th>最大回撤</th>
+        <th>封存期</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in trials %}
+      <tr>
+        <td>{{ t.get('time', '-')[:16] }}</td>
+        <td>{{ t.get('label', '-') }}</td>
+        <td>{{ t.get('start', '-') }} ~ {{ t.get('end', '-') }}</td>
+        <td style="font-variant-numeric: tabular-nums;">
+          {% if t.get('metrics', {}).get('annual_return') is not none %}
+            {{ "%.2f%%"|format(t.metrics.annual_return * 100) }}
+          {% else %}-{% endif %}
+        </td>
+        <td style="font-variant-numeric: tabular-nums;">
+          {% if t.get('metrics', {}).get('sharpe') is not none %}
+            {{ "%.2f"|format(t.metrics.sharpe) }}
+          {% else %}-{% endif %}
+        </td>
+        <td style="font-variant-numeric: tabular-nums;">
+          {% if t.get('metrics', {}).get('max_drawdown') is not none %}
+            {{ "%.2f%%"|format(t.metrics.max_drawdown * 100) }}
+          {% else %}-{% endif %}
+        </td>
+        <td>
+          {% if t.get('holdout') %}
+            <span class="badge badge-warn">是</span>
+          {% else %}
+            <span class="badge badge-good">否</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state">
+  <p>还没有运行过回测。</p>
+  <p>点击"运行回测"开始第一次试验。</p>
+  <a href="/research/backtest" class="btn btn-primary">运行回测</a>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="page-header" style="display: flex; justify-content: space-between; align-items: center;">
+  <div>
+    <h1>账户</h1>
+    <p class="subtitle">模拟盘与实盘账户管理</p>
+  </div>
+</div>
+
+{% if accounts %}
+<div style="display: grid; gap: var(--s-16);">
+  {% for acct in accounts %}
+  <a href="/accounts/{{ acct.name }}" class="card" style="text-decoration: none; color: inherit; display: block;">
+    <div style="display: flex; justify-content: space-between; align-items: start;">
+      <div>
+        <div style="font-size: var(--t-18); font-weight: 600; margin-bottom: var(--s-4);">{{ acct.name }}</div>
+        <div class="text-muted" style="font-size: var(--t-14);">
+          {{ '模拟盘' if acct.mode == 'paper' else '实盘' }}
+          · {{ acct.strategy }}
+          · 初始 {{ "{:,.0f}".format(acct.initial_cash) }} 元
+        </div>
+      </div>
+      <span class="text-muted" style="font-size: var(--t-14);">查看详情 →</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+  <p>还没有账户。</p>
+  <p>创建一个模拟盘账户开始体验。</p>
+  <a href="#" class="btn btn-primary" onclick="alert('创建账户功能待实现'); return false;">新建账户</a>
+</div>
+{% endif %}
+{% endblock %}

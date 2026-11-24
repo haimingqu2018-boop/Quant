@@ -1,0 +1,58 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/ops/alerts">告警中心</a>
+  <a href="/ops/stages">运行日志</a>
+  <a href="/ops/settings" aria-current="page">系统设置</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>系统设置</h1>
+  <p class="subtitle">标的池、费率、风控限额、研究规程</p>
+</div>
+
+<div style="display: grid; gap: var(--s-16);">
+  <div class="card">
+    <div class="card-title">标的池</div>
+    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
+      配置文件：<code>config/universe_etf.toml</code>
+    </p>
+    <p style="font-size: var(--t-14);">
+      当前包含 ETF 标的，每个标的配置了品种、资产类别、T+0 属性、涨跌幅限制。
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">费率模型</div>
+    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
+      配置文件：<code>config/costs.toml</code>
+    </p>
+    <p style="font-size: var(--t-14);">
+      按品种（stock/fund/cbond）配置佣金率、最低佣金、印花税率、过户费率，以及全局滑点率。
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">风控限额</div>
+    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
+      配置文件：<code>config/risk.toml</code>
+    </p>
+    <p style="font-size: var(--t-14);">
+      单笔委托上限、最大笔数、回撤暂停阈值、现金容差等。
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">研究规程</div>
+    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
+      配置文件：<code>config/research.toml</code>
+    </p>
+    <p style="font-size: var(--t-14);">
+      样本划分（设计期/验证期/封存期）、参数网格、验收标准、统计推断设定。
+    </p>
+  </div>
+</div>
+{% endblock %}

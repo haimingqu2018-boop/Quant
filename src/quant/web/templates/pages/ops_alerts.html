@@ -1,0 +1,33 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/ops/alerts" {% if current_page == 'alerts' %}aria-current="page"{% endif %}>告警中心</a>
+  <a href="/ops/stages" {% if current_page == 'stages' %}aria-current="page"{% endif %}>运行日志</a>
+  <a href="/ops/settings" {% if current_page == 'settings' %}aria-current="page"{% endif %}>系统设置</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>告警中心</h1>
+  <p class="subtitle">数据问题、风控触发、系统异常</p>
+</div>
+
+{% if alerts %}
+<div style="display: grid; gap: var(--s-12);">
+  {% for alert in alerts %}
+  <div class="alert-banner alert-{% if alert.get('level') == 'error' %}bad{% elif alert.get('level') == 'warning' %}warn{% else %}info{% endif %}">
+    <strong>{{ alert.get('subject', '告警') }}</strong>
+    {{ alert.get('message', '') }}
+    <div class="text-muted" style="font-size: var(--t-12); margin-top: var(--s-4);">{{ alert.get('timestamp', '') }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+  <p>没有告警。</p>
+  <p>系统运行正常，数据源、账户、策略都没有需要处理的问题。</p>
+</div>
+{% endif %}
+{% endblock %}

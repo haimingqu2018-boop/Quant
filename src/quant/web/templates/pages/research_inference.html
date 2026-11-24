@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/research">概览</a>
+  <a href="/research/backtest">运行回测</a>
+  <a href="/research/grid">参数网格</a>
+  <a href="/research/trials">试验日志</a>
+  <a href="/research/inference" aria-current="page">统计推断</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>统计推断</h1>
+  <p class="subtitle">PBO、Bootstrap、Walk-Forward 结果</p>
+</div>
+
+<div class="card">
+  <div class="card-title">过拟合概率</div>
+  <div class="empty-state" style="padding: var(--s-24);">
+    <p class="text-muted">需要先运行参数网格搜索，然后才能进行统计推断。</p>
+    <a href="/research/grid" class="btn btn-primary" style="margin-top: var(--s-16);">运行网格搜索</a>
+  </div>
+</div>
+{% endblock %}

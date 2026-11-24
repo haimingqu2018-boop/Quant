@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/research">概览</a>
+  <a href="/research/backtest">运行回测</a>
+  <a href="/research/grid" aria-current="page">参数网格</a>
+  <a href="/research/trials">试验日志</a>
+  <a href="/research/inference">统计推断</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>参数网格</h1>
+  <p class="subtitle">网格搜索、热力图、平滑选择</p>
+</div>
+
+<div class="card">
+  <div class="card-title">热力图</div>
+  <div class="empty-state" style="padding: var(--s-24);">
+    <p class="text-muted">运行参数网格搜索后显示热力图</p>
+    <a href="/research/backtest" class="btn btn-primary" style="margin-top: var(--s-16);">运行网格搜索</a>
+  </div>
+</div>
+{% endblock %}

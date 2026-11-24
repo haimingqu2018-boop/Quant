@@ -161,6 +161,24 @@ def fetch_daily(
         )
 
 
+@app.command("web")
+def web(
+    host: str = typer.Option("127.0.0.1", help="监听地址"),
+    port: int = typer.Option(8000, help="监听端口"),
+    no_browser: bool = typer.Option(False, "--no-browser", help="不自动打开浏览器"),
+) -> None:
+    """启动 Web 控制面板。"""
+    import uvicorn
+
+    console.print(f"[bold]量化控制面板[/bold] http://{host}:{port}")
+    if not no_browser:
+        import threading
+        import webbrowser
+
+        threading.Timer(1.0, lambda: webbrowser.open(f"http://{host}:{port}")).start()
+    uvicorn.run("quant.web.main:create_app", host=host, port=port, factory=True)
+
+
 def _register_commands() -> None:
     from quant.ops import (
         commands_account,

@@ -1,0 +1,42 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="page-header">
+  <h1>账户操作</h1>
+  <p class="subtitle">{{ account_name }}</p>
+</div>
+
+<div style="display: grid; gap: var(--s-16);">
+  <div class="card">
+    <div class="card-title">推进一天</div>
+    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
+      用当天数据推进账户：计算信号、生成委托、更新净值。
+    </p>
+    <button class="btn btn-primary" onclick="alert('功能待实现')">推进</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">导入成交</div>
+    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
+      从券商客户端导出成交明细（CSV/Excel），导入后与系统记账对账。
+    </p>
+    <button class="btn btn-secondary" onclick="alert('功能待实现')">选择文件</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">持仓对账</div>
+    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
+      比较账面持仓与券商实际持仓，发现差异。
+    </p>
+    <button class="btn btn-secondary" onclick="alert('功能待实现')">开始对账</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">重新定基</div>
+    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
+      查明数据差异后，声明从某天起以日志为准。不可逆操作。
+    </p>
+    <button class="btn btn-danger" onclick="alert('功能待实现')">重新定基</button>
+  </div>
+</div>
+{% endblock %}

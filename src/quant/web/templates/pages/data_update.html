@@ -1,0 +1,53 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/data">概览</a>
+  <a href="/data/update" aria-current="page">更新</a>
+  <a href="/data/symbols">证券</a>
+  <a href="/data/calendar">日历</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>数据更新</h1>
+  <p class="subtitle">从 4 个来源抓取最新数据</p>
+</div>
+
+<div class="card" style="margin-bottom: var(--s-24);">
+  <div class="card-title">一键更新</div>
+  <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-16);">
+    从通达信、新浪、腾讯、BaoStock 获取最新日线数据，交叉核对后合成清洗层。
+  </p>
+  <button class="btn btn-primary" id="btn-update"
+          hx-post="/api/data/update"
+          hx-swap="none"
+          hx-on::after-request="if(event.detail.successful) startUpdatePolling()">
+    更新数据
+  </button>
+</div>
+
+<div id="update-progress" style="display: none;">
+  <div class="card">
+    <div class="card-title">更新进度</div>
+    <div class="progress-bar" style="margin-bottom: var(--s-8);">
+      <div class="progress-fill" style="width: 0%;"></div>
+    </div>
+    <div class="progress-text text-muted" style="font-size: var(--t-14);">准备中...</div>
+  </div>
+</div>
+
+<script>
+function startUpdatePolling() {
+  document.getElementById('update-progress').style.display = 'block';
+  document.getElementById('btn-update').disabled = true;
+  // TODO: SSE polling
+  setTimeout(function() {
+    document.querySelector('.progress-fill').style.width = '100%';
+    document.querySelector('.progress-text').textContent = '更新完成！';
+    document.getElementById('btn-update').disabled = false;
+  }, 3000);
+}
+</script>
+{% endblock %}

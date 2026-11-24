@@ -1,0 +1,43 @@
+:root {
+  color-scheme: light;
+
+  /* 层级 */
+  --bg: #F3F5F9; --surface: #FFFFFF; --paper: #EDF0F6; --paper-deep: #E4E9F2;
+
+  /* 线与边 */
+  --line: #DDE3ED; --line-strong: #C6CCDB; --edge: #C6CCDB;
+
+  /* 文字 */
+  --ink: #172033; --ink-2: #55607A; --ink-3: #7A849B;
+
+  /* 强调色：暖橙 */
+  --accent: #E8590C; --accent-ink: #B4420A;
+  --accent-fill: #CC4C07; --accent-fill-hover: #BD4505; --accent-shade: #9A3803;
+
+  /* 语义色 */
+  --good: #2F9E44; --good-soft: #DCEFE1; --good-ink: #2B7A3B;
+  --bad: #C92A2A;  --bad-soft: #FBE4E4;  --bad-ink: #A61919;
+  --warn: #F59F00; --warn-soft: #FBEED0; --warn-ink: #8A5B00;
+  --info: #1971C2; --info-soft: #DCEAF7; --info-ink: #0F4C86;
+
+  /* 焦点 */
+  --focus: #1F5FD0; --focus-glow: #BBDBFF;
+
+  /* 阶梯 */
+  --t-12: 12px; --t-14: 14px; --t-16: 16px; --t-18: 18px;
+  --t-22: 22px; --t-28: 28px; --t-40: 40px;
+  --s-4: 4px; --s-8: 8px; --s-12: 12px; --s-16: 16px;
+  --s-24: 24px; --s-32: 32px; --s-48: 48px;
+  --r-card: 18px; --r-btn: 14px; --r-field: 12px; --r-pill: 999px;
+  --ease: 160ms cubic-bezier(.2, .7, .3, 1);
+
+  /* 外壳 */
+  --page-max: 1040px; --gutter: 16px; --bar-h: 56px; --tabbar-h: 64px;
+  --tap: 44px;
+
+  /* 字体 */
+  --font-ui: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --font-num: "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+  --shadow-card: 0 1px 2px rgba(23,32,51,.06), 0 8px 20px -16px rgba(23,32,51,.35);
+}
+@media (min-width: 700px) { :root { --gutter: 24px; } }

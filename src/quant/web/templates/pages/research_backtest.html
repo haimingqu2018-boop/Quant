@@ -1,0 +1,105 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/research">概览</a>
+  <a href="/research/backtest" aria-current="page">运行回测</a>
+  <a href="/research/grid">参数网格</a>
+  <a href="/research/trials">试验日志</a>
+  <a href="/research/inference">统计推断</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>运行回测</h1>
+  <p class="subtitle">配置参数，运行回测，查看结果</p>
+</div>
+
+<div class="card" style="margin-bottom: var(--s-24);">
+  <div class="card-title">参数配置</div>
+
+  <form id="backtest-form">
+    <div class="grid-2">
+      <div class="field">
+        <label for="strategy">策略类型</label>
+        <select id="strategy" name="strategy">
+          <option value="rotation">动量轮动</option>
+          <option value="fixed">固定权重</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="frequency">调仓频率</label>
+        <select id="frequency" name="frequency">
+          <option value="weekly">每周</option>
+          <option value="biweekly">隔周</option>
+          <option value="monthly">每月</option>
+          <option value="quarterly">每季</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="field">
+        <label for="lookback">回看天数</label>
+        <input type="number" id="lookback" name="lookback" value="60" min="1" max="500">
+      </div>
+      <div class="field">
+        <label for="top_k">持有只数</label>
+        <input type="number" id="top_k" name="top_k" value="2" min="1" max="10">
+      </div>
+      <div class="field">
+        <label for="min_momentum">最低动量</label>
+        <input type="number" id="min_momentum" name="min_momentum" value="0" step="0.01">
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="start_date">开始日期</label>
+        <input type="date" id="start_date" name="start_date" value="2020-01-01">
+      </div>
+      <div class="field">
+        <label for="end_date">结束日期</label>
+        <input type="date" id="end_date" name="end_date">
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="weighting">加权方式</label>
+        <select id="weighting" name="weighting">
+          <option value="equal">等权</option>
+          <option value="inverse_vol">波动率倒数</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="initial_cash">初始资金</label>
+        <input type="number" id="initial_cash" name="initial_cash" value="20000" min="1000">
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">运行回测</button>
+  </form>
+</div>
+
+<div id="backtest-result" style="display: none;">
+  <div class="card">
+    <div class="card-title">回测结果</div>
+    <div class="empty-state" style="padding: var(--s-24);">
+      <p class="text-muted">运行后显示净值走势和关键指标</p>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('backtest-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  document.getElementById('backtest-result').style.display = 'block';
+  // TODO: actual API call
+});
+
+// 设置默认结束日期为今天
+document.getElementById('end_date').value = new Date().toISOString().split('T')[0];
+</script>
+{% endblock %}

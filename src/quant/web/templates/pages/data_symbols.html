@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/data">概览</a>
+  <a href="/data/update">更新</a>
+  <a href="/data/symbols" aria-current="page">证券</a>
+  <a href="/data/calendar">日历</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>证券浏览</h1>
+  <p class="subtitle">查看每只证券的行情、质量、来源对比</p>
+</div>
+
+{% if symbols %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">标的池（{{ symbols|length }} 只）</div>
+    {% for s in symbols %}
+    <div class="todo-item">
+      <span class="todo-text">{{ s.symbol }}</span>
+      <span class="badge badge-info" style="margin-left: auto;">{{ s.kind }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="card">
+    <div class="card-title">行情详情</div>
+    <p class="text-muted" style="font-size: var(--t-14);">点击左侧证券查看详情</p>
+    <div class="empty-state" style="padding: var(--s-24);">
+      <p class="text-muted">选择一只证券查看行情走势</p>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="empty-state">
+  <p>标的池为空。</p>
+  <p>请先在系统设置中配置标的池。</p>
+  <a href="/ops/settings" class="btn btn-primary">前往设置</a>
+</div>
+{% endif %}
+{% endblock %}

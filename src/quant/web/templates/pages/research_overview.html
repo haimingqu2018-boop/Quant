@@ -1,0 +1,45 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/research" {% if current_page == 'overview' %}aria-current="page"{% endif %}>概览</a>
+  <a href="/research/backtest" {% if current_page == 'backtest' %}aria-current="page"{% endif %}>运行回测</a>
+  <a href="/research/grid" {% if current_page == 'grid' %}aria-current="page"{% endif %}>参数网格</a>
+  <a href="/research/trials" {% if current_page == 'trials' %}aria-current="page"{% endif %}>试验日志</a>
+  <a href="/research/inference" {% if current_page == 'inference' %}aria-current="page"{% endif %}>统计推断</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>研究概览</h1>
+  <p class="subtitle">试验统计、最佳参数、封存期状态</p>
+</div>
+
+<div class="grid-3" style="margin-bottom: var(--s-24);">
+  <div class="card">
+    <div class="card-title">试验总数</div>
+    <div class="status-card-value">-</div>
+    <div class="status-card-subtitle">运行回测开始累计</div>
+  </div>
+  <div class="card">
+    <div class="card-title">最佳夏普</div>
+    <div class="status-card-value">-</div>
+    <div class="status-card-subtitle">设计期内</div>
+  </div>
+  <div class="card">
+    <div class="card-title">封存期</div>
+    <div class="status-card-value text-warn">未设置</div>
+    <div class="status-card-subtitle">研究规程中配置</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">快速操作</div>
+  <div style="display: flex; gap: var(--s-12); flex-wrap: wrap;">
+    <a href="/research/backtest" class="btn btn-primary">运行回测</a>
+    <a href="/research/grid" class="btn btn-secondary">参数网格搜索</a>
+    <a href="/research/trials" class="btn btn-secondary">查看试验日志</a>
+  </div>
+</div>
+{% endblock %}

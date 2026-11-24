@@ -1,0 +1,27 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/data">概览</a>
+  <a href="/data/update">更新</a>
+  <a href="/data/symbols">证券</a>
+  <a href="/data/calendar" aria-current="page">日历</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>交易日历</h1>
+  <p class="subtitle">交易日与信号日标记</p>
+</div>
+
+<div class="card">
+  <div class="card-title">月历视图</div>
+  <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-16);">
+    交易日高亮，信号日加橙色标记。
+  </p>
+  <div class="empty-state" style="padding: var(--s-24);">
+    <p class="text-muted">日历组件待实现</p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/data" {% if current_page == 'overview' %}aria-current="page"{% endif %}>概览</a>
+  <a href="/data/update" {% if current_page == 'update' %}aria-current="page"{% endif %}>更新</a>
+  <a href="/data/symbols" {% if current_page == 'symbols' %}aria-current="page"{% endif %}>证券</a>
+  <a href="/data/calendar" {% if current_page == 'calendar' %}aria-current="page"{% endif %}>日历</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>数据概览</h1>
+  <p class="subtitle">各来源状态与完整率</p>
+</div>
+
+<div class="grid-4" style="margin-bottom: var(--s-24);">
+  {% for card in source_cards %}
+  <div class="card">
+    <div class="card-title">{{ card.name }}</div>
+    <div class="status-card-value {% if card.status == 'ok' %}text-good{% else %}text-warn{% endif %}">
+      {{ card.completeness }}
+    </div>
+    <div class="status-card-subtitle">
+      最后更新：{{ card.staleness }}
+      {% if card.problem_count > 0 %}
+        · <span class="text-bad">{{ card.problem_count }} 只异常</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="card-title">最近修订记录</div>
+  <div class="empty-state" style="padding: var(--s-24);">
+    <p class="text-muted">暂无修订。数据来源悄悄改了历史数据时，旧版本会保存在这里。</p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/ops/alerts">告警中心</a>
+  <a href="/ops/stages" aria-current="page">运行日志</a>
+  <a href="/ops/settings">系统设置</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>运行日志</h1>
+  <p class="subtitle">每日运行阶段记录</p>
+</div>
+
+<div class="card">
+  <div class="card-title">最近运行</div>
+  <div class="empty-state" style="padding: var(--s-24);">
+    <p class="text-muted">
+      每天运行后，各阶段（fetch → validate → signal → execute）的状态会记录在这里。<br>
+      成功 ✓ 失败 ✗ 跳过 ○
+    </p>
+  </div>
+</div>
+{% endblock %}

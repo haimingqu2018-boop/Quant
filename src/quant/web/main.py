@@ -42,4 +42,10 @@ def create_app() -> FastAPI:
     app.include_router(api_accounts.router)
     app.include_router(api_ops.router)
 
+    # 浏览器自动请求 favicon.ico，返回 204 避免 404 日志
+    @app.get("/favicon.ico")
+    async def favicon():
+        from fastapi.responses import Response
+        return Response(status_code=204)
+
     return app

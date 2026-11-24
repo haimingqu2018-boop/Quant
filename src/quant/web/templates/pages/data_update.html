@@ -23,6 +23,9 @@
   <button class="btn btn-primary" id="btn-update" onclick="startUpdate()">
     更新数据
   </button>
+  <span id="update-hint" class="text-muted" style="font-size:var(--t-12);margin-left:var(--s-12);display:none">
+    切走页面不影响，回来自动恢复进度
+  </span>
 </div>
 
 <div id="update-progress" style="display: none;">
@@ -43,20 +46,56 @@
 </div>
 
 <script>
+// 恢复上次更新状态（切走页面后回来）
+(function restoreState() {
+  const taskId = sessionStorage.getItem('update_task_id');
+  if (!taskId) return;
+
+  // 先查任务当前状态
+  fetch('/api/data/update/' + taskId)
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'running') {
+        // 还在跑，恢复进度 UI 和 SSE 流
+        document.getElementById('update-progress').style.display = 'block';
+        document.getElementById('btn-update').disabled = true;
+        document.getElementById('btn-update').textContent = '更新中...';
+        document.getElementById('update-hint').style.display = 'inline';
+        if (data.progress) document.getElementById('progress-fill').style.width = data.progress + '%';
+        if (data.stage) document.getElementById('progress-text').textContent = data.stage;
+        pollProgress(taskId);
+      } else if (data.status === 'done' && data.result) {
+        showResult(data.result);
+        resetButton();
+        sessionStorage.removeItem('update_task_id');
+      } else if (data.status === 'error' && data.result) {
+        showError(data.result.error || '未知错误');
+        resetButton();
+        sessionStorage.removeItem('update_task_id');
+      }
+    });
+})();
+
+function resetButton() {
+  const btn = document.getElementById('btn-update');
+  btn.disabled = false;
+  btn.textContent = '更新数据';
+}
+
 function startUpdate() {
   const btn = document.getElementById('btn-update');
   btn.disabled = true;
   btn.textContent = '更新中...';
   document.getElementById('update-progress').style.display = 'block';
   document.getElementById('update-result').style.display = 'none';
+  document.getElementById('update-hint').style.display = 'inline';
 
   fetch('/api/data/update', { method: 'POST' })
     .then(r => r.json())
     .then(data => {
-      if (data.error) {
-        showError(data.error);
-        return;
-      }
+      if (data.error) { showError(data.error); return; }
+      // 记住 task_id，切走页面后回来能恢复
+      sessionStorage.setItem('update_task_id', data.task_id);
       pollProgress(data.task_id);
     })
     .catch(err => showError(err.message));
@@ -73,15 +112,13 @@ function pollProgress(taskId) {
     if (data.status === 'done') {
       evtSource.close();
       showResult(data.result);
-      const btn = document.getElementById('btn-update');
-      btn.disabled = false;
-      btn.textContent = '更新数据';
+      resetButton();
+      sessionStorage.removeItem('update_task_id');
     } else if (data.status === 'error') {
       evtSource.close();
       showError(data.result ? data.result.error : '未知错误');
-      const btn = document.getElementById('btn-update');
-      btn.disabled = false;
-      btn.textContent = '重试';
+      resetButton();
+      sessionStorage.removeItem('update_task_id');
     }
   };
 }

@@ -93,6 +93,39 @@
 </div>
 
 <script>
+// 恢复上次回测状态（切走页面后回来）
+(function restoreState() {
+  const taskId = sessionStorage.getItem('backtest_task_id');
+  if (!taskId) return;
+
+  fetch('/api/research/backtest/' + taskId)
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'running') {
+        document.getElementById('backtest-result').style.display = 'block';
+        document.getElementById('backtest-result').innerHTML = '<div class="card"><div class="card-title">回测进度</div><div class="progress-bar" style="margin-bottom:var(--s-8)"><div class="progress-fill" id="bt-progress-fill" style="width:' + (data.progress || 0) + '%"></div></div><div id="bt-progress-text" class="text-muted" style="font-size:var(--t-14)">' + (data.stage || '运行中') + '</div></div>';
+        const btn = document.querySelector('#backtest-form .btn-primary');
+        btn.disabled = true;
+        btn.textContent = '运行中...';
+        pollBacktest(taskId);
+      } else if (data.status === 'done' && data.result) {
+        showBacktestResult(data.result);
+        resetBacktestBtn();
+        sessionStorage.removeItem('backtest_task_id');
+      } else if (data.status === 'error') {
+        showError(data.result ? data.result.error : '未知错误');
+        resetBacktestBtn();
+        sessionStorage.removeItem('backtest_task_id');
+      }
+    });
+})();
+
+function resetBacktestBtn() {
+  const btn = document.querySelector('#backtest-form .btn-primary');
+  btn.disabled = false;
+  btn.textContent = '运行回测';
+}
+
 document.getElementById('backtest-form').addEventListener('submit', function(e) {
   e.preventDefault();
 
@@ -123,6 +156,7 @@ document.getElementById('backtest-form').addEventListener('submit', function(e) 
   .then(r => r.json())
   .then(data => {
     if (data.error) { showError(data.error); return; }
+    sessionStorage.setItem('backtest_task_id', data.task_id);
     pollBacktest(data.task_id);
   })
   .catch(err => showError(err.message));
@@ -140,15 +174,13 @@ function pollBacktest(taskId) {
     if (d.status === 'done') {
       evt.close();
       showBacktestResult(d.result);
-      const btn = document.querySelector('#backtest-form .btn-primary');
-      btn.disabled = false;
-      btn.textContent = '运行回测';
+      resetBacktestBtn();
+      sessionStorage.removeItem('backtest_task_id');
     } else if (d.status === 'error') {
       evt.close();
       showError(d.result ? d.result.error : '未知错误');
-      const btn = document.querySelector('#backtest-form .btn-primary');
-      btn.disabled = false;
-      btn.textContent = '重试';
+      resetBacktestBtn();
+      sessionStorage.removeItem('backtest_task_id');
     }
   };
 }

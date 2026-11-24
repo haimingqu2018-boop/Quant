@@ -105,6 +105,10 @@ STATUS_MAP: dict[int, str] = {
     255: "unknown",  # 未列值：不猜（XT_UNKNOWN 就是 255，写成字面量以免看起来像笔误）
 }
 
+# 委托状态码里的终态那几个（部撤/已撤/已成/废单）。第 9 轮 §6 用它认"推送比已经收过的旧"：
+# 柜台推过终态之后再推一个非终态码，只会是排队的旧消息（U1 §1.4）。
+TERMINAL_PUSH_CODES = frozenset({XT_PART_CANCEL, XT_CANCELED, XT_SUCCEEDED, XT_JUNK})
+
 
 class QmtConfigError(ValueError):
     """[qmt] 段配置不合法。"""
@@ -443,6 +447,8 @@ class QmtChannel:
         # 队列满过一次就记一条疑点，drain 之后重新允许记——盯盘进程跑久了，
         # 无界队列等于无界内存，而"积压"这件事本身必须让人看见，不能悄悄丢。
         self._overflow_noted: dict[str, bool] = {}
+        # 每条委托已经收过的推送（键 → (状态码, 见过的最大成交量)），只用来认旧消息（§6 推送乱序）
+        self._push_state: dict[str, tuple[int, int]] = {}
         self._anomalies: deque = deque()
         self._message_listeners: list = []
         self.connected = False
@@ -937,19 +943,51 @@ class QmtChannel:
         if entry is not None and entry.order_id <= 0 and order_id > 0:
             entry.order_id = order_id
             self._order_id_to_cid[order_id] = cid
+        code = int(_attr(order, "order_status", XT_UNKNOWN) or 0)
+        volume = int(_attr(order, "traded_volume", 0) or 0)
+        self._note_stale_push(cid or f"order:{order_id}", code, volume)
         self._push_status(
             {
                 "remark": remark,
                 "client_order_id": cid or "",
-                "status": STATUS_MAP.get(
-                    int(_attr(order, "order_status", XT_UNKNOWN) or 0), "unknown"
-                ),
-                "traded_volume": int(_attr(order, "traded_volume", 0) or 0),
+                "status": STATUS_MAP.get(code, "unknown"),
+                "traded_volume": volume,
                 "traded_price": float(_attr(order, "traded_price", 0.0) or 0.0),
                 "order_id": order_id,
                 "status_msg": str(_attr(order, "status_msg", "") or ""),
             }
         )
+
+    def _note_stale_push(self, key: str, code: int, volume: int) -> None:
+        """认出"这条推送比已经收过的那条旧"（第 9 轮 §6：推送乱序 / 推送先于查询）。
+
+        U1 §1.4：所有推送排在同一个单线程池里，顺序并不保证比同步查询新；柜台重发、断线补发
+        也会送来过去的时刻。这里只记疑点，**不改任何状态**——记账与盯单以 `query` 的同步查询
+        为准（`executor._map_status` 里 unknown 与倒退都进不来），疑点经 `drain_anomalies`
+        浮到执行结果与日报，让人知道柜台刚才说了一句旧话。
+
+        认两种形状：① 已经收过终态码，又收来非终态码；② 成交量比见过的最大值还小。
+        两种都只在"同一笔委托"内部比较，跨笔不比较（撤单在途的正常序列 52→55 不在这里判）。
+        """
+        seen = self._push_state.get(key)
+        if seen is not None:
+            last_code, max_volume = seen
+            if last_code in TERMINAL_PUSH_CODES and code not in TERMINAL_PUSH_CODES:
+                self._anomaly(
+                    f"{key}：推送顺序异常——先收到 {last_code}（终态），又收到 {code}；"
+                    "后一条是旧消息，状态以同步查询为准"
+                )
+            elif volume < max_volume:
+                self._anomaly(
+                    f"{key}：推送顺序异常——成交量从 {max_volume} 倒退到 {volume}；"
+                    "后一条是旧消息，成交以同步查询为准"
+                )
+            self._push_state[key] = (code, max(max_volume, volume))
+        else:
+            if len(self._push_state) > PUSH_QUEUE_MAX:
+                # 盯盘进程连着跑很多天时这条缓存也不能无上限：按插入顺序丢最旧的
+                self._push_state.pop(next(iter(self._push_state)), None)
+            self._push_state[key] = (code, volume)
 
     def _enqueue_trade(self, trade) -> None:
         # UNVERIFIED: XtTrade 的字段名按 U1 §2.2 一手表取；traded_time 的格式（epoch 秒

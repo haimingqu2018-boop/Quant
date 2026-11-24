@@ -113,7 +113,12 @@ def record_run(
     from quant.data import calendar
 
     cal_path = calendar.calendar_path()
-    calendar_version = f"{cal_path.stat().st_mtime:%Y-%m-%d}" if cal_path.exists() else None
+    # 这里原来写的是 `f"{st_mtime:%Y-%m-%d}"`：st_mtime 是 float，float 不接受日期格式串，
+    # 一调用就 ValueError。而调用方（`daily.run_daily`）把它包在 `except Exception: pass` 里，
+    # 于是"数据版本清单"这个功能从写下那天起就没成功记过一次，也没有任何地方报出来。
+    # 第 9 轮的独立参考实现撞上的，记进 review\R9_fault_matrix.md。
+    stat = cal_path.stat() if cal_path.exists() else None
+    calendar_version = datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d") if stat else None
 
     run_versions = RunDataVersions(
         run_at=run_at.isoformat(timespec="seconds"),

@@ -40,6 +40,10 @@ class StageError(ValueError):
     """阶段名或状态不在允许的集合里。"""
 
 
+class RunRecordError(ValueError):
+    """一份运行记录读不出来（文件被外部截断、磁盘写了脏块、手工编辑过）。"""
+
+
 def _now_stamp() -> str:
     return datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -87,6 +91,7 @@ class StagesLog:
         self.exit: int | None = None
         self.finished_at: str | None = None
         self._t0 = time.perf_counter()
+        self.flush_errors: list[str] = []
         # root 用 ... 作默认值：传 None 表示"不落盘"，不传才是默认目录
         self.root = paths.runs_dir() / "daily" if root is ... else root
         self.path = None
@@ -159,13 +164,39 @@ class StagesLog:
         }
 
     def _flush(self) -> None:
+        """写一份阶段记录。写不下去只记一句"写不下去"，绝不把流程拖崩（第 9 轮 §8）。
+
+        这份文件是"这次跑过、跑到哪一步"的证据，不是记账的输入：`logs/runs.jsonl` 与账户日志
+        各自独立落盘。原来构造函数里第一次 `_flush` 就把 `run-daily` 打断在记账之前——
+        盘只读、目录被占、磁盘满，都会让"本来该记的账"没记上，正是本轮要消灭的那类后果。
+        """
         assert self.path is not None
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".json.tmp")
-        tmp.write_text(
-            json.dumps(self.payload(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(
+                json.dumps(self.payload(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+            )
+            os.replace(tmp, self.path)
+        except OSError as exc:
+            self.flush_errors.append(f"{type(exc).__name__}: {exc}")
+            try:  # 替换失败时半截的临时文件留在盘上，尽量清掉，清不掉也不管
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    @property
+    def degraded(self) -> bool:
+        """这次的阶段记录没能写全（记账与日报不受影响）。"""
+        return bool(self.flush_errors)
+
+    def flush_notice(self) -> str:
+        if not self.flush_errors:
+            return ""
+        return (
+            f"阶段记录写不下去（共 {len(self.flush_errors)} 次，记账与日报不受影响）："
+            f"{self.flush_errors[0]}；目标文件 {self.path}"
         )
-        os.replace(tmp, self.path)
 
     def text_lines(self) -> list[str]:
         """给人看的几行：阶段 状态 用时 原因。"""
@@ -192,7 +223,33 @@ def _run_path(root: Path, stamp: str) -> Path:
 
 
 def read_run(path: Path) -> dict:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    """读一份运行记录。读不出来时报清是哪份文件、能怎么办（第 9 轮 §8）。
+
+    正常情况下这里不该出现坏文件：落盘是临时文件 + `os.replace` 原子替换，写到一半被断电
+    留下的只是 `.json.tmp`。会被读坏的多半是外部原因（磁盘坏块、手工编辑、同步盘动过）。
+    """
+    target = Path(path)
+    try:
+        text = target.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise RunRecordError(f"{target} 读不出来：{type(exc).__name__}: {exc}") from exc
+    if not text.strip():
+        raise RunRecordError(f"{target} 是空文件——运行记录没能写进去，这一次的证据缺失")
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise RunRecordError(
+            f"{target} 不是合法的 JSON：{exc}——运行记录是原子替换写的，"
+            "出现半截说明被外部程序动过；这份只能删掉，重跑当天会生成新的一份"
+        ) from exc
+
+
+def read_run_or_note(path: Path) -> tuple[dict | None, str]:
+    """给"一份坏了不该把整段历史遮住"的调用方用：读不出来就返回 (None, 说明)。"""
+    try:
+        return read_run(path), ""
+    except RunRecordError as exc:
+        return None, str(exc)
 
 
 def all_runs(root: Path | None = None) -> list[Path]:
@@ -202,15 +259,47 @@ def all_runs(root: Path | None = None) -> list[Path]:
     return sorted(base.glob("*.json"))
 
 
-def runs_for_day(day: date | str, root: Path | None = None) -> list[Path]:
-    """某天的一次或多次运行，按时间从早到晚。文件名时间戳排序即为运行顺序。"""
+def runs_for_day(day: date | str, root: Path | None = None, on_broken: object = None) -> list[Path]:
+    """某天的一次或多次运行，按时间从早到晚。文件名时间戳排序即为运行顺序。
+
+    `on_broken` 给一个接一句说明的可调用对象时，读不出来的那份会被跳过并把原因交出去，
+    而不是让整条 `daily-log` 崩掉——第 9 轮 §8 要的正是"一份证据读不出来，别把其余的也变没"。
+    不给 `on_broken` 时保持原行为：坏文件直接抛 `RunRecordError`。
+    """
     want = str(day)
-    return [p for p in all_runs(root) if read_run(p).get("date") == want]
+    out: list[Path] = []
+    for path in all_runs(root):
+        if on_broken is None:
+            payload = read_run(path)
+        else:
+            payload, note = read_run_or_note(path)
+            if payload is None:
+                on_broken(note)
+                continue
+        if payload.get("date") == want:
+            out.append(path)
+    return out
 
 
 def latest_run(root: Path | None = None) -> Path | None:
     runs = all_runs(root)
     return runs[-1] if runs else None
+
+
+def unrecorded(payload: dict) -> list[str]:
+    """这次运行里**一个阶段记录都没有**的阶段名，按 `STAGES` 的顺序。
+
+    规格 §4 表里"advance 写完 journal、没写阶段记录时崩"要的就是这句话：`daily-log` 不许只把记过的那
+    几步列出来就完事。崩掉的那次往往正是在 `advance` 里少写了什么，让人自己数"咦怎么没有 advance"
+    是把证据留了一半。
+
+    只在这次没写退出码（`exit is None`，也就是崩在中途）时才报。正常退出的运行里后面的阶段本来
+    就轮不到——开关关着、不是信号日、账户已经追平——把它们列成"缺"是谎报。
+    """
+    if payload.get("exit") is not None:
+        return []
+    seen = {record.get("name") for record in payload.get("stages", [])}
+    return [name for name in STAGES if name not in seen]
 
 
 def summarize(path: Path) -> list[str]:

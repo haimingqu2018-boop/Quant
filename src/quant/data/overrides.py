@@ -19,6 +19,9 @@
 - 前两类在 `MarketData.load` 读到清洗层之后由 `apply_bars()` 应用：
   field 改那天的字段值，suspended 把那天的 bar 从帧里去掉（顺带去掉同日生效的事件，
   否则事件会被推到复牌日、凭空多出一个折算步）。
+  第 9 轮补上另一半：清洗层把某天记成待查时那一行本来不进帧，`apply_bars` 够不着，
+  所以 `keep_rescued()` 规定 field 裁决覆盖到的那天可以例外放行（前提是四个价格字段都有值），
+  其余待查行照旧等同于没有行情。整行缺失的一天救不回来——`data-override` 会当场这么说。
 - factor 作用在 `quant.data.actions.total_return_factor` 之前：`adjust_actions()` 把被改的
   `split_ratio` 写进内存里那份除权事件表，复权价（`DataView.adjusted_close`，也就是策略算信号
   用的那条链路）按新因子重算。**撮合与估值用的未复权价、以及账户里的现金分红入账都不受影响**
@@ -97,19 +100,45 @@ def read_overrides() -> list[Override]:
     if not target.exists():
         return []
     records = []
-    for line in target.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(target.read_text(encoding="utf-8").splitlines(), start=1):
         if line.strip():
-            records.append(Override(**json.loads(line)))
+            records.append(Override(**_parse_line(line, number, target)))
     return records
 
 
-def _write_line(record: dict) -> None:
+def _parse_line(raw: str, number: int, target: Path) -> dict:
+    """一行裁决的解析。
+
+    第 9 轮 §8 补的：半行（断电、磁盘满、手工编辑）以前直接把 `JSONDecodeError` 抛到天上，
+    而 `read_overrides()` 挂在取数路径上，于是现场看到的是一屏 traceback、退出码 1，
+    却不知道该动哪个文件。现在报"哪个文件第几行、能怎么修"，错误类型仍是本模块的
+    `OverrideError`（`ValueError` 的子类，命令行为它留了出口）。
+    """
+    try:
+        return json.loads(raw)
+    except ValueError as exc:
+        raise OverrideError(
+            f"{target} 第 {number} 行读不出来：{exc}。这个文件是一行一条 JSON，"
+            "出现半行说明被截断或手工改过——把那一行补全或删掉再跑（删掉只影响这一条裁决，"
+            "其余裁决和已清洗的行情都不动）"
+        ) from exc
+
+
+def _atomic_write(records: list[dict]) -> None:
+    """整份重写：临时文件写完并 fsync，再原子替换。
+
+    不用 `open(target, "w")` 就地清空重写：那种写法在写一半时断电会把留痕文件本身弄成半截
+    （第 5 轮的 `adjudicate.revoke` 就是这个形状，第 9 轮一并改掉）。
+    """
     target = overrides_path()
     target.parent.mkdir(parents=True, exist_ok=True)
-    with open(target, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    partial = target.with_suffix(".jsonl.part")
+    body = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
+    with open(partial, "w", encoding="utf-8") as handle:
+        handle.write(body)
         handle.flush()
         os.fsync(handle.fileno())  # 留痕不能因为断电少半行
+    os.replace(partial, target)
 
 
 def active_overrides(symbol: str | None = None) -> list[Override]:
@@ -206,42 +235,61 @@ def override(
         decided_at=datetime.now().isoformat(timespec="seconds"),
         decided_by=decided_by,
     )
-    # 同 key 的旧记录标记为被取代（与 adjudicate.adjudicate 的做法一致）
-    _supersede(stamp, symbol, kind, field if kind == KIND_FIELD else None,
-               f"被新裁决取代：{record.reason}")  # fmt: skip
-    _write_line(asdict(record))
+    # 同 key 的旧记录标记为被取代 + 追加新记录，一次原子重写做完（与 revoke 共用 `_rewrite`）
+    _rewrite(
+        stamp,
+        symbol,
+        kind,
+        field if kind == KIND_FIELD else None,
+        f"被新裁决取代：{record.reason}",
+        asdict(record),
+    )
     return record
 
 
-def _supersede(day: str, symbol: str, kind: str, field: str | None, reason: str) -> bool:
+def _rewrite(
+    day: str,
+    symbol: str,
+    kind: str,
+    field: str | None,
+    reason: str,
+    new_record: dict | None,
+) -> bool:
+    """同一次原子重写里做完"把同 key 的旧行标记为被取代"和"追加新行"。
+
+    原来分两步（先 `_supersede` 再 append），第 9 轮 §8 注入证明它会丢裁决：旧行标完
+    `superseded` 之后新行没写进去（只读盘、磁盘满、进程被杀），这条裁决就等于被删掉了——
+    现场看到的现象是"覆盖过的值又没了"，比报错难查得多。合成一次之后，要么两步都成，
+    要么文件一个字不变。
+
+    返回是否有旧行被标记为被取代。`new_record=None` 就是纯撤销。
+    """
     target = overrides_path()
-    if not target.exists():
-        return False
     records: list[dict] = []
     hit = False
     now = datetime.now().isoformat(timespec="seconds")
-    for line in target.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        record = json.loads(line)
-        same = (
-            record["date"] == day
-            and record["symbol"] == symbol
-            and record["kind"] == kind
-            and (field is None or record.get("field") == field)
-            and record["superseded"] is None
-        )
-        if same:
-            record["superseded"] = now
-            record["revoke_reason"] = reason
-            hit = True
-        records.append(record)
-    if hit:
-        # 先写临时文件再替换：中途失败不会留下半截留痕（与 store.write_frame 同一套做法）
-        partial = target.with_suffix(".jsonl.part")
-        body = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
-        partial.write_text(body, encoding="utf-8")
-        partial.replace(target)
+    if target.exists():
+        for number, line in enumerate(target.read_text(encoding="utf-8").splitlines(), start=1):
+            if not line.strip():
+                continue
+            record = _parse_line(line, number, target)
+            same = (
+                record["date"] == day
+                and record["symbol"] == symbol
+                and record["kind"] == kind
+                and (field is None or record.get("field") == field)
+                and record["superseded"] is None
+            )
+            if same:
+                record["superseded"] = now
+                record["revoke_reason"] = reason
+                hit = True
+            records.append(record)
+    if new_record is not None:
+        # 新行排在最后：active_overrides 按"同 key 取最后一条"折叠，顺序即优先级
+        records.append(new_record)
+    if hit or new_record is not None:
+        _atomic_write(records)
     return hit
 
 
@@ -264,7 +312,7 @@ def revoke_override(
     victim = get_active(symbol, stamp, kind, target_field)
     if victim is None:
         return None
-    _supersede(stamp, symbol, kind, target_field, reason.strip())
+    _rewrite(stamp, symbol, kind, target_field, reason.strip(), None)
     return victim
 
 
@@ -331,6 +379,41 @@ def apply_bars(frame: pd.DataFrame, symbol: str, records: list[Override]) -> pd.
             continue
         out.loc[hit, record.field] = float(record.value)
     return out.reset_index(drop=True) if has_date_column else out
+
+
+def rescued_days(records: list[Override]) -> set[pd.Timestamp]:
+    """`--set` 类裁决覆盖到的日子。
+
+    这些天清洗层多半记成待查；裁决的作用就是把它救回成"可以进计算的一行"。
+    停牌裁决不在这里出现——它是反方向（把那行去掉），在 `apply_bars` 里已经生效。
+    """
+    return {record.day() for record in records if record.kind == KIND_FIELD}
+
+
+def keep_rescued(frame: pd.DataFrame, records: list[Override]) -> pd.DataFrame:
+    """套完裁决之后，挑出允许进计算的行。
+
+    清洗层里 `status != "ok"` 的行对系统等同于没有行情（第 5 轮的口径），而 `apply_bars` 只改得值、
+    改不了"确认"这件事：它只在那一行已经在帧里时才动得到。第 9 轮把缺的这半条规则写在这里——
+
+    - 已确认（ok）的行照旧保留；
+    - `--set` 覆盖到的那天：四个价格字段都取得到数才保留（NaN 进撮合比停下来更糟）；
+    - 其余待查行照旧看不见；
+    - 没有任何 `--set` 裁决时原样返回同一个对象（零副作用、零拷贝，跟 `apply_bars` 一个口径）。
+    """
+    from quant.data import curate
+
+    rescued = rescued_days(records)
+    if frame.empty or not rescued or "status" not in frame.columns or "date" not in frame.columns:
+        return frame
+    stamps = pd.to_datetime(frame["date"]).dt.normalize()
+    confirmed = frame["status"] == curate.OK
+    out = frame[confirmed | stamps.isin(rescued)]
+    rescued_rows = stamps.isin(rescued) & ~confirmed
+    if rescued_rows.any():
+        complete = frame.loc[rescued_rows, PRICE_COLUMNS].notna().all(axis=1)
+        out = out[~out.index.isin(complete[~complete].index)]
+    return out.reset_index(drop=True)
 
 
 def adjust_actions(events: pd.DataFrame, symbol: str, records: list[Override]) -> pd.DataFrame:

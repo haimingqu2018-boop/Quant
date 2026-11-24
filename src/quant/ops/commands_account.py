@@ -136,10 +136,29 @@ def register(app: typer.Typer) -> None:
                 f"[yellow]control.toml 里给账户 {unknown} 写了覆盖，但没有这个账户（名字拼错了？）[/yellow]",
                 highlight=False,
             )
-        results, problems, data_report = daily.run_daily(
-            day, names, load_universe(), load_risk(), fetch=not no_fetch, controls=controls,
-            log=log, collected=collected,
-        )  # fmt: skip
+        from quant.data import adjudicate as adjudicate_module
+        from quant.data import calendar as calendar_module
+        from quant.data import overrides as overrides_module
+
+        try:
+            results, problems, data_report = daily.run_daily(
+                day, names, load_universe(), load_risk(), fetch=not no_fetch, controls=controls,
+                log=log, collected=collected,
+            )  # fmt: skip
+        except (overrides_module.OverrideError, adjudicate_module.AdjudicationError) as exc:
+            # 第 9 轮 §8：裁决文件（overrides / adjudications）半行或被写坏时，读取挂在取数与校验
+            # 路径上，原来是一屏 JSONDecodeError 的 traceback。换成说清"哪个文件第几行、能怎么修"，
+            # 停住、退出码 1，一行数据都不动。
+            _fail(f"人工裁决文件有问题，今天什么都不做：{exc}")
+        except calendar_module.CalendarError as exc:
+            # 第 9 轮：交易日历覆盖不到（年初还没更新、日历文件被删）是最常见的一类"数据不在"。
+            # 原来它一路把命令打崩：现场看到的是一屏 traceback，而不是"接下来该干什么"。
+            # pre-market 那边早就把同一种情况说成了人话（commands_observability.py:190），
+            # run-daily 补齐——停住、退出码 1、给出可执行的下一步。
+            _fail(
+                f"交易日历有问题，今天什么都不做：{exc}。"
+                "先 quant update-data 把日历更新到覆盖今天，或用 --date 指到日历里已有的日子再跑。"
+            )
         if not no_fetch and controls.fetch:
             print_update_report(data_report)
         elif not controls.fetch:
@@ -190,6 +209,9 @@ def register(app: typer.Typer) -> None:
         console.print("阶段：", markup=False, highlight=False)
         for line in log.text_lines():
             console.print(f"  {line}", markup=False, highlight=False)
+        if log.degraded:
+            # 第 9 轮 §8：runs/daily 写不下去只让"这份证据"缺一块，记账和日报照做
+            console.print(f"  {log.flush_notice()}", markup=False, highlight=False)
         run_entry = {
             "date": str(day),
             "exit": code,
@@ -203,6 +225,16 @@ def register(app: typer.Typer) -> None:
             console.print(alerts.summary_text(), markup=False, highlight=False)
         except Exception as exc:  # noqa: BLE001 告警摘要读不出来不影响流程
             console.print(f"告警摘要读不出来：{type(exc).__name__}: {exc}", markup=False)
+        lost = [detail for _lvl, kind, detail in collected if kind == "failed"]
+        if lost:
+            # 第 9 轮 §8：告警写不出去时必须让人看见"写不出去"这件事本身，
+            # 但它是告警出口的故障，不参与退出码——记账结果不受它影响
+            console.print(
+                f"告警写不下去：{len(lost)} 条（不影响记账与退出码）。"
+                f"第一条原因：{lost[0]}。检查 alerts 目录（默认 QUANT_HOME/alerts）是否可写。",
+                markup=False,
+                highlight=False,
+            )
         run_entry["stages"] = log.finish(code)["stages"]
         _log_run(run_entry)
         if code:

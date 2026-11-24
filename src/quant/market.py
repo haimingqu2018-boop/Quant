@@ -105,13 +105,19 @@ class MarketData:
     ) -> MarketData:
         bars, events = {}, {}
         # 人工裁决（quant data-override）只在读的时候套用：不碰 raw/curated 的文件，
-        # 没有 data/overrides.jsonl 时下面两次调用都是原样返回。
+        # 没有 data/overrides.jsonl 时下面这几步都是原样返回。
         records = overrides.load_records()
         for symbol in [*universe.symbols, universe.benchmark, *extra]:
-            frame = curate.read_curated(symbol)
+            # 只有跟这个标的相关的裁决时，才连清洗层里"待查"的行一起读进来。
+            # 待查行本来对系统等同于没有行情；`keep_rescued` 只放过被 --set 救回来、
+            # 而且四个价格字段都取得到数的那一天（第 9 轮：以前 --set 对 pending 的日子够不着）。
+            related = [r for r in records if r.symbol == symbol]
+            frame = curate.read_curated(symbol, only_ok=not related)
             if frame.empty:
                 continue
-            frame = overrides.apply_bars(frame, symbol, records)
+            if related:
+                frame = overrides.apply_bars(frame, symbol, records)
+                frame = overrides.keep_rescued(frame, records)
             if frame.empty:
                 continue
             bars[symbol] = frame.set_index("date")[["open", "high", "low", "close", "volume"]]

@@ -72,13 +72,36 @@ def validate(
         else:
             today = frame[frame["date"] == expected].iloc[0]
             if today["status"] != curate.OK:
-                add(
-                    level,
-                    symbol,
-                    f"{expected:%Y-%m-%d} 的数据未获确认（{today['status']}，"
-                    f"{int(today['n_sources'])} 个来源，{int(today['n_agree'])} 个一致）",
-                )
-        pending = frame[(frame["status"] != curate.OK) & (frame["date"] < expected)]
+                stamp = f"{expected:%Y-%m-%d}"
+                # 第 9 轮：--set / --as-suspended 裁决已经参与今天的计算（market.py 的 keep_rescued），
+                # 这里再按"未获来源确认"报 error 就等于把人工裁决这条路堵死：来源一直对不上的日子
+                # 正是 override 存在的理由。降级成 warning，并写明依据哪条裁决。
+                rescue = [r for r in overrides.active_overrides(symbol) if r.date == stamp]
+                if rescue:
+                    add(
+                        "warning",
+                        symbol,
+                        f"{stamp} 没有多数来源确认（{today['status']}，"
+                        f"{int(today['n_sources'])} 个来源），已按人工裁决计算："
+                        + "、".join(overrides.describe(r) for r in rescue),
+                    )
+                else:
+                    add(
+                        level,
+                        symbol,
+                        f"{expected:%Y-%m-%d} 的数据未获确认（{today['status']}，"
+                        f"{int(today['n_sources'])} 个来源，{int(today['n_agree'])} 个一致）",
+                    )
+        rescued = {
+            record.day()
+            for record in overrides.active_overrides(symbol)
+            if record.kind == overrides.KIND_FIELD
+        }
+        pending = frame[
+            (frame["status"] != curate.OK)
+            & (frame["date"] < expected)
+            & ~frame["date"].isin(rescued)
+        ]
         recent_pending = pending[pending["date"] >= recent_start]
         if len(recent_pending):
             sample = "、".join(d.strftime("%Y-%m-%d") for d in recent_pending["date"].tail(3))

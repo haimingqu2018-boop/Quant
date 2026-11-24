@@ -168,6 +168,26 @@ def list_accounts() -> list[str]:
     return sorted(p.parent.name for p in root.glob("*/account.json")) if root.exists() else []
 
 
+# 本进程内「清掉了残留锁」的记录，由上层取走转成告警（见 take_lock_steals）。
+# 为什么不做成回调参数：account_lock 有 advance / write_inputs / rebase / reconfigure 四个调用点，
+# 每个都加一个可选参数只为了把一句话带出来，不值当；quant 的命令都是一次性进程，
+# 模块级列表够用，且记录里带着账户名，取的人只挑自己那个账户，不会串到别人身上。
+_lock_steals: list[dict] = []
+
+STALE_LOCK_HOURS = 1.0  # 锁文件超过这个小时数没动过，视为上次运行异常退出留下的残留
+
+
+def take_lock_steals() -> list[dict]:
+    """取走并清空本进程记录下来的「清掉过残留锁」事件。
+
+    清掉本身是对的（不然一次崩溃之后这个账户永远走不动），但悄悄清掉会让人以为
+    没有人动过——上一次运行是怎么死的，值得人看一眼当天的日志。
+    """
+    out = list(_lock_steals)
+    _lock_steals.clear()
+    return out
+
+
 @contextlib.contextmanager
 def account_lock(name: str, wait: float = 0.0) -> Iterator[None]:
     """同一个账户同一时间只允许一个进程推进（计划任务和手动执行可能撞在一起）。"""
@@ -181,8 +201,17 @@ def account_lock(name: str, wait: float = 0.0) -> Iterator[None]:
         except FileExistsError:
             # 上一次运行异常退出会留下锁文件；超过一小时的视为残留
             with contextlib.suppress(OSError):
-                if time.time() - target.stat().st_mtime > 3600:
+                age = (time.time() - target.stat().st_mtime) / 3600
+                if age > STALE_LOCK_HOURS:
                     target.unlink()
+                    _lock_steals.append(
+                        {
+                            "account": name,
+                            "path": str(target),
+                            "age_hours": round(age, 1),
+                            "at": datetime.now().isoformat(timespec="seconds"),
+                        }
+                    )
                     continue
             if time.monotonic() >= deadline:
                 raise LedgerError(

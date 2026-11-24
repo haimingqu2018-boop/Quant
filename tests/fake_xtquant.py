@@ -398,6 +398,40 @@ class XtQuantTrader:
         if self.callback is not None:
             self._dispatch(self.callback.on_stock_order, self._xt_order(order))
 
+    def push_trade(self, index: int = -1) -> None:
+        """把成交表里的某一笔**再推一遍**——真柜台会重发（网络重传、断线补发）。
+
+        `fill()` 一次只推一遍，演不出"同一笔成交推两次"这种最常见的重复；适配器如果靠
+        推送计数累加成交量，重复推送就会把成交翻倍。第 9 轮 §6 用这个钩子钉住它。
+        """
+        trade = self.trades[index]
+        if self.callback is not None:
+            self._dispatch(self.callback.on_stock_trade, self._xt_trade(trade))
+
+    def push_order_snapshot(
+        self,
+        order_id: int,
+        *,
+        status: int | None = None,
+        traded_volume: int | None = None,
+        traded_price: float | None = None,
+    ) -> None:
+        """按指定状态推一条委托快照，但**不改**柜台自己的表。
+
+        演的是"推送比查询旧"（U1 §1.4：所有推送排在一个单线程池里，顺序并不保证比同步查询新）。
+        柜台表是权威，这条只是观测；适配器要是拿推送当权威，状态就会倒退。
+        """
+        order = self.orders[order_id]
+        record = self._xt_order(order)
+        if status is not None:
+            record.order_status = status
+        if traded_volume is not None:
+            record.traded_volume = traded_volume
+        if traded_price is not None:
+            record.traded_price = traded_price
+        if self.callback is not None:
+            self._dispatch(self.callback.on_stock_order, record)
+
     def push_order_error(
         self, order_id: int, error_msg: str = "资金不足", error_id: int = 200
     ) -> None:

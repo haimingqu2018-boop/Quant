@@ -39,30 +39,46 @@ def register(app: typer.Typer) -> None:
         from quant.ops import stages
 
         target = _day(day) if day else None
-        runs = stages.runs_for_day(target) if target else stages.all_runs()
-        if not runs:
+        broken: list[str] = []
+        runs = stages.runs_for_day(target, on_broken=broken.append) if target else stages.all_runs()
+        if not runs and not broken:
             _fail(
                 f"还没有任何阶段记录（{target or '任何日期'}）。"
                 "升级前跑的流程不留这份记录，跑一次 quant run-daily 就有了"
             )
         if not day and runs:
             runs = runs[-1:]  # 不给日期就只看最新一次
-        payloads = [stages.read_run(path) for path in runs]
+        chosen = []
+        for path in runs:
+            payload, note = stages.read_run_or_note(path)
+            if payload is None:
+                broken.append(note)
+                continue
+            chosen.append((payload, path))
+        if not chosen:
+            _fail("阶段记录一份都读不出来：" + "；".join(broken)[:400])
+        for note in broken:
+            # 第 9 轮 §8：一份证据读不出来，不该把其余历史一起变没
+            console.print(f"有一份阶段记录读不出来，已跳过：{note}", markup=False, highlight=False)
+        payloads = [payload for payload, _ in chosen]
         if as_json:
             import json
 
             console.print_json(json.dumps(payloads if len(payloads) > 1 else payloads[0]))
             return
-        for payload, path in zip(payloads, runs, strict=True):
+        for payload, path in chosen:
             records = payload.get("stages", [])
             if payload.get("exit"):
                 records = stages.order_for_display(records)
-            console.print(
+            head = (
                 f"{payload.get('date') or '-'} {payload.get('command')} "
-                f"开始 {payload.get('started_at')} 退出码 {payload.get('exit')}｜{path}",
-                markup=False,
-                highlight=False,
+                f"开始 {payload.get('started_at')} 退出码 {payload.get('exit')}｜{path}"
             )
+            没记 = stages.unrecorded(payload)
+            if 没记:
+                # 规格 §4：崩在半路的那次，缺哪几步要写明白，不能让人自己数出来
+                head += f"（这次没跑完，退出码没写。缺的阶段记录：{'、'.join(没记)}）"
+            console.print(head, markup=False, highlight=False)
             for record in records:
                 status = stages.STATUS_TEXT.get(record.get("status"), record.get("status"))
                 who = f"[{record.get('account')}] " if record.get("account") else ""
@@ -75,7 +91,8 @@ def register(app: typer.Typer) -> None:
                     markup=False,
                     highlight=False,
                 )
-        raise typer.Exit(code=0 if all(not p.get("exit") for p in payloads) else 1)
+        # 读不出来的那一份也是"要人处理"：它说明有一段历史看不见，不能当没事
+        raise typer.Exit(code=0 if all(not p.get("exit") for p in payloads) and not broken else 1)
 
     @app.command("alerts")
     def alerts_command(

@@ -300,7 +300,16 @@ def test_register_script_has_two_phases_and_fixed_names():
     assert "Register-ScheduledTask" in code
     # 既有口径不破：老脚本用 -Time 改盘后时间，手册第 1 节也是这么写的
     assert '[string]$Time = "18:30"' in code and '[string]$PreTime = "09:05"' in code
-    assert '[string]$Phase = "both"' in code, "不带参数仍是两个都注册"
+    # 8 轮尾批（54723e5）定的兼容口径：**不带 -Phase 仍然是老的单任务 QuantDaily**——
+    # 机器上已经注册着的那个任务就靠这三件事（名字 QuantDaily、脚本 run_daily.ps1、默认 18:30）维持不变，
+    # 注册脚本不许在一次无参数的重跑里把它换成两个新任务。两个新任务必须显式 -Phase both/pre/post。
+    # （这一条原来写的是 `$Phase = "both"`，与尾批之后的脚本正好相反，从那次提交起就一直红。）
+    assert '[string]$Phase = ""' in code, "不带参数必须还是老的 QuantDaily，不能悄悄改注册两个任务"
+    assert '"", "pre", "post", "both"' in code, "ValidateSet 要接受空串，否则无参数写法直接报错"
+    assert 'if ($Phase -eq "") {' in code, "要有显式的空串分支"
+    assert '{ "QuantDaily" }' in code and '-ScriptFile "run_daily.ps1"' in code, (
+        "空串分支的内容就是老的那份：任务名 QuantDaily、跑 run_daily.ps1"
+    )
 
 
 def test_pre_market_script_only_calls_the_read_only_command():

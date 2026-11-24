@@ -4,10 +4,30 @@ from __future__ import annotations
 
 import html
 import math
+import os
+from pathlib import Path
 
 import pandas as pd
 
 PALETTE = ["#1f6feb", "#d1242f", "#8250df", "#1a7f37", "#9a6700", "#57606a"]
+
+
+def write_atomic(target: Path, content: str) -> Path:
+    """先写同目录的临时文件、再原子替换过去。
+
+    给人双击打开的 HTML 不能直接 `write_text`：进程正好死在写的中途时，留在磁盘上的是半份
+    HTML，而半份 HTML 看起来仍然像一份完整报告——第 9 轮用 `faults.die_mid_write` 注入
+    测出来的就是这个后果（日报的 `latest.html` 会被截断）。
+    临时文件必须和目标在同一个目录：跨目录的 `os.replace` 不保证原子。
+    """
+    tmp = target.with_name(f"{target.name}.tmp")
+    try:
+        tmp.write_text(content, encoding="utf-8")
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)  # 崩过一次也不该在 reports 目录里留下一堆 .tmp
+    return target
+
 
 STYLE = """
 body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#1f2328;margin:0;

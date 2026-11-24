@@ -208,7 +208,11 @@ def register(app: typer.Typer) -> None:
         if symbol is None:
             if revoke:
                 _fail("--revoke 要写明证券代码")
-            records = overrides.active_overrides()
+            try:
+                records = overrides.active_overrides()
+            except overrides.OverrideError as exc:
+                # 第 9 轮 §8：裁决文件半行/被改坏时，说清"哪个文件第几行、能怎么修"就停住
+                _fail(str(exc))
             if not records:
                 console.print("没有生效的人工裁决（overrides）")
                 return
@@ -246,14 +250,22 @@ def register(app: typer.Typer) -> None:
                 chosen = [(overrides.KIND_FIELD, field)]
             if not chosen:
                 # 没指定 --field/--set 时，把那天这个证券所有生效裁决都撤掉
-                chosen = [
-                    (r.kind, r.field) for r in overrides.active_overrides(symbol) if r.date == stamp
-                ]
+                try:
+                    current = overrides.active_overrides(symbol)
+                except overrides.OverrideError as exc:
+                    _fail(str(exc))
+                chosen = [(r.kind, r.field) for r in current if r.date == stamp]
             if not chosen:
                 _fail(f"没有找到生效的裁决：{symbol} {stamp}")
             gone = 0
             for kind, name in chosen:
-                victim = overrides.revoke_override(day, symbol, kind, reason, field=name)
+                try:
+                    victim = overrides.revoke_override(day, symbol, kind, reason, field=name)
+                except OSError as exc:
+                    _fail(
+                        f"撤销写不下去：{type(exc).__name__}: {exc}；"
+                        f"已有裁决一个字没变（{overrides.overrides_path()}）"
+                    )
                 if victim is None:
                     console.print(
                         f"[yellow]没有找到生效的裁决：{symbol} {stamp} {name or kind}[/yellow]"
@@ -292,12 +304,35 @@ def register(app: typer.Typer) -> None:
             )
         except overrides.OverrideError as exc:
             _fail(str(exc))
+        except OSError as exc:
+            # 第 9 轮 §8：取代旧裁决与写入新裁决是同一次原子替换，写不下去时文件一个字没变，
+            # 不会出现"旧的被标成已撤销、新的没进去"那种等于把裁决删掉的半截状态
+            _fail(
+                f"裁决写不下去：{type(exc).__name__}: {exc}；"
+                f"已有裁决一个字没变（{overrides.overrides_path()}）"
+            )
         console.print(f"[green]已记录裁决[/green]：{record.key}｜{overrides.describe(record)}")
         console.print(
             "作用点：停牌与 --set 改的是行情帧（撮合、估值、信号都用它）；"
             "--factor 改的是除权事件的折算因子，只进复权价（策略信号），不改未复权价和现金分红入账。",
             highlight=False,
         )
+        if kind == overrides.KIND_FIELD:
+            # 第 9 轮：--set 改得值、造不出行。清洗层那天整行没有记录时（一个来源都没返回），
+            # 裁决写进去也不会有 bar——与其让现场以为"已经改好了"，当场把话说清楚。
+            import pandas as pd
+
+            from quant.data import curate
+
+            cleaned = curate.read_curated(symbol, only_ok=False)
+            has_row = not cleaned.empty and (cleaned["date"] == pd.Timestamp(day)).any()
+            if not has_row:
+                console.print(
+                    f"[yellow]清洗层里 {record.date} 没有 {symbol} 那一行：--set 只能改已有那一行的字段，"
+                    "救不出整行缺失的一天。要么等来源补齐，要么把那天裁决成停牌（--as-suspended）。"
+                    "[/yellow]",
+                    highlight=False,
+                )
 
     @app.command("data-adjudicate")
     def data_adjudicate(
@@ -317,13 +352,30 @@ def register(app: typer.Typer) -> None:
             raise typer.BadParameter(f"日期写成 YYYY-MM-DD：{date_str!r}") from None
 
         if revoke:
-            ok = adjudicate.revoke(day, symbol, field, reason=reason)
+            try:
+                ok = adjudicate.revoke(day, symbol, field, reason=reason)
+            except adjudicate.AdjudicationError as exc:
+                _fail(str(exc))
+            except OSError as exc:
+                _fail(
+                    f"裁决写不下去：{type(exc).__name__}: {exc}；"
+                    f"已有裁决一个字没变（{adjudicate.adjudications_path()}）"
+                )
             if ok:
                 console.print(f"[green]已撤销裁决[/green]：{symbol} {day} {field}")
             else:
                 console.print(f"[yellow]没有找到生效的裁决：{symbol} {day} {field}[/yellow]")
         else:
-            adj = adjudicate.adjudicate(day, symbol, field, value, reason=reason)
+            try:
+                adj = adjudicate.adjudicate(day, symbol, field, value, reason=reason)
+            except adjudicate.AdjudicationError as exc:
+                _fail(str(exc))
+            except OSError as exc:
+                # 第 9 轮 §8：取代旧行与写入新行是一次原子替换，失败等于什么都没发生
+                _fail(
+                    f"裁决写不下去：{type(exc).__name__}: {exc}；"
+                    f"已有裁决一个字没变（{adjudicate.adjudications_path()}）"
+                )
             console.print(f"[green]已记录裁决[/green]：{adj.key} → {adj.value}（{adj.reason}）")
 
     @app.command("data-adjudications")
@@ -333,7 +385,10 @@ def register(app: typer.Typer) -> None:
         """列出人工裁决记录（默认只显示生效的）。"""
         from quant.data import adjudicate
 
-        records = adjudicate.read_adjudications()
+        try:
+            records = adjudicate.read_adjudications()
+        except adjudicate.AdjudicationError as exc:
+            _fail(str(exc))
         if not all_records:
             records = [r for r in records if r.superseded is None]
         if not records:

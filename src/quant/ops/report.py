@@ -651,6 +651,6 @@ def build_report(
     stamp = entries[-1]["date"] if entries else f"{datetime.now():%Y-%m-%d}"
     content = h.page(f"{name} 日报 {stamp}", "".join(parts))
     target = folder / f"{stamp}.html"
-    target.write_text(content, encoding="utf-8")
-    (folder / "latest.html").write_text(content, encoding="utf-8")
+    h.write_atomic(target, content)
+    h.write_atomic(folder / "latest.html", content)
     return target

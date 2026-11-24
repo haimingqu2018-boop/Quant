@@ -30,7 +30,9 @@ REGISTER_SCRIPT = SCRIPTS / "register_task.ps1"
 RUN_SCRIPT = SCRIPTS / "run_daily.ps1"
 
 # 动词名由字母拼出来，这样本文件里不会出现可直接执行的调度调用（见最后那节自证）。
-SCHEDULING_VERBS = [verb + "ScheduledTask" for verb in ("Register-", "Set-", "Unregister-", "Enable-", "Disable-")]
+SCHEDULING_VERBS = [
+    verb + "ScheduledTask" for verb in ("Register-", "Set-", "Unregister-", "Enable-", "Disable-")
+]
 
 
 def _find_powershell() -> str | None:
@@ -106,7 +108,7 @@ def _branch_of(text: str, phase_value: str | None) -> str:
         # ValidateSet 允许空串：老行为走第一条分支，写法是 `if ($Phase -eq "") {`
         marker = 'if ($Phase -eq "") {'
     else:
-        marker = 'elseif ($Phase -eq "%s") {' % phase_value
+        marker = f'elseif ($Phase -eq "{phase_value}") {{'
     start = body.find(marker)
     assert start != -1, f"no branch keyed on -Phase {phase_value!r}"
     brace = body.find("{", start + len(marker) - 1)
@@ -127,14 +129,18 @@ def _branch_of(text: str, phase_value: str | None) -> str:
 
 
 @pytest.mark.parametrize(
-    "path", [PRE_SCRIPT, REGISTER_SCRIPT, RUN_SCRIPT], ids=["pre_market", "register_task", "run_daily"]
+    "path",
+    [PRE_SCRIPT, REGISTER_SCRIPT, RUN_SCRIPT],
+    ids=["pre_market", "register_task", "run_daily"],
 )
 def test_script_files_exist(path: Path):
     assert path.is_file(), f"{path.name} missing"
 
 
 @pytest.mark.parametrize(
-    "path", [PRE_SCRIPT, REGISTER_SCRIPT, RUN_SCRIPT], ids=["pre_market", "register_task", "run_daily"]
+    "path",
+    [PRE_SCRIPT, REGISTER_SCRIPT, RUN_SCRIPT],
+    ids=["pre_market", "register_task", "run_daily"],
 )
 def test_scripts_are_pure_ascii(path: Path):
     """逐字节 > 127 检查。PS 5.1 读无 BOM 的 UTF-8 中文会乱码，脚本必须全 ASCII。"""
@@ -146,7 +152,9 @@ def test_scripts_are_pure_ascii(path: Path):
 
 @needs_powershell
 @pytest.mark.parametrize(
-    "path", [PRE_SCRIPT, REGISTER_SCRIPT, RUN_SCRIPT], ids=["pre_market", "register_task", "run_daily"]
+    "path",
+    [PRE_SCRIPT, REGISTER_SCRIPT, RUN_SCRIPT],
+    ids=["pre_market", "register_task", "run_daily"],
 )
 def test_scripts_parse_without_errors(path: Path):
     """PSParser::Tokenize 的 errors 计数必须是 0。解析不了的东西谈不上注册成功。"""
@@ -258,7 +266,7 @@ def test_pre_market_does_not_hide_a_probe_failure_as_a_holiday():
     """探针输出只有整段是一个 no 才算放假；崩溃/未知一律当交易日处理，保证留日志。"""
     text = _read_text(PRE_SCRIPT)
     assert re.search(r"\$answer\.Trim\(\)\.ToLower\(\)\s*-ne\s*\"no\"", text), (
-        "quiet decision must compare the whole trimmed answer against exactly \"no\""
+        'quiet decision must compare the whole trimmed answer against exactly "no"'
     )
 
 
@@ -280,7 +288,9 @@ def test_register_script_declares_phase_parameter():
 def test_register_script_default_phase_still_registers_the_legacy_task():
     """完成标准第 5 条：不写 -Phase 时行为与升级前完全一致——任务名仍是 QuantDaily。"""
     text = _read_text(REGISTER_SCRIPT)
-    assert re.search(r'\[string\]\$Phase\s*=\s*""', text), "empty string must stay the default Phase"
+    assert re.search(r'\[string\]\$Phase\s*=\s*""', text), (
+        "empty string must stay the default Phase"
+    )
     chunk = _branch_of(text, "")
     assert '"QuantDaily"' in chunk, "legacy branch must still use the QuantDaily task name"
     assert "run_daily.ps1" in chunk, "legacy branch must still run run_daily.ps1"

@@ -899,5 +899,5 @@ def build_dashboard(out: Path | None = None, now: dt.datetime | None = None) -> 
     content = render_dashboard(gathered, failures, moment)
     target = Path(out) if out is not None else paths.project_root() / "reports" / "dashboard.html"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8")
+    h.write_atomic(target, content)  # 半份驾驶舱和半份日报一样危险：它看起来是完整的
     return {"path": target, "data": gathered, "failures": failures}

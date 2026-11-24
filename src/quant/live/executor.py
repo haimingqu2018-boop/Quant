@@ -315,6 +315,9 @@ class Executor:
                 )
                 # 断线时柜台已经推过来的东西也要留痕——停在这里不取，队列里的就再没人看见了
                 self._drain_channel_notes(existing)
+                # 疑点要跟着结果回去：断线恰恰是"留痕写不下去/队列积压"最容易发生的一刻。
+                # 只留在 self.anomalies 里，调用方（auto-run、日报）看到的结果是空的
+                result.anomalies = list(self.anomalies)
                 return result
             except SubmitRefused as exc:
                 # 时段闸门、同委托号内容冲突、柜台状态不明——三种都没有把新单报出去

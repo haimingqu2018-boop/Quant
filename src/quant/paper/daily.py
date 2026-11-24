@@ -296,6 +296,25 @@ def run_account(
                 reason="" if result.advanced else "没有新的交易日要记",
                 started=t,
             )
+        # 锁被清掉过就要说一声：清残留锁是对的，否则一次崩溃会让这个账户永远走不动；
+        # 但"悄悄清掉"会让人以为没人动过，而上一次运行到底死在哪一步是人该去查的。
+        # 只挑本账户的事件——记录里带着账户名，别的账户留下的残渣不该算在这条告警上。
+        for steal in ledger.take_lock_steals():
+            if steal["account"] != name:
+                continue
+            _emit(
+                collected,
+                "warn",
+                "advance",
+                f"lock_stolen/{name}",
+                f"账户 {name} 的执行清掉了一把残留锁",
+                body=(
+                    f"{steal['path']} 已经 {steal['age_hours']} 小时没动过，按上次运行异常退出"
+                    "留下的残留处理掉了。如果那一次是在记账中途死的，先看这一天前后的日志"
+                    "是否完整（quant account-status / quant account-verify），确认账面没被记两遍。"
+                )[:400],
+                account=name,
+            )
 
     if not result.mismatches and not result.skipped:
         try:
@@ -633,8 +652,9 @@ def run_daily(
         from quant.data import versions
 
         versions.record_run(scope.symbols, source="tdx")
-    except Exception:  # noqa: BLE001 版本记录失败不阻断流程
-        pass
+    except Exception as exc:  # noqa: BLE001 版本记录失败不阻断流程
+        # 但不阻断 ≠ 不留痕迹：这里以前是 `pass`，坏了半年没人知道（第 9 轮）
+        notes.append(f"数据版本没记上：{type(exc).__name__}: {exc}")
 
     results = []
     for name in accounts:
@@ -668,9 +688,15 @@ def run_daily(
             "warn": levels["warn"],
         },
         reason=(
-            "告警在各产生点当场写入，本阶段汇总的是本次运行的计数"
-            if kinds["new"] or kinds["bump"]
-            else "本次没有产生告警"
+            # 写不出去和没得写是两回事，混在一起说会让人以为今天确实没有告警（第 9 轮 §8）
+            f"有 {kinds['failed']} 条告警写不下去（不影响记账与退出码）："
+            f"{next((k for lv, kd, k in collected if kd == 'failed'), '')}"[:300]
+            if kinds.get("failed")
+            else (
+                "告警在各产生点当场写入，本阶段汇总的是本次运行的计数"
+                if kinds["new"] or kinds["bump"]
+                else "本次没有产生告警"
+            )
         ),
         started=t,
     )

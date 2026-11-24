@@ -27,7 +27,10 @@ TERMINAL = frozenset({"filled", "rejected", "cancelled"})
 TRANSITIONS: dict[str, frozenset[str]] = {
     "pending": frozenset({"submitted", "cancelled"}),
     "submitted": frozenset({"accepted", "rejected", "cancelled"}),
-    "accepted": frozenset({"partial", "filled", "cancelled"}),
+    # accepted → rejected 是真实柜台会给的（第 9 轮 §6）：`order_stock` 返回正数只说明客户端
+    # 收下了指令，随后仍可能推来 57（废单：资金不足、停牌、合约错误）。少了这条边，本地会永远
+    # 停在 accepted，第二天被"有委托在等待结果"卡住，而柜台那边早就没有这张单了。
+    "accepted": frozenset({"partial", "filled", "cancelled", "rejected"}),
     "partial": frozenset({"partial", "filled", "cancelled"}),
     "filled": frozenset(),
     "rejected": frozenset(),

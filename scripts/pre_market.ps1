@@ -13,8 +13,10 @@
 #   - exit code 0 AND today is NOT a trading day -> NO pre_*.log at all (no noise), only one
 #     timestamp line appended to logs\daily\pre_last.txt
 #   - any other exit code (2 and up, e.g. quant.exe missing) -> log file too, code passed through
-# The quiet branch only applies when no -Date was given. With -Date the operator asked for an
-# answer, so the output is always logged.
+# The quiet branch is decided by the local calendar BEFORE calling quant, so it needs no parsing
+# of the command output; `quant pre-market` itself exits 0 quietly on non-trading days too, so the
+# two sides agree. A day passed with -Date that turns out to be a non-trading day takes the same
+# quiet path: nothing to log, exit 0.
 # "Today is not a trading day" is decided by reading the local calendar with the project's own
 # venv python (same calendar module `quant` uses). If the calendar cannot be read or the answer is
 # ambiguous, we treat the day as a trading day, so a real problem always leaves a log behind.
@@ -76,24 +78,27 @@ if (Test-Path $py) {
         # UTF-8 no-BOM bytes: PS 5.1's Out-File -Encoding utf8 would add a BOM python cannot read.
         [System.IO.File]::WriteAllBytes($probePy, [System.Text.Encoding]::UTF8.GetBytes($probe))
         $lines = & $py $probePy $dayText 2>&1
-        $answer = (($lines | ForEach-Object { "$_" }) -join " ").Trim().ToLower()
+        # Newline-joined and compared as ONE whole line: a traceback that happens to contain the
+        # letters "no" must never be readable as "not a trading day".
+        $answer = (($lines | ForEach-Object { "$_" }) -join "`n")
     } catch {
-        $answer = "unknown"
+        $answer = ""
     } finally {
         Remove-Item -LiteralPath $probePy -Force -ErrorAction SilentlyContinue
     }
 }
-# Anything other than a clean "no" (a crash, an unexpected word, an empty answer) means we do not
-# know -> treat the day as a trading day, so a real problem always leaves a log behind.
-$isTradingDay = ($answer -notmatch "(^| )no($| )")
+# Only a probe whose entire output is the single word "no" may silence the run. Anything else
+# (a crash, an unexpected word, an empty answer) means "probably a trading day", so a real
+# problem always leaves a log behind instead of being swallowed.
+$isTradingDay = ($answer.Trim().ToLower() -ne "no")
 
 $arguments = @("pre-market")
 if ($Date -ne "") { $arguments += @("--date", $Date) }
 
 $code = 2
-if ((-not $isTradingDay) -and ($Date -eq "")) {
-    # Quiet case: weekend / holiday and nothing needing attention. No log file, one timestamp line.
-    "[$(Get-Date -Format s)] not a trading day, pre-market skipped (exit 0)" |
+if (-not $isTradingDay) {
+    # Quiet case: weekend / holiday. No log file, one timestamp line.
+    "[$(Get-Date -Format s)] not a trading day ($dayText), pre-market skipped (exit 0)" |
         Out-File -FilePath $lastFile -Encoding utf8 -Append
     Write-Output "Not a trading day ($dayText). Nothing to do, no log written."
     $code = 0

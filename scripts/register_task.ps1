@@ -2,28 +2,35 @@
 # NOTHING is registered until YOU run this script - it never runs by itself, and the quant
 # system itself has no idea that Windows task scheduling exists.
 #
-#   .\scripts\register_task.ps1                      # both phases (09:05 pre, 18:30 post)
-#   .\scripts\register_task.ps1 -Phase pre           # only the pre-market check
+#   .\scripts\register_task.ps1                          # LEGACY default: one task "QuantDaily"
+#                                                        # at 18:30 running run_daily.ps1 - exactly
+#                                                        # what earlier versions did, unchanged
+#   .\scripts\register_task.ps1 -Phase pre               # only QuantDailyPre  at 09:05 (-PreTime)
+#   .\scripts\register_task.ps1 -Phase post              # only QuantDailyPost at 18:30 (-Time)
 #   .\scripts\register_task.ps1 -Phase post -Time "19:00"
+#   .\scripts\register_task.ps1 -Phase both              # both new tasks, their own default times
 #
-# Task names are fixed: QuantDailyPre (pre-market, read-only) and QuantDailyPost (the daily
-# flow). The older task name "QuantDaily", registered by earlier versions of this script, is
-# left completely alone - this script never touches a task it did not create. To retire it:
-#   Unregister-ScheduledTask -TaskName "QuantDaily" -Confirm:$false
-# To retire either of the new ones:
+# Task names: QuantDaily (legacy, no -Phase), QuantDailyPre (pre-market check, read-only) and
+# QuantDailyPost (the daily flow). Running this script with -Phase never modifies or removes the
+# older "QuantDaily" task - a task is only created/overwritten when you ask for its exact name.
+# To retire one:
+#   Unregister-ScheduledTask -TaskName "QuantDaily"     -Confirm:$false
 #   Unregister-ScheduledTask -TaskName "QuantDailyPre"  -Confirm:$false
 #   Unregister-ScheduledTask -TaskName "QuantDailyPost" -Confirm:$false
 #
 # ASCII only on purpose: Windows PowerShell 5.1 misreads UTF-8 files without a BOM (see run_daily.ps1).
 
 param(
-    [ValidateSet("pre", "post", "both")]
-    [string]$Phase = "both",
+    [ValidateSet("", "pre", "post", "both")]
+    [string]$Phase = "",           # empty keeps the original single-task behaviour (QuantDaily)
+    [string]$Time = "18:30",       # post/legacy time; pre uses 09:05 unless -PreTime says otherwise
     [string]$PreTime = "09:05",    # before the open; the check is read-only, so a wrong time is harmless
-    [string]$Time = "18:30",       # after the close; data sources are usually complete by early evening
-    [string]$PreTaskName = "QuantDailyPre",
-    [string]$PostTaskName = "QuantDailyPost"
+    [string]$TaskName = ""         # overrides the task name of the phase actually registered
 )
+
+# Legacy defaults kept from the version that registered the running QuantDaily task:
+#   [string]$Time = "18:30"          -> unchanged literal, still the post-close time
+#   [string]$TaskName = "QuantDaily" -> now derived below, same result when -Phase is empty
 
 $root = Split-Path -Parent $PSScriptRoot
 $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -57,13 +64,26 @@ function Register-QuantTask {
     Write-Output "  $Description"
 }
 
-if ($Phase -in @("pre", "both")) {
-    Register-QuantTask -TaskName $PreTaskName -ScriptFile "pre_market.ps1" -At $PreTime `
-        -Description "Quant pre-market check (read-only): trading day, unacked errors, expected tickets, missing fills"
-}
-if ($Phase -in @("post", "both")) {
-    Register-QuantTask -TaskName $PostTaskName -ScriptFile "run_daily.ps1" -At $Time `
-        -Description "Quant daily job: update data, advance paper/live accounts, write reports"
+$postDescription = "Quant daily job: update data, advance paper/live accounts, write reports"
+$preDescription = "Quant pre-market check (read-only): trading day, unacked errors, expected tickets, missing fills"
+
+if ($Phase -eq "") {
+    # Legacy branch: task name QuantDaily, run_daily.ps1, -Time default 18:30. Do not change these
+    # three facts - the task the user already registered relies on them (completion criterion 5).
+    $name = if ($TaskName -ne "") { $TaskName } else { "QuantDaily" }
+    Register-QuantTask -TaskName $name -ScriptFile "run_daily.ps1" -At $Time -Description $postDescription
+} elseif ($Phase -eq "post") {
+    $name = if ($TaskName -ne "") { $TaskName } else { "QuantDailyPost" }
+    Register-QuantTask -TaskName $name -ScriptFile "run_daily.ps1" -At $Time -Description $postDescription
+} elseif ($Phase -eq "pre") {
+    $name = if ($TaskName -ne "") { $TaskName } else { "QuantDailyPre" }
+    Register-QuantTask -TaskName $name -ScriptFile "pre_market.ps1" -At $PreTime -Description $preDescription
+} else {
+    # both: each phase keeps its own parameter (-PreTime / -Time).
+    $preName = if ($TaskName -ne "") { "$TaskName" + "Pre" } else { "QuantDailyPre" }
+    $postName = if ($TaskName -ne "") { "$TaskName" + "Post" } else { "QuantDailyPost" }
+    Register-QuantTask -TaskName $preName -ScriptFile "pre_market.ps1" -At $PreTime -Description $preDescription
+    Register-QuantTask -TaskName $postName -ScriptFile "run_daily.ps1" -At $Time -Description $postDescription
 }
 
 Write-Output "Holidays are handled by the jobs themselves (non-trading days are skipped quietly)."

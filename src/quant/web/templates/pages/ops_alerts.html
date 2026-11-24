@@ -14,20 +14,34 @@
   <p class="subtitle">数据问题、风控触发、系统异常</p>
 </div>
 
-{% if alerts %}
-<div style="display: grid; gap: var(--s-12);">
-  {% for alert in alerts %}
-  <div class="alert-banner alert-{% if alert.get('level') == 'error' %}bad{% elif alert.get('level') == 'warning' %}warn{% else %}info{% endif %}">
-    <strong>{{ alert.get('subject', '告警') }}</strong>
-    {{ alert.get('message', '') }}
-    <div class="text-muted" style="font-size: var(--t-12); margin-top: var(--s-4);">{{ alert.get('timestamp', '') }}</div>
-  </div>
-  {% endfor %}
+<div id="alerts-container">
+  <div class="card"><p class="text-muted">加载中...</p></div>
 </div>
-{% else %}
-<div class="empty-state">
-  <p>没有告警。</p>
-  <p>系统运行正常，数据源、账户、策略都没有需要处理的问题。</p>
-</div>
-{% endif %}
+
+<script>
+fetch('/api/ops/alerts')
+  .then(r => r.json())
+  .then(data => {
+    const container = document.getElementById('alerts-container');
+    if (!data.alerts || data.alerts.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <p>没有告警。</p>
+          <p>系统运行正常，数据源、账户、策略都没有需要处理的问题。</p>
+        </div>`;
+      return;
+    }
+    container.innerHTML = '<div style="display: grid; gap: var(--s-12);">' +
+      data.alerts.map(a => {
+        const level = a.level || 'info';
+        const cls = level === 'error' ? 'bad' : level === 'warning' ? 'warn' : 'info';
+        return `
+        <div class="alert-banner alert-${cls}">
+          <strong>${a.subject || '告警'}</strong>
+          ${a.message || ''}
+          <div class="text-muted" style="font-size: var(--t-12); margin-top: var(--s-4);">${a.timestamp || ''}</div>
+        </div>`;
+      }).join('') + '</div>';
+  });
+</script>
 {% endblock %}

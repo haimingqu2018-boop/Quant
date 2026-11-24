@@ -8,29 +8,50 @@
   </div>
 </div>
 
-{% if accounts %}
-<div style="display: grid; gap: var(--s-16);">
-  {% for acct in accounts %}
-  <a href="/accounts/{{ acct.name }}" class="card" style="text-decoration: none; color: inherit; display: block;">
-    <div style="display: flex; justify-content: space-between; align-items: start;">
-      <div>
-        <div style="font-size: var(--t-18); font-weight: 600; margin-bottom: var(--s-4);">{{ acct.name }}</div>
-        <div class="text-muted" style="font-size: var(--t-14);">
-          {{ '模拟盘' if acct.mode == 'paper' else '实盘' }}
-          · {{ acct.strategy }}
-          · 初始 {{ "{:,.0f}".format(acct.initial_cash) }} 元
-        </div>
-      </div>
-      <span class="text-muted" style="font-size: var(--t-14);">查看详情 →</span>
-    </div>
-  </a>
-  {% endfor %}
+<div id="accounts-list">
+  <div class="card"><p class="text-muted">加载中...</p></div>
 </div>
-{% else %}
-<div class="empty-state">
-  <p>还没有账户。</p>
-  <p>创建一个模拟盘账户开始体验。</p>
-  <a href="#" class="btn btn-primary" onclick="alert('创建账户功能待实现'); return false;">新建账户</a>
-</div>
-{% endif %}
+
+<script>
+fetch('/api/accounts')
+  .then(r => r.json())
+  .then(data => {
+    const container = document.getElementById('accounts-list');
+    if (!data.accounts || data.accounts.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <p>还没有账户。</p>
+          <p>通过命令行创建：<code>quant account-create --name my_account --mode paper --initial-cash 20000 --strategy rotation --lookback 60 --top-k 2</code></p>
+        </div>`;
+      return;
+    }
+    container.innerHTML = '<div style="display: grid; gap: var(--s-16);">' +
+      data.accounts.map(acct => {
+        const state = acct.state || {};
+        const strategy = acct.strategy || {};
+        return `
+        <a href="/accounts/${acct.name}" class="card" style="text-decoration: none; color: inherit; display: block;">
+          <div style="display: flex; justify-content: space-between; align-items: start;">
+            <div>
+              <div style="font-size: var(--t-18); font-weight: 600; margin-bottom: var(--s-4);">${acct.name}</div>
+              <div class="text-muted" style="font-size: var(--t-14);">
+                ${acct.mode === 'paper' ? '模拟盘' : '实盘'}
+                · ${strategy.type || 'rotation'}
+                ${strategy.lookback ? '(' + strategy.lookback + ',' + (strategy.top_k || 1) + ')' : ''}
+                · ${strategy.frequency || 'weekly'}
+              </div>
+              ${state.last_day ? `
+                <div style="font-size: var(--t-14); margin-top: var(--s-8);">
+                  ${state.nav ? '净值 ' + state.nav.toFixed(4) : ''}
+                  ${state.equity ? ' · 权益 ' + state.equity.toLocaleString(undefined, {maximumFractionDigits: 0}) : ''}
+                  ${state.positions_count ? ' · ' + state.positions_count + ' 只持仓' : ''}
+                </div>
+              ` : ''}
+            </div>
+            <span class="text-muted" style="font-size: var(--t-14);">查看详情 →</span>
+          </div>
+        </a>`;
+      }).join('') + '</div>';
+  });
+</script>
 {% endblock %}

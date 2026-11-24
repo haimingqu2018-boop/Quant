@@ -15,27 +15,48 @@
   <p class="subtitle">各来源状态与完整率</p>
 </div>
 
-<div class="grid-4" style="margin-bottom: var(--s-24);">
-  {% for card in source_cards %}
-  <div class="card">
-    <div class="card-title">{{ card.name }}</div>
-    <div class="status-card-value {% if card.status == 'ok' %}text-good{% else %}text-warn{% endif %}">
-      {{ card.completeness }}
-    </div>
-    <div class="status-card-subtitle">
-      最后更新：{{ card.staleness }}
-      {% if card.problem_count > 0 %}
-        · <span class="text-bad">{{ card.problem_count }} 只异常</span>
-      {% endif %}
-    </div>
-  </div>
-  {% endfor %}
+<div id="health-cards" class="grid-4" style="margin-bottom: var(--s-24);">
+  <div class="card"><div class="card-title">加载中...</div></div>
+  <div class="card"><div class="card-title">加载中...</div></div>
+  <div class="card"><div class="card-title">加载中...</div></div>
+  <div class="card"><div class="card-title">加载中...</div></div>
 </div>
 
 <div class="card">
   <div class="card-title">最近修订记录</div>
-  <div class="empty-state" style="padding: var(--s-24);">
-    <p class="text-muted">暂无修订。数据来源悄悄改了历史数据时，旧版本会保存在这里。</p>
+  <div id="revisions-list">
+    <div class="empty-state" style="padding: var(--s-24);">
+      <p class="text-muted">加载中...</p>
+    </div>
   </div>
 </div>
+
+<script>
+fetch('/api/data/health')
+  .then(r => r.json())
+  .then(data => {
+    const container = document.getElementById('health-cards');
+    if (!data.sources || data.sources.length === 0) {
+      container.innerHTML = '<div class="card"><p class="text-muted">暂无数据源信息</p></div>';
+      return;
+    }
+    container.innerHTML = data.sources.map(s => `
+      <div class="card">
+        <div class="card-title">${s.name}</div>
+        <div class="status-card-value ${s.healthy ? 'text-good' : 'text-warn'}">
+          ${(s.completeness * 100).toFixed(1)}%
+        </div>
+        <div class="status-card-subtitle">
+          ${s.staleness_days === 0 ? '今天更新' : s.staleness_days + ' 天前'}
+          ${s.problem_count > 0 ? ' · <span class="text-bad">' + s.problem_count + ' 只异常</span>' : ''}
+        </div>
+        ${s.problem_symbols && s.problem_symbols.length > 0 ? `
+          <div style="margin-top: var(--s-8); font-size: var(--t-12); color: var(--ink-3);">
+            ${s.problem_symbols.join(', ')}
+          </div>
+        ` : ''}
+      </div>
+    `).join('');
+  });
+</script>
 {% endblock %}

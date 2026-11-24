@@ -6,57 +6,79 @@
   <p class="subtitle">今天状态怎么样？需要做什么？</p>
 </div>
 
-<div class="grid-4" style="margin-bottom: var(--s-24);">
-  <div class="card">
-    <div class="status-card-subtitle">📊 数据状态</div>
-    <div class="status-card-value {% if data_status.status == 'ok' %}text-good{% elif data_status.status == 'warn' %}text-warn{% else %}text-bad{% endif %}">
-      {{ data_status.value }}
-    </div>
-    <div class="status-card-subtitle">{{ data_status.subtitle }}</div>
-  </div>
-
-  <div class="card">
-    <div class="status-card-subtitle">💰 账户</div>
-    <div class="status-card-value">{{ account_status.value }}</div>
-    <div class="status-card-subtitle">{{ account_status.subtitle }}</div>
-  </div>
-
-  <div class="card">
-    <div class="status-card-subtitle">🔔 告警</div>
-    <div class="status-card-value {% if alert_status.status == 'ok' %}text-good{% elif alert_status.status == 'warn' %}text-warn{% else %}text-bad{% endif %}">
-      {{ alert_status.value }}
-    </div>
-    <div class="status-card-subtitle">{{ alert_status.subtitle }}</div>
-  </div>
-
-  <div class="card">
-    <div class="status-card-subtitle">📅 今天</div>
-    <div class="status-card-value {% if calendar_status.status == 'warn' %}text-accent{% else %}text-good{% endif %}">
-      {{ calendar_status.value }}
-    </div>
-    <div class="status-card-subtitle">{{ calendar_status.subtitle }}</div>
+<div class="grid-4" style="margin-bottom: var(--s-24);"
+     hx-get="/api/data/health"
+     hx-trigger="load"
+     hx-swap="innerHTML"
+     hx-target="#status-cards">
+  <div id="status-cards" class="grid-4" style="grid-column: 1 / -1;">
+    <div class="card"><div class="status-card-subtitle">📊 数据状态</div><div class="status-card-value text-muted">加载中...</div></div>
+    <div class="card"><div class="status-card-subtitle">💰 账户</div><div class="status-card-value text-muted">加载中...</div></div>
+    <div class="card"><div class="status-card-subtitle">🔔 告警</div><div class="status-card-value text-muted">加载中...</div></div>
+    <div class="card"><div class="status-card-subtitle">📅 今天</div><div class="status-card-value text-muted">加载中...</div></div>
   </div>
 </div>
 
+<script>
+// 加载状态卡片
+fetch('/api/data/health')
+  .then(r => r.json())
+  .then(data => {
+    const healthy = data.sources ? data.sources.filter(s => s.healthy).length : 0;
+    const total = data.sources ? data.sources.length : 0;
+    const cards = document.getElementById('status-cards');
+    cards.innerHTML = `
+      <div class="card">
+        <div class="status-card-subtitle">📊 数据状态</div>
+        <div class="status-card-value ${healthy === total ? 'text-good' : 'text-warn'}">
+          ${healthy === total ? '✓ ' + total + ' 源正常' : '⚠ ' + healthy + '/' + total}
+        </div>
+        <div class="status-card-subtitle">${data.date || ''} 已更新</div>
+      </div>
+      <div class="card">
+        <div class="status-card-subtitle">💰 账户</div>
+        <div class="status-card-value" id="account-value">-</div>
+        <div class="status-card-subtitle" id="account-subtitle">加载中</div>
+      </div>
+      <div class="card">
+        <div class="status-card-subtitle">🔔 告警</div>
+        <div class="status-card-value" id="alert-value">-</div>
+        <div class="status-card-subtitle">无需处理</div>
+      </div>
+      <div class="card">
+        <div class="status-card-subtitle">📅 今天</div>
+        <div class="status-card-value">${data.date || '-'}</div>
+        <div class="status-card-subtitle">交易日</div>
+      </div>
+    `;
+    // 加载账户状态
+    fetch('/api/accounts').then(r => r.json()).then(acct => {
+      const count = acct.accounts ? acct.accounts.length : 0;
+      document.getElementById('account-value').textContent = count + ' 个';
+      document.getElementById('account-subtitle').textContent = count > 0 ? '点击查看' : '还没有账户';
+    });
+    // 加载告警
+    fetch('/api/ops/alerts').then(r => r.json()).then(alerts => {
+      const count = alerts.alerts ? alerts.alerts.length : 0;
+      document.getElementById('alert-value').textContent = count;
+      document.getElementById('alert-value').className = 'status-card-value ' + (count === 0 ? 'text-good' : 'text-warn');
+    });
+  });
+</script>
+
 <div class="card">
   <div class="card-title">📋 待办</div>
-  {% for item in todo_items %}
   <div class="todo-item">
-    {% if item.status == 'done' %}
-      <span class="todo-icon text-good">✓</span>
-      <span class="todo-text todo-done">{{ item.text }}</span>
-    {% elif item.status == 'pending' %}
-      <span class="todo-icon todo-icon-pending"></span>
-      {% if item.link %}
-        <a href="{{ item.link }}" class="todo-text todo-pending">{{ item.text }}</a>
-      {% else %}
-        <span class="todo-text todo-pending">{{ item.text }}</span>
-      {% endif %}
-    {% else %}
-      <span class="todo-icon" style="border: 2px solid var(--line);"></span>
-      <span class="todo-text text-muted">{{ item.text }}</span>
-    {% endif %}
+    <span class="todo-icon todo-icon-pending"></span>
+    <a href="/data/update" class="todo-text todo-pending">更新数据</a>
   </div>
-  {% endfor %}
+  <div class="todo-item">
+    <span class="todo-icon" style="border: 2px solid var(--line);"></span>
+    <a href="/research/backtest" class="todo-text">运行回测</a>
+  </div>
+  <div class="todo-item">
+    <span class="todo-icon" style="border: 2px solid var(--line);"></span>
+    <span class="todo-text text-muted">导入成交（收盘后）</span>
+  </div>
 </div>
 {% endblock %}

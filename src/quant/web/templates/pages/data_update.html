@@ -20,10 +20,7 @@
   <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-16);">
     从通达信、新浪、腾讯、BaoStock 获取最新日线数据，交叉核对后合成清洗层。
   </p>
-  <button class="btn btn-primary" id="btn-update"
-          hx-post="/api/data/update"
-          hx-swap="none"
-          hx-on::after-request="if(event.detail.successful) startUpdatePolling()">
+  <button class="btn btn-primary" id="btn-update" onclick="startUpdate()">
     更新数据
   </button>
 </div>
@@ -32,22 +29,88 @@
   <div class="card">
     <div class="card-title">更新进度</div>
     <div class="progress-bar" style="margin-bottom: var(--s-8);">
-      <div class="progress-fill" style="width: 0%;"></div>
+      <div class="progress-fill" id="progress-fill" style="width: 0%;"></div>
     </div>
-    <div class="progress-text text-muted" style="font-size: var(--t-14);">准备中...</div>
+    <div id="progress-text" class="text-muted" style="font-size: var(--t-14);">准备中...</div>
+  </div>
+</div>
+
+<div id="update-result" style="display: none; margin-top: var(--s-16);">
+  <div class="card">
+    <div class="card-title">更新结果</div>
+    <div id="result-content"></div>
   </div>
 </div>
 
 <script>
-function startUpdatePolling() {
+function startUpdate() {
+  const btn = document.getElementById('btn-update');
+  btn.disabled = true;
+  btn.textContent = '更新中...';
   document.getElementById('update-progress').style.display = 'block';
-  document.getElementById('btn-update').disabled = true;
-  // TODO: SSE polling
-  setTimeout(function() {
-    document.querySelector('.progress-fill').style.width = '100%';
-    document.querySelector('.progress-text').textContent = '更新完成！';
-    document.getElementById('btn-update').disabled = false;
-  }, 3000);
+  document.getElementById('update-result').style.display = 'none';
+
+  fetch('/api/data/update', { method: 'POST' })
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        showError(data.error);
+        return;
+      }
+      pollProgress(data.task_id);
+    })
+    .catch(err => showError(err.message));
+}
+
+function pollProgress(taskId) {
+  const evtSource = new EventSource('/api/data/update/' + taskId + '/stream');
+  evtSource.onmessage = function(event) {
+    const data = JSON.parse(event.data);
+
+    document.getElementById('progress-fill').style.width = data.progress + '%';
+    document.getElementById('progress-text').textContent = data.stage;
+
+    if (data.status === 'done') {
+      evtSource.close();
+      showResult(data.result);
+      const btn = document.getElementById('btn-update');
+      btn.disabled = false;
+      btn.textContent = '更新数据';
+    } else if (data.status === 'error') {
+      evtSource.close();
+      showError(data.result ? data.result.error : '未知错误');
+      const btn = document.getElementById('btn-update');
+      btn.disabled = false;
+      btn.textContent = '重试';
+    }
+  };
+}
+
+function showResult(result) {
+  document.getElementById('update-result').style.display = 'block';
+  const content = document.getElementById('result-content');
+
+  let html = '<div class="alert-banner alert-good"><strong>更新完成</strong>';
+  html += '获取 ' + result.fetched_count + ' 份数据，共 ' + result.total_rows.toLocaleString() + ' 行';
+  if (result.revisions && Object.keys(result.revisions).length > 0) {
+    html += '，修订 ' + Object.keys(result.revisions).length + ' 处历史记录';
+  }
+  html += '</div>';
+
+  if (result.failures && result.failures.length > 0) {
+    html += '<div class="alert-banner alert-warn" style="margin-top: var(--s-12);"><strong>部分失败</strong>';
+    html += result.failures.join('<br>');
+    html += '</div>';
+  }
+
+  content.innerHTML = html;
+}
+
+function showError(message) {
+  document.getElementById('update-result').style.display = 'block';
+  document.getElementById('result-content').innerHTML =
+    '<div class="alert-banner alert-bad"><strong>更新失败</strong>' + message + '</div>' +
+    '<div style="margin-top: var(--s-12);"><button class="btn btn-secondary" onclick="startUpdate()">重试</button></div>';
 }
 </script>
 {% endblock %}

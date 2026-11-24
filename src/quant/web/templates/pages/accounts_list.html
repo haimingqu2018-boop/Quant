@@ -1,6 +1,9 @@
 {% extends "layout.html" %}
+{% from "components/page_help.html" import page_help %}
 
 {% block content %}
+{{ page_help("accounts_list", help_items) }}
+
 <div class="page-header" style="display: flex; justify-content: space-between; align-items: center;">
   <div>
     <h1>账户</h1>

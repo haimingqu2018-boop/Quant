@@ -7,6 +7,10 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.templating import Jinja2Templates
 
+from quant.web.help_content import PAGE_HELP
+from quant.web.logging_config import get_logger
+
+logger = get_logger("accounts")
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).parent.parent / "templates")
 templates.env.cache_size = 400
@@ -41,6 +45,8 @@ async def accounts_list(request: Request):
         {
             "page_title": "账户",
             "current_domain": "accounts",
+            "page_key": "accounts_list",
+            "help_items": PAGE_HELP,
             "accounts": accounts,
         },
     )

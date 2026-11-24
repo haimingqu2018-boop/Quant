@@ -4,17 +4,91 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
 import uuid
-from datetime import date
+from datetime import date, datetime
+from pathlib import Path
 
 import pandas as pd
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
+from quant import paths
+
 router = APIRouter(prefix="/api/research", tags=["research"])
 
-# 后台任务
+# 后台任务（运行时状态，重启丢失）
 _backtest_tasks: dict[str, dict] = {}
+
+# 持久化目录
+_BACKTESTS_DIR = paths.runs_dir() / "backtests"
+
+
+def _ensure_backtest_dir() -> Path:
+    _BACKTESTS_DIR.mkdir(parents=True, exist_ok=True)
+    return _BACKTESTS_DIR
+
+
+def _code_version() -> str:
+    """当前代码 Git 版本。"""
+    try:
+        root = paths.project_root()
+        rev = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=root, capture_output=True, text=True
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain", "--", "src", "config"],
+            cwd=root, capture_output=True, text=True,
+        ).stdout.strip()
+        return f"{rev}{'+uncommitted' if dirty else ''}" if rev else "unknown"
+    except OSError:
+        return "unknown"
+
+
+def _data_version() -> dict:
+    """数据版本：各来源最后更新时间。"""
+    raw_dir = paths.raw_dir() / "daily"
+    versions = {}
+    if raw_dir.exists():
+        for source_dir in raw_dir.iterdir():
+            if source_dir.is_dir():
+                files = list(source_dir.glob("*.parquet"))
+                if files:
+                    latest = max(f.stat().st_mtime for f in files)
+                    versions[source_dir.name.replace("source=", "")] = datetime.fromtimestamp(latest).isoformat()
+    return versions
+
+
+def _save_backtest_record(task_id: str, record: dict) -> Path:
+    """持久化回测记录到磁盘。"""
+    d = _ensure_backtest_dir()
+    target = d / f"{task_id}.json"
+    with open(target, "w", encoding="utf-8") as f:
+        json.dump(record, f, ensure_ascii=False, indent=2)
+    return target
+
+
+def _load_backtest_record(task_id: str) -> dict | None:
+    """从磁盘加载回测记录。"""
+    target = _BACKTESTS_DIR / f"{task_id}.json"
+    if not target.exists():
+        return None
+    with open(target, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _list_backtest_records() -> list[dict]:
+    """列出所有持久化回测记录（按时间倒序）。"""
+    if not _BACKTESTS_DIR.exists():
+        return []
+    records = []
+    for f in sorted(_BACKTESTS_DIR.glob("*.json"), reverse=True):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                records.append(json.load(fh))
+        except (json.JSONDecodeError, OSError):
+            continue
+    return records
 
 
 @router.post("/backtest")
@@ -33,11 +107,21 @@ async def run_backtest(params: dict):
 
 @router.get("/backtest/{task_id}")
 async def get_backtest_progress(task_id: str):
-    """查询回测进度。"""
+    """查询回测进度（优先内存，其次磁盘）。"""
     task = _backtest_tasks.get(task_id)
-    if not task:
-        return {"error": "任务不存在", "status": "not_found"}
-    return task
+    if task:
+        return task
+    # 内存没有，从磁盘加载最终结果
+    record = _load_backtest_record(task_id)
+    if record:
+        return {
+            "status": record.get("status", "done"),
+            "progress": 100 if record.get("status") == "done" else 0,
+            "stage": "已完成" if record.get("status") == "done" else "未知",
+            "result": record.get("result"),
+            "audit": record.get("audit"),
+        }
+    return {"error": "任务不存在", "status": "not_found"}
 
 
 @router.get("/backtest/{task_id}/stream")
@@ -46,7 +130,11 @@ async def stream_backtest_progress(task_id: str):
     async def event_stream():
         task = _backtest_tasks.get(task_id)
         if not task:
-            yield f"data: {json.dumps({'error': '任务不存在'})}\n\n"
+            record = _load_backtest_record(task_id)
+            if record:
+                yield f"data: {json.dumps({'status': 'done', 'progress': 100, 'stage': '已完成（已恢复）', 'result': record.get('result')}, ensure_ascii=False)}\n\n"
+            else:
+                yield f"data: {json.dumps({'error': '任务不存在'})}\n\n"
             return
 
         while task["status"] == "running":
@@ -76,6 +164,14 @@ async def _run_backtest_task(task_id: str, params: dict):
 
     heartbeat = threading.Thread(target=_heartbeat, daemon=True)
 
+    # 审计信息
+    audit = {
+        "task_id": task_id,
+        "code_version": _code_version(),
+        "data_version": _data_version(),
+        "started_at": datetime.now().isoformat(timespec="seconds"),
+    }
+
     try:
         from quant.backtest.runner import run_backtest
         from quant.config import load_universe, load_costs
@@ -88,6 +184,23 @@ async def _run_backtest_task(task_id: str, params: dict):
         universe = load_universe()
         costs = load_costs()
 
+        audit["universe"] = {
+            "symbols": universe.symbols,
+            "benchmark": universe.benchmark,
+        }
+        audit["costs"] = {
+            "slippage_rate": costs.slippage_rate,
+            "fees": {
+                kind: {
+                    "commission_rate": fee.commission_rate,
+                    "commission_min": fee.commission_min,
+                    "stamp_duty_rate": fee.stamp_duty_rate,
+                    "transfer_fee_rate": fee.transfer_fee_rate,
+                }
+                for kind, fee in costs.fees.items()
+            },
+        }
+
         task["stage"] = "构建策略"
         task["progress"] = 20
 
@@ -99,6 +212,7 @@ async def _run_backtest_task(task_id: str, params: dict):
             "weighting": params.get("weighting", "equal"),
         }
         strategy = build(universe.symbols, strategy_params)
+        audit["strategy"] = strategy_params
 
         task["stage"] = "运行回测"
         task["progress"] = 30
@@ -106,6 +220,9 @@ async def _run_backtest_task(task_id: str, params: dict):
         start = pd.Timestamp(params.get("start_date", "2020-01-01"))
         end = pd.Timestamp(params.get("end_date", str(date.today())))
         initial_cash = params.get("initial_cash", 20000.0)
+        audit["start"] = str(start.date())
+        audit["end"] = str(end.date())
+        audit["initial_cash"] = initial_cash
 
         loop = asyncio.get_event_loop()
 
@@ -126,7 +243,8 @@ async def _run_backtest_task(task_id: str, params: dict):
         task["status"] = "done"
         task["progress"] = 100
         task["stage"] = "完成"
-        task["result"] = {
+
+        result_data = {
             "metrics": {
                 "annual_return": summary.get("annual_return", 0),
                 "annual_volatility": summary.get("annual_volatility", 0),
@@ -136,29 +254,85 @@ async def _run_backtest_task(task_id: str, params: dict):
                 "total_return": summary.get("total_return", 0),
                 "annual_turnover": summary.get("annual_turnover", 0),
                 "total_fees": summary.get("total_fees", 0),
+                "fees_per_year_pct": summary.get("fees_per_year_pct", 0),
                 "trades": summary.get("trades", 0),
                 "days": summary.get("days", 0),
+                "rejected_orders": summary.get("rejected_orders", 0),
+                "dividends": summary.get("dividends", 0),
+                "final_equity": summary.get("final_equity", initial_cash),
             },
             "nav": [{"date": str(d.date()), "value": v} for d, v in nav.items()],
             "params": strategy_params,
             "start": str(start.date()),
             "end": str(end.date()),
             "initial_cash": initial_cash,
-            "final_equity": summary.get("final_equity", initial_cash),
         }
+
+        task["result"] = result_data
+        audit["completed_at"] = datetime.now().isoformat(timespec="seconds")
+        audit["status"] = "done"
+
+        # 持久化到磁盘
+        record = {"audit": audit, "result": result_data, "status": "done"}
+        _save_backtest_record(task_id, record)
+
     except Exception as e:
         progress_event["done"] = True
         task["status"] = "error"
         task["stage"] = f"失败：{type(e).__name__}"
         task["result"] = {"error": str(e)}
+        audit["completed_at"] = datetime.now().isoformat(timespec="seconds")
+        audit["status"] = "error"
+        audit["error"] = str(e)
+        record = {"audit": audit, "result": {"error": str(e)}, "status": "error"}
+        _save_backtest_record(task_id, record)
+
+
+# ===== 历史回测查询 =====
+
+@router.get("/backtests")
+async def list_backtests(limit: int = 50):
+    """列出历史回测记录（从磁盘加载）。"""
+    records = _list_backtest_records()
+    # 只返回摘要，不返回完整 nav
+    summaries = []
+    for r in records[:limit]:
+        audit = r.get("audit", {})
+        result = r.get("result", {})
+        metrics = result.get("metrics", {})
+        summaries.append({
+            "task_id": audit.get("task_id"),
+            "time": audit.get("completed_at", audit.get("started_at", "")),
+            "status": r.get("status", "unknown"),
+            "start": audit.get("start", ""),
+            "end": audit.get("end", ""),
+            "params": audit.get("strategy", {}),
+            "metrics": {
+                "annual_return": metrics.get("annual_return", 0),
+                "sharpe": metrics.get("sharpe", 0),
+                "max_drawdown": metrics.get("max_drawdown", 0),
+                "final_equity": metrics.get("final_equity", 0),
+                "trades": metrics.get("trades", 0),
+            },
+            "code_version": audit.get("code_version", ""),
+        })
+    return {"backtests": summaries, "count": len(summaries)}
+
+
+@router.get("/backtests/{task_id}")
+async def get_backtest_detail(task_id: str):
+    """获取单次回测的完整记录（含审计链）。"""
+    record = _load_backtest_record(task_id)
+    if not record:
+        return {"error": "回测记录不存在"}
+    return record
 
 
 @router.get("/trials")
 async def list_trials():
-    """试验日志。"""
+    """试验日志（research protocol 的 trials.jsonl）。"""
     try:
         from quant.research.protocol import read_trials
-
         trials = read_trials()
         trials.reverse()
         return {"trials": trials, "count": len(trials)}
@@ -171,7 +345,6 @@ async def get_protocol():
     """研究规程。"""
     try:
         from quant.research.protocol import load_protocol
-
         protocol = load_protocol()
         return {
             "periods": {

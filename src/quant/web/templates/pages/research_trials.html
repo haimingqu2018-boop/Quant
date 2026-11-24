@@ -13,58 +13,195 @@
 {% block content %}
 <div class="page-header">
   <h1>试验日志</h1>
-  <p class="subtitle">全部试验记录，每次回测自动记录</p>
+  <p class="subtitle">全部回测记录，含完整审计链（参数、数据版本、代码版本）</p>
 </div>
 
 <div id="trials-container">
-  <div class="card"><p class="text-muted">加载中...</p></div>
+  <div class="card"><p class="text-muted" style="font-size:var(--t-14)">加载中...</p></div>
 </div>
 
+<!-- 详情抽屉 -->
+<dialog id="detail-dialog" style="border:none;border-radius:var(--r-card);padding:0;max-width:640px;width:90vw;max-height:80vh;overflow:auto;">
+  <div id="detail-content" style="padding:var(--s-24);"></div>
+</dialog>
+
+<style>
+.clickable-row { cursor: pointer; }
+.clickable-row:hover td { background: var(--paper); }
+</style>
+
 <script>
-fetch('/api/research/trials')
-  .then(r => r.json())
-  .then(data => {
-    const container = document.getElementById('trials-container');
-    if (!data.trials || data.trials.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state">
-          <p>还没有运行过回测。</p>
-          <p>点击"运行回测"开始第一次试验。</p>
-          <a href="/research/backtest" class="btn btn-primary">运行回测</a>
-        </div>`;
-      return;
-    }
+Promise.all([
+  fetch('/api/research/backtests').then(r => r.json()),
+  fetch('/api/research/trials').then(r => r.json()),
+]).then(([webData, trialData]) => {
+  const container = document.getElementById('trials-container');
+
+  // 合并两类记录
+  const webItems = (webData.backtests || []).map(b => ({
+    type: 'web',
+    time: b.time,
+    label: 'Web回测',
+    start: b.start,
+    end: b.end,
+    metrics: b.metrics,
+    params: b.params,
+    code: b.code_version,
+    task_id: b.task_id,
+    status: b.status,
+  }));
+  const trialItems = (trialData.trials || []).map(t => ({
+    type: 'trial',
+    time: t.time,
+    label: t.label || '-',
+    start: t.start,
+    end: t.end,
+    metrics: t.metrics || {},
+    params: t.params || {},
+    code: t.code || '',
+    holdout: t.holdout,
+  }));
+
+  const all = [...webItems, ...trialItems].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+
+  if (all.length === 0) {
     container.innerHTML = `
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>时间</th>
-              <th>标签</th>
-              <th>时段</th>
-              <th>年化收益</th>
-              <th>夏普</th>
-              <th>最大回撤</th>
-              <th>封存期</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${data.trials.map(t => {
-              const m = t.metrics || {};
-              return `
-              <tr>
-                <td>${(t.time || '').slice(0, 16)}</td>
-                <td>${t.label || '-'}</td>
-                <td>${t.start || '-'} ~ ${t.end || '-'}</td>
-                <td style="font-variant-numeric: tabular-nums;">${m.annual_return != null ? (m.annual_return * 100).toFixed(2) + '%' : '-'}</td>
-                <td style="font-variant-numeric: tabular-nums;">${m.sharpe != null ? m.sharpe.toFixed(2) : '-'}</td>
-                <td style="font-variant-numeric: tabular-nums;">${m.max_drawdown != null ? (m.max_drawdown * 100).toFixed(2) + '%' : '-'}</td>
-                <td>${t.holdout ? '<span class="badge badge-warn">是</span>' : '<span class="badge badge-good">否</span>'}</td>
-              </tr>`;
-            }).join('')}
-          </tbody>
-        </table>
+      <div class="empty-state">
+        <p>还没有运行过回测。</p>
+        <p>点击"运行回测"开始第一次试验。</p>
+        <a href="/research/backtest" class="btn btn-primary">运行回测</a>
       </div>`;
-  });
+    return;
+  }
+
+  container.innerHTML = `
+    <p class="text-muted" style="font-size:var(--t-12);margin-bottom:var(--s-12);">
+      共 ${all.length} 条记录（${webItems.length} 次 Web 回测 + ${trialItems.length} 次协议试验）。点击行查看完整审计链。
+    </p>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>来源</th>
+            <th>时段</th>
+            <th>年化收益</th>
+            <th>夏普</th>
+            <th>最大回撤</th>
+            <th>代码版本</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${all.map((t, i) => `
+          <tr class="clickable-row" onclick="showDetail(${i})" data-idx="${i}">
+            <td>${(t.time || '').slice(0, 16)}</td>
+            <td><span class="badge ${t.type === 'web' ? 'badge-info' : 'badge-good'}">${t.type === 'web' ? 'Web' : '协议'}</span></td>
+            <td>${t.start || '-'} ~ ${t.end || '-'}</td>
+            <td style="font-variant-numeric:tabular-nums;color:${(t.metrics.annual_return||0) >= 0 ? 'var(--good)' : 'var(--bad)'}">${t.metrics.annual_return != null ? (t.metrics.annual_return * 100).toFixed(2) + '%' : '-'}</td>
+            <td style="font-variant-numeric:tabular-nums">${t.metrics.sharpe != null ? t.metrics.sharpe.toFixed(2) : '-'}</td>
+            <td style="font-variant-numeric:tabular-nums;color:var(--bad)">${t.metrics.max_drawdown != null ? (t.metrics.max_drawdown * 100).toFixed(2) + '%' : '-'}</td>
+            <td style="font-size:var(--t-12);color:var(--ink-3)">${t.code || '-'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  // 保存数据供详情使用
+  window.__allTrials = all;
+});
+
+function showDetail(idx) {
+  const t = window.__allTrials[idx];
+  if (!t) return;
+
+  const dialog = document.getElementById('detail-dialog');
+  const content = document.getElementById('detail-content');
+
+  if (t.type === 'web') {
+    // Web 回测：从服务器加载完整审计链
+    fetch('/api/research/backtests/' + t.task_id)
+      .then(r => r.json())
+      .then(record => {
+        const a = record.audit || {};
+        const r = record.result || {};
+        const m = r.metrics || {};
+        content.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s-16)">
+            <h3 style="font-size:var(--t-18)">回测详情 · ${t.task_id}</h3>
+            <button onclick="document.getElementById('detail-dialog').close()" class="btn btn-secondary btn-sm">关闭</button>
+          </div>
+
+          <div style="margin-bottom:var(--s-16)">
+            <div class="text-muted" style="font-size:var(--t-12);margin-bottom:var(--s-4)">审计链</div>
+            <div style="font-size:var(--t-14)">
+              <div>代码版本：<code>${a.code_version || '-'}</code></div>
+              <div>数据版本：${Object.entries(a.data_version || {}).map(([k,v]) => `${k}: ${v.slice(0,10)}`).join('、') || '-'}</div>
+              <div>开始时间：${a.started_at || '-'}</div>
+              <div>完成时间：${a.completed_at || '-'}</div>
+              <div>状态：<span class="badge ${a.status === 'done' ? 'badge-good' : 'badge-bad'}">${a.status || '-'}</span></div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:var(--s-16)">
+            <div class="text-muted" style="font-size:var(--t-12);margin-bottom:var(--s-4)">策略参数</div>
+            <div style="font-size:var(--t-14)">${Object.entries(a.strategy || {}).map(([k,v]) => `${k}: ${v}`).join(' · ')}</div>
+          </div>
+
+          <div style="margin-bottom:var(--s-16)">
+            <div class="text-muted" style="font-size:var(--t-12);margin-bottom:var(--s-4)">费率配置</div>
+            <div style="font-size:var(--t-14)">
+              滑点：${((a.costs?.slippage_rate || 0) * 100).toFixed(2)}%
+              ${Object.entries(a.costs?.fees || {}).map(([k,v]) => ` · ${k}: 佣金${(v.commission_rate*100).toFixed(2)}% 最低${v.commission_min}元`).join('')}
+            </div>
+          </div>
+
+          <div style="margin-bottom:var(--s-16)">
+            <div class="text-muted" style="font-size:var(--t-12);margin-bottom:var(--s-4)">回测结果</div>
+            <div class="grid-3" style="font-size:var(--t-14)">
+              <div>年化收益：<strong>${(m.annual_return*100).toFixed(2)}%</strong></div>
+              <div>夏普：<strong>${m.sharpe?.toFixed(2) || '-'}</strong></div>
+              <div>最大回撤：<strong style="color:var(--bad)">${(m.max_drawdown*100).toFixed(2)}%</strong></div>
+              <div>年化波动：${(m.annual_volatility*100).toFixed(1)}%</div>
+              <div>卡尔玛：${m.calmar?.toFixed(2) || '-'}</div>
+              <div>最终权益：${m.final_equity?.toLocaleString() || '-'}</div>
+              <div>换手率：${(m.annual_turnover*100).toFixed(0)}%</div>
+              <div>费用占比：${(m.fees_per_year_pct*100).toFixed(2)}%</div>
+              <div>成交笔数：${m.trades || 0}</div>
+            </div>
+          </div>
+
+          ${a.error ? `<div class="alert-banner alert-bad"><strong>错误</strong>${a.error}</div>` : ''}
+        `;
+      });
+  } else {
+    // 协议试验
+    const m = t.metrics || {};
+    content.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s-16)">
+        <h3 style="font-size:var(--t-18)">协议试验 · ${t.label || '-'}</h3>
+        <button onclick="document.getElementById('detail-dialog').close()" class="btn btn-secondary btn-sm">关闭</button>
+      </div>
+      <div style="font-size:var(--t-14)">
+        <div>代码版本：<code>${t.code || '-'}</code></div>
+        <div>时段：${t.start || '-'} ~ ${t.end || '-'}</div>
+        <div>封存期：${t.holdout ? '是' : '否'}</div>
+        <div style="margin-top:var(--s-12)">参数：${Object.entries(t.params || {}).map(([k,v]) => `${k}: ${v}`).join(' · ')}</div>
+        <div style="margin-top:var(--s-12)">
+          年化收益：${m.annual_return != null ? (m.annual_return*100).toFixed(2)+'%' : '-'} ·
+          夏普：${m.sharpe?.toFixed(2) || '-'} ·
+          最大回撤：${m.max_drawdown != null ? (m.max_drawdown*100).toFixed(2)+'%' : '-'}
+        </div>
+      </div>
+    `;
+  }
+
+  dialog.showModal();
+}
+
+// 点击遮罩关闭
+document.getElementById('detail-dialog').addEventListener('click', function(e) {
+  if (e.target === this) this.close();
+});
 </script>
 {% endblock %}

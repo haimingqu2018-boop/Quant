@@ -49,8 +49,20 @@ class TestResearchAPI:
         response = client.get("/api/research/protocol")
         assert response.status_code == 200
         data = response.json()
-        # 可能成功也可能没有配置文件
         assert "periods" in data or "error" in data
+
+    def test_list_backtests(self, client):
+        response = client.get("/api/research/backtests")
+        assert response.status_code == 200
+        data = response.json()
+        assert "backtests" in data
+        assert "count" in data
+
+    def test_backtest_not_found(self, client):
+        response = client.get("/api/research/backtests/nonexistent")
+        assert response.status_code == 200
+        data = response.json()
+        assert "error" in data
 
 
 # ===== 账户 API =====

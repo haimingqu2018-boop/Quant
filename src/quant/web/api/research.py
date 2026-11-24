@@ -61,6 +61,21 @@ async def stream_backtest_progress(task_id: str):
 async def _run_backtest_task(task_id: str, params: dict):
     """后台执行回测。"""
     task = _backtest_tasks[task_id]
+    progress_event = {"done": False}
+
+    import threading
+
+    def _heartbeat():
+        p = 30
+        while not progress_event["done"]:
+            p = min(p + 2, 85)
+            task["progress"] = p
+            task["stage"] = f"运行回测中… {p}%"
+            import time
+            time.sleep(2)
+
+    heartbeat = threading.Thread(target=_heartbeat, daemon=True)
+
     try:
         from quant.backtest.runner import run_backtest
         from quant.config import load_universe, load_costs
@@ -98,8 +113,9 @@ async def _run_backtest_task(task_id: str, params: dict):
             market = MarketData.load(universe, until=end)
             return run_backtest(market, universe, costs, strategy, start, end, initial_cash)
 
-        task["progress"] = 50
+        heartbeat.start()
         result = await loop.run_in_executor(None, _run)
+        progress_event["done"] = True
 
         task["stage"] = "计算指标"
         task["progress"] = 90
@@ -131,6 +147,7 @@ async def _run_backtest_task(task_id: str, params: dict):
             "final_equity": summary.get("final_equity", initial_cash),
         }
     except Exception as e:
+        progress_event["done"] = True
         task["status"] = "error"
         task["stage"] = f"失败：{type(e).__name__}"
         task["result"] = {"error": str(e)}

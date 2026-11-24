@@ -90,6 +90,22 @@ async def stream_update_progress(task_id: str):
 async def _run_update(task_id: str):
     """后台执行数据更新。"""
     task = _update_tasks[task_id]
+    progress_event = {"done": False}
+
+    # 心跳线程：在 update_all 运行期间缓慢推进进度，让用户看到"还活着"
+    import threading
+
+    def _heartbeat():
+        p = 10
+        while not progress_event["done"]:
+            p = min(p + 1, 85)
+            task["progress"] = p
+            task["stage"] = f"获取数据中… {p}%"
+            import time
+            time.sleep(3)
+
+    heartbeat = threading.Thread(target=_heartbeat, daemon=True)
+
     try:
         from quant.config import load_universe
         from quant.data.update import update_all
@@ -98,12 +114,14 @@ async def _run_update(task_id: str):
         task["progress"] = 5
         universe = load_universe()
 
-        task["stage"] = "获取数据中"
+        task["stage"] = "获取数据中…"
         task["progress"] = 10
 
         # 在线程池中运行（避免阻塞事件循环）
         loop = asyncio.get_event_loop()
+        heartbeat.start()
         report = await loop.run_in_executor(None, update_all, universe, True, True)
+        progress_event["done"] = True
 
         task["stage"] = "清洗数据"
         task["progress"] = 90
@@ -128,6 +146,7 @@ async def _run_update(task_id: str):
             "revisions": report.revisions,
         }
     except Exception as e:
+        progress_event["done"] = True
         task["status"] = "error"
         task["stage"] = f"失败：{type(e).__name__}"
         task["result"] = {"error": str(e)}

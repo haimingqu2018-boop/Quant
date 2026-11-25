@@ -360,10 +360,24 @@ async def list_trials():
 
 @router.get("/protocol")
 async def get_protocol(path: str | None = None):
-    """研究规程。支持 ?path= 查询参数指定规程文件路径。"""
+    """研究规程。支持 ?path= 查询参数指定规程文件名（如 research_stock.toml）。"""
     try:
+        from quant import paths as qpaths
         from quant.research.protocol import load_protocol
-        protocol = load_protocol(Path(path) if path else None)
+
+        # 安全校验：只允许 config/ 目录下的已知规程文件
+        if path:
+            # 只取文件名，忽略目录部分，防止路径穿越
+            safe_name = Path(path).name
+            protocol_path = qpaths.config_dir() / safe_name
+            # 验证最终路径确实在 config 目录内
+            if not protocol_path.resolve().is_relative_to(qpaths.config_dir().resolve()):
+                return {"error": "规程路径必须在 config/ 目录内"}
+            if not protocol_path.exists():
+                return {"error": f"规程文件不存在：{safe_name}"}
+        else:
+            protocol_path = None  # 使用默认规程
+        protocol = load_protocol(protocol_path)
         return {
             "periods": {
                 name: {"start": str(s.date()), "end": str(e.date())}

@@ -10,11 +10,35 @@
 {% endblock %}
 
 {% block content %}
+<style>
+.kind-tab {
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-6);
+  padding: var(--s-4) var(--s-12);
+  cursor: pointer;
+  font-size: var(--t-14);
+  transition: all 0.15s;
+}
+.kind-tab:hover { background: var(--surface-3); }
+.kind-tab.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+</style>
 <div class="page-header">
   <div>
     <h1>证券管理</h1>
     <p class="subtitle">管理标的池：添加/删除股票、ETF、可转债、指数</p>
   </div>
+</div>
+
+<!-- 品种切换 -->
+<div style="display:flex;gap:var(--s-4);margin-bottom:var(--s-16);">
+  <button class="btn btn-sm kind-tab active" data-kind="stock" onclick="switchKind('stock')">股票</button>
+  <button class="btn btn-sm kind-tab" data-kind="etf" onclick="switchKind('etf')">ETF</button>
 </div>
 
 <!-- 添加证券 -->
@@ -98,10 +122,21 @@
 </div>
 
 <script>
+// 当前品种
+let currentKind = 'stock';
+
+// 切换品种
+function switchKind(kind) {
+  currentKind = kind;
+  document.querySelectorAll('.kind-tab').forEach(tab => {
+    tab.classList.toggle('active', tab.dataset.kind === kind);
+  });
+  loadSecurities();
+}
+
 // 加载证券列表
-function loadSecurities(kind) {
-  const url = kind ? `/api/securities?kind=${kind}` : '/api/securities';
-  fetch(url)
+function loadSecurities() {
+  fetch(`/api/securities?kind=${currentKind}`)
     .then(r => r.json())
     .then(data => {
       const container = document.getElementById('securities-list');
@@ -157,7 +192,7 @@ document.getElementById('add-form').addEventListener('submit', function(e) {
   const form = new FormData(this);
   const msg = document.getElementById('add-message');
 
-  fetch('/api/securities', {method: 'POST', body: form})
+  fetch(`/api/securities?kind=${currentKind}`, {method: 'POST', body: form})
     .then(r => r.json())
     .then(data => {
       if (data.error) {
@@ -165,7 +200,7 @@ document.getElementById('add-form').addEventListener('submit', function(e) {
       } else {
         msg.innerHTML = `<div class="alert-banner alert-good">已添加 ${data.symbol}（${data.name}）</div>`;
         this.reset();
-        loadSecurities('stock');
+        loadSecurities();
       }
     })
     .catch(err => {
@@ -187,7 +222,7 @@ document.getElementById('import-form').addEventListener('submit', function(e) {
   form.append('file', file);
   const msg = document.getElementById('import-message');
 
-  fetch('/api/securities/batch', {method: 'POST', body: form})
+  fetch(`/api/securities/batch?kind=${currentKind}`, {method: 'POST', body: form})
     .then(r => r.json())
     .then(data => {
       if (data.error) {
@@ -195,7 +230,7 @@ document.getElementById('import-form').addEventListener('submit', function(e) {
       } else {
         msg.innerHTML = `<div class="alert-banner alert-good">导入完成：${data.added_count} 添加，${data.skipped_count} 跳过</div>`;
         fileInput.value = '';
-        loadSecurities('stock');
+        loadSecurities();
       }
     })
     .catch(err => {
@@ -212,7 +247,7 @@ document.getElementById('index-import-form').addEventListener('submit', function
   const btn = this.querySelector('button[type="submit"]');
 
   if (data.mode === 'replace') {
-    fetch('/api/securities')
+    fetch(`/api/securities?kind=${currentKind}`)
       .then(r => r.json())
       .then(current => {
         const count = current.count || 0;
@@ -254,7 +289,7 @@ function executeIndexImport(data, btn, msg) {
   fetch('/api/securities/import-index', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(data)
+    body: JSON.stringify({...data, kind: currentKind})
   })
     .then(r => r.json())
     .then(result => {
@@ -274,7 +309,7 @@ function executeIndexImport(data, btn, msg) {
           detail = `${added} 只股票已添加到标的池${skippedMsg}`;
         }
         msg.innerHTML = `<div class="alert-banner alert-good">导入成功：${detail}</div>`;
-        loadSecurities('stock');
+        loadSecurities();
       }
     })
     .catch(err => {
@@ -294,7 +329,7 @@ function deleteSecurity(symbol, btn) {
     btn.classList.remove('btn-danger');
     btn.classList.add('btn-text--danger');
 
-    fetch(`/api/securities/${symbol}`, {method: 'DELETE'})
+    fetch(`/api/securities/${symbol}?kind=${currentKind}`, {method: 'DELETE'})
       .then(r => r.json())
       .then(data => {
         if (data.error) {
@@ -311,7 +346,7 @@ function deleteSecurity(symbol, btn) {
           msgCell.appendChild(errSpan);
           setTimeout(() => errSpan.remove(), 3000);
         } else {
-          loadSecurities('stock');
+          loadSecurities();
         }
       });
     return;
@@ -338,7 +373,7 @@ function refreshName(symbol, btn) {
   btn.disabled = true;
   btn.textContent = '刷新中...';
 
-  fetch(`/api/securities/update-name/${symbol}`, {method: 'POST'})
+  fetch(`/api/securities/update-name/${symbol}?kind=${currentKind}`, {method: 'POST'})
     .then(r => r.json())
     .then(data => {
       if (data.error) {
@@ -370,7 +405,7 @@ function refreshName(symbol, btn) {
         msgCell.appendChild(okSpan);
         setTimeout(() => {
           okSpan.remove();
-          loadSecurities('stock');
+          loadSecurities();
         }, 1000);
       }
     })
@@ -396,6 +431,6 @@ function refreshName(symbol, btn) {
 document.getElementById('index-date').valueAsDate = new Date();
 
 // 初始加载（默认显示股票标的池）
-loadSecurities('stock');
+loadSecurities();
 </script>
 {% endblock %}

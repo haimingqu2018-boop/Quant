@@ -295,12 +295,13 @@ _INDEX_QUERY_MAP = {
 
 @router.post("/import-index")
 async def import_from_index(request: Request):
-    """从指数成分导入标的池，写入 universe_stock.toml。
+    """从指数成分导入标的池。
 
     Body:
         index_code: 指数代码，如 000300.SH（沪深300）、000905.SH（中证500）
         date: 查询日期，如 2024-01-02
-        mode: append（追加）或 replace（覆盖现有 stock 段，保留 benchmark 等其他配置）
+        mode: append（追加）或 replace（覆盖现有标的段，保留 benchmark 等其他配置）
+        kind: 标的池类型，stock 或 etf，默认 stock
     """
     from quant.data.sources import bao
     from quant.data.symbols import Symbol
@@ -313,6 +314,7 @@ async def import_from_index(request: Request):
     index_code = (body.get("index_code") or "").strip()
     query_date = (body.get("date") or "").strip()
     mode = (body.get("mode") or "append").strip()
+    kind = (body.get("kind") or "stock").strip()
 
     if not index_code or not query_date:
         return JSONResponse(
@@ -374,23 +376,24 @@ async def import_from_index(request: Request):
         except Exception:
             skipped.append(bs_code)
 
-    # 写入 universe_stock.toml
-    added = _write_imported_stocks(imported, index_name, mode)
+    # 写入标的池配置
+    added = _write_imported_stocks(imported, index_name, mode, kind)
 
     return {
         "imported": imported,
         "skipped": skipped,
         "count": len(imported),
         "added_count": added,
-        "message": f"已导入 {added} 只股票到 universe_stock.toml",
+        "message": f"已导入 {added} 只股票到标的池",
     }
 
 
-def _write_imported_stocks(imported: list[dict], index_name: str, mode: str) -> int:
-    """将导入的股票写入 universe_stock.toml，返回实际新增条数。"""
+def _write_imported_stocks(imported: list[dict], index_name: str, mode: str, kind: str = "stock") -> int:
+    """将导入的股票写入标的池配置，返回实际新增条数。"""
     import tomli_w
 
-    universe_path = _universe_path("stock")
+    universe_path = _universe_path(kind)
+    sec_key = _universe_key(kind)
 
     # 读取现有配置
     if universe_path.exists():
@@ -399,20 +402,20 @@ def _write_imported_stocks(imported: list[dict], index_name: str, mode: str) -> 
     else:
         config = {"benchmark": {"symbol": "000300.SH", "kind": "index"}}
 
-    if "stock" not in config:
-        config["stock"] = []
+    if sec_key not in config:
+        config[sec_key] = []
 
     if mode == "replace":
-        config["stock"] = []
+        config[sec_key] = []
 
-    existing_symbols = {item["symbol"] for item in config["stock"]}
+    existing_symbols = {item["symbol"] for item in config[sec_key]}
     added = 0
 
     for item in imported:
         symbol = item["symbol"]
         if symbol in existing_symbols:
             continue
-        config["stock"].append({
+        config[sec_key].append({
             "symbol": symbol,
             "name": item.get("name", ""),
             "kind": "stock",

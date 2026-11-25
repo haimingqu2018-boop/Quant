@@ -1,38 +1,38 @@
 @echo off
-REM 检查量化 Web 服务状态
+REM Check quant web server status
 REM Usage: scripts\server-status.bat [port]
 
 setlocal
 set PORT=%1
 if "%PORT%"=="" set PORT=8000
 
-echo === 量化 Web 服务状态 ===
+echo === Quant Web Server Status ===
 echo.
 
-REM 检查端口是否监听
-for /f "tokens=5" %%a in ('netstat -ano ^| findstr :%PORT% ^| findstr LISTENING') do (
-    set PID=%%a
-    goto :found
+REM Check if port is listening
+set PID=
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr :%PORT% ^| findstr LISTENING') do set PID=%%a
+
+if "%PID%"=="" (
+    echo Status: NOT RUNNING
+    echo Port %PORT% has no listener
+    exit /b 1
 )
-echo 状态: X 未运行
-echo 端口: %PORT% 无监听
-exit /b 1
 
-:found
-echo 状态: [OK] 运行中
-echo 端口: %PORT%
-echo PID:  %PID%
+echo Status: RUNNING
+echo Port:   %PORT%
+echo PID:    %PID%
 
-REM 检查 HTTP 响应
+REM Check HTTP response
 echo.
 for /f %%a in ('curl -s -o nul -w "%%{http_code}" http://127.0.0.1:%PORT%/') do set HTTP=%%a
 if "%HTTP%"=="200" (
-    echo HTTP: [OK] 正常响应 (%HTTP%^)
-    echo 地址: http://127.0.0.1:%PORT%
+    echo HTTP:   OK - %HTTP%
+    echo URL:    http://127.0.0.1:%PORT%
 ) else (
-    echo HTTP: [!!] 异常 (%HTTP%^)
+    echo HTTP:   ERROR - %HTTP%
 )
 
 echo.
-echo 停止服务: scripts\server-stop.bat
+echo Stop server: scripts\server-stop.bat
 endlocal

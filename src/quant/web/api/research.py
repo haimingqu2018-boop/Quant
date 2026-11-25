@@ -190,7 +190,10 @@ async def _run_backtest_task(task_id: str, params: dict):
 
         # 根据 universe 类型加载对应的标的池
         if universe_type == "stock":
-            universe = load_universe(paths.config_dir() / "universe_stock.toml")
+            universe_path = paths.config_dir() / "universe_stock.toml"
+            if not universe_path.exists():
+                raise ValueError("标的池配置文件不存在：universe_stock.toml")
+            universe = load_universe(universe_path)
         else:
             universe = load_universe()
         costs = load_costs()

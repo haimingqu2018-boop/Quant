@@ -201,19 +201,32 @@ async def batch_import(
         existing = {s.get("symbol") for s in data.get(sec_key, [])}
         added = []
         skipped = []
+        invalid = []
+
+        VALID_KINDS = {"stock", "fund", "cbond", "index", "etf"}
 
         for _, row in df.iterrows():
-            symbol = row["symbol"].strip()
+            symbol = str(row["symbol"]).strip()
             if not symbol:
                 continue
+
+            # 输入校验：symbol 长度和格式
+            if len(symbol) > 20:
+                invalid.append(f"{symbol}（过长）")
+                continue
+
+            # 输入校验：kind 值合法性
+            sec_kind = str(row.get("kind", "stock") or "stock").strip().lower()
+            if sec_kind not in VALID_KINDS:
+                invalid.append(f"{symbol}（无效 kind: {sec_kind}）")
+                sec_kind = "stock"  # 回退默认值
 
             if symbol in existing:
                 skipped.append(symbol)
                 continue
 
-            sec_kind = row.get("kind", "stock") or "stock"
-            asset_class = row.get("asset_class", "") or ""
-            t0 = row.get("t0", "false").lower() in ("true", "1", "yes")
+            asset_class = str(row.get("asset_class", "") or "").strip()
+            t0 = str(row.get("t0", "false")).lower() in ("true", "1", "yes")
 
             new_sec = {
                 "symbol": symbol,
@@ -227,14 +240,16 @@ async def batch_import(
             existing.add(symbol)
 
         _write_universe(data, kind)
-        logger.info(f"批量导入：{len(added)} 添加，{len(skipped)} 跳过")
+        logger.info(f"批量导入：{len(added)} 添加，{len(skipped)} 跳过，{len(invalid)} 无效")
 
         return {
             "status": "ok",
             "added": added,
             "skipped": skipped,
+            "invalid": invalid,
             "added_count": len(added),
             "skipped_count": len(skipped),
+            "invalid_count": len(invalid),
         }
     except Exception as e:
         logger.error(f"批量导入失败：{e}")

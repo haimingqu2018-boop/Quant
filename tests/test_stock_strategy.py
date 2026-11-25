@@ -307,6 +307,34 @@ def test_stock_rotation_summary():
     assert "3" in s
 
 
+def test_stock_rotation_empty_symbols():
+    """空标的池时返回空权重。"""
+    market, days = _trend_market()
+    strategy = StockRotation([], lookback=20, top_k=3)
+    view = market.view(days[-1])
+    weights = strategy.target_weights(view, [])
+    assert weights == {}
+
+
+def test_stock_rotation_top_k_exceeds_universe():
+    """top_k 大于标的池大小时持有全部可用股票。"""
+    market, days = _trend_market()
+    strategy = StockRotation(["S01", "S02"], lookback=20, top_k=10)
+    view = market.view(days[-1])
+    weights = strategy.target_weights(view, [])
+    assert len(weights) <= 2  # 不能超过可用股票数
+    assert all(w > 0 for w in weights.values())
+
+
+def test_stock_rotation_single_symbol():
+    """单只股票时全部权重给它。"""
+    market, days = _trend_market()
+    strategy = StockRotation(["S01"], lookback=20, top_k=1)
+    view = market.view(days[-1])
+    weights = strategy.target_weights(view, [])
+    assert weights == {"S01": 1.0}
+
+
 # ---------------------------------------------------------------- 集成测试
 
 

@@ -37,6 +37,11 @@ min_sharpe_ratio_vs_design = 0.5
 # 4. 不论结果如何，这段数据以后不能再用来检验任何新想法。
 rule = "same_three_as_validation"
 
+[strategy]
+# 调仓频率：可选 daily, weekly, biweekly, monthly, quarterly, every:N, weekly:N, monthly:N
+# 具体含义见 src/quant/strategy/schedule.py 的 FORMS
+frequency = "weekly"
+
 [defaults]
 initial_cash = 20000
 

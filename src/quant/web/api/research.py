@@ -390,6 +390,7 @@ async def get_protocol(path: str | None = None):
             "grid": protocol.grid,
             "min_sharpe_ratio_vs_design": protocol.min_sharpe_ratio_vs_design,
             "initial_cash": protocol.initial_cash,
+            "frequency": protocol.frequency,
         }
     except Exception as e:
         return {"error": str(e)}

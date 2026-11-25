@@ -293,6 +293,31 @@
       <form id="form-research" data-config="research">
 
         <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">策略参数 (strategy)</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label>调仓频率</label>
+              <select name="strategy.frequency">
+                <option value="daily">每个交易日</option>
+                <option value="weekly">每周最后一个交易日</option>
+                <option value="weekly:1">每周不晚于周一</option>
+                <option value="weekly:2">每周不晚于周二</option>
+                <option value="weekly:3">每周不晚于周三</option>
+                <option value="weekly:4">每周不晚于周四</option>
+                <option value="biweekly">隔周最后一个交易日</option>
+                <option value="monthly">每月最后一个交易日</option>
+                <option value="quarterly">每季度最后一个交易日</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>自定义频率</label>
+              <input type="text" name="strategy.frequency_custom" placeholder="例如: every:10, monthly:5">
+              <span class="text-muted" style="font-size:var(--t-12)">填写后覆盖上方下拉框</span>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
           <legend style="font-weight:600;padding:0 var(--s-4)">样本划分 (periods)</legend>
           <div class="grid-3">
             <div class="field"><label>设计期开始</label><input type="text" name="periods.design_start" readonly style="background:var(--paper)"></div>
@@ -343,6 +368,31 @@
     <!-- Stock sub-panel -->
     <div class="sub-tab-panel" id="subpanel-stock" style="display:none">
       <form id="form-research-stock" data-config="research_stock">
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">策略参数 (strategy)</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label>调仓频率</label>
+              <select name="strategy.frequency">
+                <option value="daily">每个交易日</option>
+                <option value="weekly">每周最后一个交易日</option>
+                <option value="weekly:1">每周不晚于周一</option>
+                <option value="weekly:2">每周不晚于周二</option>
+                <option value="weekly:3">每周不晚于周三</option>
+                <option value="weekly:4">每周不晚于周四</option>
+                <option value="biweekly">隔周最后一个交易日</option>
+                <option value="monthly">每月最后一个交易日</option>
+                <option value="quarterly">每季度最后一个交易日</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>自定义频率</label>
+              <input type="text" name="strategy.frequency_custom" placeholder="例如: every:10, monthly:5">
+              <span class="text-muted" style="font-size:var(--t-12)">填写后覆盖上方下拉框</span>
+            </div>
+          </div>
+        </fieldset>
+
         <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
           <legend style="font-weight:600;padding:0 var(--s-4)">样本划分 (periods)</legend>
           <div class="grid-3">
@@ -599,6 +649,20 @@ function populateForm(form, config) {
       return;
     }
 
+    // Special handling for strategy.frequency: if value matches a dropdown option,
+    // set the dropdown; otherwise put it in the custom input
+    if (name === 'strategy.frequency' && input.tagName === 'SELECT') {
+      const options = Array.from(input.options).map(o => o.value);
+      if (options.includes(value)) {
+        input.value = value;
+      } else {
+        // Put non-standard value in custom input
+        const customInput = form.querySelector('input[name="strategy.frequency_custom"]');
+        if (customInput) customInput.value = value;
+      }
+      return;
+    }
+
     input.value = value;
   });
 }
@@ -659,6 +723,9 @@ function collectFormData(form) {
     const name = input.name;
     if (!name) return;
 
+    // Skip the custom frequency input - it's handled specially below
+    if (name === 'strategy.frequency_custom') return;
+
     // Special handling for periods: form has periods.design_start, periods.design_end
     // but config expects periods.design = [start, end]
     if (name.startsWith('periods.') && (name.endsWith('_start') || name.endsWith('_end'))) {
@@ -681,6 +748,14 @@ function collectFormData(form) {
     // Try to parse JSON for text fields that look like arrays
     if (input.type === 'text' && value && (value.startsWith('[') || value.startsWith('{'))) {
       try { value = JSON.parse(value); } catch (e) { /* keep as string */ }
+    }
+
+    // Special handling for strategy.frequency: if custom frequency is filled, use it
+    if (name === 'strategy.frequency' && input.tagName === 'SELECT') {
+      const customInput = form.querySelector('input[name="strategy.frequency_custom"]');
+      if (customInput && customInput.value.trim()) {
+        value = customInput.value.trim();
+      }
     }
 
     setNestedValue(result, name, value);

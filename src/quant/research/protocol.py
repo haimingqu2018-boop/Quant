@@ -114,6 +114,7 @@ class Protocol:
     revisions: tuple = ()
     inference: InferenceSettings | None = None
     forward: ForwardTracking | None = None
+    frequency: str = "weekly"
 
     @property
     def holdout_start(self) -> pd.Timestamp:
@@ -174,6 +175,9 @@ def load_protocol(path: Path | None = None) -> Protocol:
     for (_, earlier_end), (later_start, _) in zip(ordered, ordered[1:], strict=False):
         if later_start <= earlier_end:
             raise ValueError("研究规程里的时段互相重叠")
+    # 解析 [strategy] 段的 frequency，默认 "weekly" 保持向后兼容
+    strategy_section = raw.get("strategy", {})
+    frequency = str(strategy_section.get("frequency", "weekly"))
     return Protocol(
         periods=periods,
         grid=raw["grid"],
@@ -182,6 +186,7 @@ def load_protocol(path: Path | None = None) -> Protocol:
         revisions=tuple(raw.get("revision", [])),
         inference=_load_inference(raw),
         forward=_load_forward(raw),
+        frequency=frequency,
     )
 
 
@@ -373,8 +378,9 @@ def benchmarks(
 
 
 def grid(protocol: Protocol) -> list[dict]:
+    """生成参数网格，注入协议配置的调仓频率。"""
     return [
-        {"lookback": lookback, "top_k": top_k}
+        {"lookback": lookback, "top_k": top_k, "frequency": protocol.frequency}
         for top_k in protocol.grid["top_k"]
         for lookback in protocol.grid["lookback"]
     ]

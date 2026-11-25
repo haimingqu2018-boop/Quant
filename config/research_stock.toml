@@ -31,6 +31,11 @@ metric = "sharpe"
 # 3. 验证期夏普比率不低于设计期的一半
 min_sharpe_ratio_vs_design = 0.5
 
+[strategy]
+# 调仓频率：可选 daily, weekly, biweekly, monthly, quarterly, every:N, weekly:N, monthly:N
+# 具体含义见 src/quant/strategy/schedule.py 的 FORMS
+frequency = "weekly"
+
 [defaults]
 initial_cash = 100000
 

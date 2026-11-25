@@ -286,3 +286,116 @@ class TestEdgeCases:
         # 不应该抛异常
         ic = factors.calculate_ic(factor, prices, period=5)
         assert isinstance(ic, pd.Series)
+
+
+class TestNeutralize:
+    """neutralize 函数的测试。"""
+
+    @pytest.fixture
+    def neutralize_data(self) -> tuple[pd.Series, pd.Series, pd.Series]:
+        """生成中性化测试数据。
+
+        构造因子值与行业和市值都相关的数据，
+        中性化后应该剔除这些相关性。
+        """
+        np.random.seed(42)
+        dates = pd.bdate_range("2024-01-01", periods=5)
+        symbols = [f"S{i}" for i in range(20)]
+        n = len(dates) * len(symbols)  # 100
+
+        # 创建 MultiIndex
+        index = pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"])
+
+        # 行业代码：分为 4 个行业 (A, B, C, D)，每只股票分配一个行业
+        # 循环分配，每 5 只股票一个行业
+        industry_codes = np.array([["A", "B", "C", "D"][i % 4] for i in range(len(symbols))])
+        # 重复到每个日期
+        industry_values = np.tile(industry_codes, len(dates))
+        industry = pd.Series(industry_values, index=index, name="industry")
+
+        # 市值（对数）：随机分配
+        log_mcap_values = np.random.randn(n) * 0.5 + 10.0
+        log_mcap = pd.Series(log_mcap_values, index=index, name="log_mcap")
+
+        # 因子值：与行业和市值都相关
+        # 行业效应：A +1, B +0.5, C -0.5, D -1
+        industry_effect = {"A": 1.0, "B": 0.5, "C": -0.5, "D": -1.0}
+        factor_industry = np.array([industry_effect[ic] for ic in industry_values])
+        # 市值效应：与 log_mcap 线性相关
+        factor_mcap = 0.3 * log_mcap_values
+        # 加上一些纯 alpha 噪声
+        factor_noise = np.random.randn(n) * 0.1
+        factor_values = factor_industry + factor_mcap + factor_noise
+
+        factor = pd.Series(factor_values, index=index, name="alpha")
+        return factor, industry, log_mcap
+
+    def test_neutralize_returns_series(self, neutralize_data: tuple) -> None:
+        """neutralize 返回 pd.Series。"""
+        factor, industry, log_mcap = neutralize_data
+        result = factors.neutralize(factor, industry, log_mcap)
+        assert isinstance(result, pd.Series)
+        assert len(result) > 0
+
+    def test_neutralize_removes_industry_correlation(
+        self, neutralize_data: tuple
+    ) -> None:
+        """中性化后与行业相关性接近 0。"""
+        factor, industry, log_mcap = neutralize_data
+        neutralized = factors.neutralize(factor, industry, log_mcap)
+
+        # 计算中性化后因子与行业哑变量的相关性
+        industry_dummies = pd.get_dummies(industry.loc[neutralized.index])
+        for col in industry_dummies.columns:
+            corr = np.corrcoef(
+                neutralized.values, industry_dummies[col].values.astype(float)
+            )[0, 1]
+            assert abs(corr) < 0.1, f"中性化后与行业 {col} 的相关性 {corr} 应该接近 0"
+
+    def test_neutralize_removes_mcap_correlation(
+        self, neutralize_data: tuple
+    ) -> None:
+        """中性化后与市值相关性接近 0。"""
+        factor, industry, log_mcap = neutralize_data
+        neutralized = factors.neutralize(factor, industry, log_mcap)
+
+        # 计算中性化后因子与 log_mcap 的相关性
+        lm = log_mcap.loc[neutralized.index]
+        corr = np.corrcoef(neutralized.values, lm.values)[0, 1]
+        assert abs(corr) < 0.1, f"中性化后与 log_mcap 的相关性 {corr} 应该接近 0"
+
+    def test_neutralize_raises_on_all_missing(self) -> None:
+        """因子值全缺失时应该抛出 ValueError。"""
+        dates = pd.bdate_range("2024-01-01", periods=3)
+        symbols = ["A", "B", "C"]
+        index = pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"])
+
+        factor = pd.Series([np.nan] * len(index), index=index)
+        industry = pd.Series(["A", "B", "C"] * 3, index=index)
+        log_mcap = pd.Series(np.random.randn(len(index)), index=index)
+
+        with pytest.raises(ValueError, match="全缺失"):
+            factors.neutralize(factor, industry, log_mcap)
+
+    def test_neutralize_handles_partial_missing(
+        self, neutralize_data: tuple
+    ) -> None:
+        """部分缺失值时 dropna 后正常回归。"""
+        factor, industry, log_mcap = neutralize_data
+        # 将前 10 个值设为 NaN
+        factor_with_nan = factor.copy()
+        factor_with_nan.iloc[:10] = np.nan
+
+        # 不应该抛异常
+        result = factors.neutralize(factor_with_nan, industry, log_mcap)
+        assert isinstance(result, pd.Series)
+        # 结果长度应该等于非缺失的样本数（考虑对齐后）
+        expected_len = factor_with_nan.notna().sum()
+        assert len(result) <= expected_len
+
+    def test_neutralize_preserves_index(self, neutralize_data: tuple) -> None:
+        """中性化后保留原始 index（剔除缺失后）。"""
+        factor, industry, log_mcap = neutralize_data
+        result = factors.neutralize(factor, industry, log_mcap)
+        # 结果的 index 应该是原始 index 的子集
+        assert result.index.isin(factor.index).all()

@@ -156,6 +156,63 @@ def calculate_icir(ic_series: pd.Series) -> float:
     return float(mean_ic / std_ic)
 
 
+def neutralize(
+    factor: pd.Series,
+    industry: pd.Series,
+    log_mcap: pd.Series,
+) -> pd.Series:
+    """行业 / 市值中性化。
+
+    对行业哑变量 + log 市值做 OLS 回归，返回残差作为中性化后的因子。
+    缺失值直接剔除（dropna），不填充。
+
+    Args:
+        factor: MultiIndex Series，index 为 (date, symbol)，values 为因子值
+        industry: MultiIndex Series，index 为 (date, symbol)，values 为行业代码
+        log_mcap: MultiIndex Series，index 为 (date, symbol)，values 为 log(市值)
+
+    Returns:
+        中性化后的因子（残差序列），保留原始 index
+
+    Raises:
+        ValueError: 因子值全缺失时
+    """
+    # 对齐三个序列的 index
+    common_idx = factor.index.intersection(industry.index).intersection(log_mcap.index)
+    y = factor.loc[common_idx].copy()
+    ind = industry.loc[common_idx]
+    lm = log_mcap.loc[common_idx]
+
+    # 剔除因子缺失的样本
+    valid_mask = y.notna() & ind.notna() & lm.notna()
+    y_clean = y[valid_mask]
+    ind_clean = ind[valid_mask]
+    lm_clean = lm[valid_mask]
+
+    if y_clean.empty:
+        raise ValueError("因子值全缺失，无法进行中性化")
+
+    # 构建行业哑变量（one-hot，每列代表一个行业）
+    industry_dummies = pd.get_dummies(ind_clean, drop_first=False)
+    # get_dummies 返回的列名可能是 str 或 int，统一转为 str
+    industry_dummies.columns = [str(c) for c in industry_dummies.columns]
+
+    # 构建回归矩阵 X = [行业哑变量, log(市值)]
+    X = np.column_stack([industry_dummies.values, lm_clean.values])
+
+    # OLS 回归：y = X * beta + epsilon
+    y_arr = y_clean.values.astype(float)
+    X_arr = X.astype(float)
+    beta, _, _, _ = np.linalg.lstsq(X_arr, y_arr, rcond=None)
+
+    # 残差 = y - X * beta
+    residuals = y_arr - X_arr @ beta
+
+    # 构建返回的 Series，保留原始 index 中有效样本的部分
+    result = pd.Series(residuals, index=y_clean.index, name=factor.name)
+    return result
+
+
 def calculate_quantile_returns(
     factor: pd.Series,
     prices: pd.DataFrame,

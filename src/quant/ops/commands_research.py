@@ -176,3 +176,137 @@ def register(app: typer.Typer) -> None:
                 "不代表没有信号日[/yellow]",
                 highlight=False,
             )
+
+    @app.command("factor-ic")
+    def factor_ic(
+        factor_name: str = typer.Argument(..., help="因子名称（目前支持示例因子 demo）"),
+        period: int = typer.Option(5, help="持有期（交易日数）"),
+        quantiles: int = typer.Option(5, help="分层数"),
+    ) -> None:
+        """计算因子的 IC / ICIR / 分层收益。
+
+        时序约束：T 日因子，T+1 到 T+N 收益（避免未来函数）。
+
+        输出落在 reports/factor_ic_<因子名>.html。
+        """
+        import pandas as pd
+
+        from quant.research import factors
+
+        # 目前只提供示例因子用于演示
+        if factor_name != "demo":
+            console.print(
+                "[red]目前只支持 demo 因子，用于演示。接入真实因子请等待后续开发。[/red]",
+                highlight=False,
+            )
+            raise typer.Exit(code=1)
+
+        # 生成示例数据
+        console.print("[dim]使用示例因子运行...[/dim]")
+        import numpy as np
+
+        np.random.seed(42)
+        dates = pd.bdate_range("2024-01-01", periods=60)
+        symbols = [f"S{i:02d}" for i in range(20)]
+
+        # 构造随机价格
+        base_prices = np.linspace(10, 100, 20)
+        returns = np.random.randn(60, 20) * 0.02
+        prices_array = base_prices * np.cumprod(1 + returns, axis=0)
+        prices = pd.DataFrame(prices_array, index=dates, columns=symbols)
+
+        # 构造示例因子（与未来收益有一定相关性）
+        factor_values = []
+        for i, _date in enumerate(dates):
+            if i + period + 1 < len(dates):
+                future_ret = prices.iloc[i + period + 1] / prices.iloc[i + 1] - 1
+                # 因子值 = 未来收益 + 噪声
+                f = future_ret.values + np.random.randn(20) * 0.05
+            else:
+                f = np.random.randn(20)
+            factor_values.append(f)
+
+        index = pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"])
+        factor = pd.Series(np.array(factor_values).flatten(), index=index)
+
+        # 计算 IC / ICIR / 分层收益
+        ic_series = factors.calculate_ic(factor, prices, period=period)
+        icir = factors.calculate_icir(ic_series)
+        quantile_returns = factors.calculate_quantile_returns(
+            factor, prices, quantiles=quantiles, period=period
+        )
+
+        # 输出结果
+        table = Table(title=f"因子检验：{factor_name}（持有期={period}，分层数={quantiles}）")
+        table.add_column("指标")
+        table.add_column("数值", justify="right")
+
+        ic_valid = ic_series.dropna()
+        rows = [
+            ("有效 IC 天数", str(len(ic_valid))),
+            ("IC 均值", f"{ic_valid.mean():.4f}" if len(ic_valid) > 0 else "N/A"),
+            ("IC 标准差", f"{ic_valid.std():.4f}" if len(ic_valid) > 0 else "N/A"),
+            ("ICIR", f"{icir:.4f}" if not pd.isna(icir) else "N/A"),
+            ("IC > 0 比例", f"{(ic_valid > 0).mean():.1%}" if len(ic_valid) > 0 else "N/A"),
+        ]
+        for name, value in rows:
+            table.add_row(name, value)
+        console.print(table)
+
+        # 分层收益
+        if len(quantile_returns) > 0:
+            qr_table = Table(title="分层平均收益")
+            qr_table.add_column("分层")
+            qr_table.add_column("平均收益", justify="right")
+            for col in quantile_returns.columns:
+                if col != "long_short":
+                    avg = quantile_returns[col].mean()
+                    qr_table.add_row(col, f"{avg:.4f}" if not pd.isna(avg) else "N/A")
+            ls_avg = quantile_returns["long_short"].mean()
+            qr_table.add_row("多空 (Top-Bottom)", f"{ls_avg:.4f}" if not pd.isna(ls_avg) else "N/A")
+            console.print(qr_table)
+
+        # 保存报告
+        from quant import paths
+
+        report_dir = paths.project_root() / "reports"
+        report_dir.mkdir(parents=True, exist_ok=True)
+        report_path = report_dir / f"factor_ic_{factor_name}.html"
+
+        html_content = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>因子检验：{factor_name}</title>
+    <style>
+        body {{ font-family: sans-serif; margin: 2em; }}
+        table {{ border-collapse: collapse; margin: 1em 0; }}
+        th, td {{ border: 1px solid #ccc; padding: 0.5em 1em; text-align: left; }}
+        th {{ background: #f0f0f0; }}
+    </style>
+</head>
+<body>
+    <h1>因子检验报告：{factor_name}</h1>
+    <p>持有期：{period} 交易日，分层数：{quantiles}</p>
+    <h2>IC 统计</h2>
+    <ul>
+        <li>有效 IC 天数：{len(ic_valid)}</li>
+        <li>IC 均值：{ic_valid.mean():.4f}</li>
+        <li>IC 标准差：{ic_valid.std():.4f}</li>
+        <li>ICIR：{icir:.4f}</li>
+        <li>IC > 0 比例：{(ic_valid > 0).mean():.1%}</li>
+    </ul>
+    <h2>分层平均收益</h2>
+    <table>
+        <tr><th>分层</th><th>平均收益</th></tr>
+"""
+        for col in quantile_returns.columns:
+            avg = quantile_returns[col].mean()
+            html_content += f"        <tr><td>{col}</td><td>{avg:.4f}</td></tr>\n"
+        html_content += """    </table>
+    <p><em>注意：这是示例因子的结果，仅供演示。真实因子检验需要接入实际因子数据。</em></p>
+</body>
+</html>
+"""
+        report_path.write_text(html_content, encoding="utf-8")
+        console.print(f"报告已保存：{report_path}", highlight=False)

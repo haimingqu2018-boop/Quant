@@ -172,16 +172,27 @@ async def _run_backtest_task(task_id: str, params: dict):
         "started_at": datetime.now().isoformat(timespec="seconds"),
     }
 
+    # 参数提取
+    universe_type = params.get("universe", "etf")
+    protocol_path_str = params.get("protocol")
+    strategy_type = params.get("strategy", "rotation")
+
+    audit["protocol_path"] = protocol_path_str
+    audit["universe_type"] = universe_type
+
     try:
         from quant.backtest.runner import run_backtest
-        from quant.config import load_universe, load_costs
+        from quant.config import load_costs, load_universe
         from quant.market import MarketData
-        from quant.strategy.etf_rotation import build
 
         task["stage"] = "加载数据"
         task["progress"] = 10
 
-        universe = load_universe()
+        # 根据 universe 类型加载对应的标的池
+        if universe_type == "stock":
+            universe = load_universe(paths.config_dir() / "universe_stock.toml")
+        else:
+            universe = load_universe()
         costs = load_costs()
 
         audit["universe"] = {
@@ -211,7 +222,14 @@ async def _run_backtest_task(task_id: str, params: dict):
             "frequency": params.get("frequency", "weekly"),
             "weighting": params.get("weighting", "equal"),
         }
-        strategy = build(universe.symbols, strategy_params)
+
+        # 动态选择策略构建函数
+        if strategy_type == "stock_rotation" or universe_type == "stock":
+            from quant.strategy.stock_rotation import build as strategy_build
+        else:
+            from quant.strategy.etf_rotation import build as strategy_build
+
+        strategy = strategy_build(universe.symbols, strategy_params)
         audit["strategy"] = strategy_params
 
         task["stage"] = "运行回测"
@@ -341,11 +359,11 @@ async def list_trials():
 
 
 @router.get("/protocol")
-async def get_protocol():
-    """研究规程。"""
+async def get_protocol(path: str | None = None):
+    """研究规程。支持 ?path= 查询参数指定规程文件路径。"""
     try:
         from quant.research.protocol import load_protocol
-        protocol = load_protocol()
+        protocol = load_protocol(Path(path) if path else None)
         return {
             "periods": {
                 name: {"start": str(s.date()), "end": str(e.date())}
@@ -358,3 +376,14 @@ async def get_protocol():
         }
     except Exception as e:
         return {"error": str(e)}
+
+
+@router.get("/universes")
+async def list_universes():
+    """返回可用的标的池列表。"""
+    return {
+        "universes": [
+            {"id": "etf", "name": "ETF"},
+            {"id": "stock", "name": "股票"},
+        ]
+    }

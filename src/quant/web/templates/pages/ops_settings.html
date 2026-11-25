@@ -17,17 +17,17 @@
 
 <div id="settings-feedback" class="alert-banner" style="display:none;margin-bottom:var(--s-16)"></div>
 
-<div class="tabs" role="tablist">
-  <button class="tab-btn active" role="tab" data-tab="costs" aria-selected="true">费率</button>
-  <button class="tab-btn" role="tab" data-tab="risk" aria-selected="false">风控</button>
-  <button class="tab-btn" role="tab" data-tab="notify" aria-selected="false">通知</button>
-  <button class="tab-btn" role="tab" data-tab="execution" aria-selected="false">执行</button>
-  <button class="tab-btn" role="tab" data-tab="research" aria-selected="false">规程</button>
-  <button class="tab-btn" role="tab" data-tab="securities" aria-selected="false">标的池</button>
+<div class="tabs" role="tablist" id="main-tablist">
+  <button class="tab-btn active" role="tab" id="tab-costs" data-tab="costs" aria-controls="panel-costs" aria-selected="true" tabindex="0">费率</button>
+  <button class="tab-btn" role="tab" id="tab-risk" data-tab="risk" aria-controls="panel-risk" aria-selected="false" tabindex="-1">风控</button>
+  <button class="tab-btn" role="tab" id="tab-notify" data-tab="notify" aria-controls="panel-notify" aria-selected="false" tabindex="-1">通知</button>
+  <button class="tab-btn" role="tab" id="tab-execution" data-tab="execution" aria-controls="panel-execution" aria-selected="false" tabindex="-1">执行</button>
+  <button class="tab-btn" role="tab" id="tab-research" data-tab="research" aria-controls="panel-research" aria-selected="false" tabindex="-1">规程</button>
+  <button class="tab-btn" role="tab" id="tab-securities" data-tab="securities" aria-controls="panel-securities" aria-selected="false" tabindex="-1">标的池</button>
 </div>
 
 <!-- ============================================================ 费率 Tab -->
-<div class="tab-panel" id="panel-costs" role="tabpanel">
+<div class="tab-panel" id="panel-costs" role="tabpanel" aria-labelledby="tab-costs">
   <div class="card">
     <div class="card-title">费率配置</div>
     <p class="text-muted" style="font-size:var(--t-13);margin-bottom:var(--s-16)">
@@ -79,7 +79,7 @@
 </div>
 
 <!-- ============================================================ 风控 Tab -->
-<div class="tab-panel" id="panel-risk" role="tabpanel" style="display:none">
+<div class="tab-panel" id="panel-risk" role="tabpanel" aria-labelledby="tab-risk" style="display:none">
   <div class="card">
     <div class="card-title">风控配置</div>
     <p class="text-muted" style="font-size:var(--t-13);margin-bottom:var(--s-16)">
@@ -132,7 +132,7 @@
 </div>
 
 <!-- ============================================================ 通知 Tab -->
-<div class="tab-panel" id="panel-notify" role="tabpanel" style="display:none">
+<div class="tab-panel" id="panel-notify" role="tabpanel" aria-labelledby="tab-notify" style="display:none">
   <div class="card">
     <div class="card-title">通知配置</div>
     <p class="text-muted" style="font-size:var(--t-13);margin-bottom:var(--s-16)">
@@ -176,7 +176,7 @@
 </div>
 
 <!-- ============================================================ 执行 Tab -->
-<div class="tab-panel" id="panel-execution" role="tabpanel" style="display:none">
+<div class="tab-panel" id="panel-execution" role="tabpanel" aria-labelledby="tab-execution" style="display:none">
   <div class="card">
     <div class="card-title">执行配置</div>
     <p class="text-muted" style="font-size:var(--t-13);margin-bottom:var(--s-16)">
@@ -248,8 +248,8 @@
         </div>
       </fieldset>
 
-      <fieldset style="border:1px solid var(--bad);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16);background:rgba(220,38,38,0.04)">
-        <legend style="font-weight:600;color:var(--bad);padding:0 var(--s-4)">QMT 真实通道 (警告)</legend>
+      <fieldset class="fieldset--danger">
+        <legend>QMT 真实通道 (警告)</legend>
         <p class="text-muted" style="font-size:var(--t-12);margin-bottom:var(--s-8)">
           使用真实通道前须确认多项先决条件，详见 config/execution.toml 注释。
         </p>
@@ -276,20 +276,20 @@
 </div>
 
 <!-- ============================================================ 规程 Tab -->
-<div class="tab-panel" id="panel-research" role="tabpanel" style="display:none">
+<div class="tab-panel" id="panel-research" role="tabpanel" aria-labelledby="tab-research" style="display:none">
   <div class="card">
     <div class="card-title">研究规程</div>
     <p class="text-muted" style="font-size:var(--t-13);margin-bottom:var(--s-16)">
       这些设定在看回测结果之前写定，之后不因为结果不好看而改。
     </p>
 
-    <div class="tabs" role="tablist" style="margin-bottom:var(--s-16)">
-      <button class="tab-btn active" role="tab" data-subtab="etf" aria-selected="true">ETF</button>
-      <button class="tab-btn" role="tab" data-subtab="stock" aria-selected="false">股票</button>
+    <div class="sub-tabs" role="tablist" style="margin-bottom:var(--s-16)">
+      <button class="sub-tab-btn active" role="tab" data-subtab="etf" aria-selected="true">ETF</button>
+      <button class="sub-tab-btn" role="tab" data-subtab="stock" aria-selected="false">股票</button>
     </div>
 
     <!-- ETF sub-panel -->
-    <div class="sub-panel" id="subpanel-etf">
+    <div class="sub-tab-panel" id="subpanel-etf">
       <form id="form-research" data-config="research">
 
         <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
@@ -341,7 +341,7 @@
     </div>
 
     <!-- Stock sub-panel -->
-    <div class="sub-panel" id="subpanel-stock" style="display:none">
+    <div class="sub-tab-panel" id="subpanel-stock" style="display:none">
       <form id="form-research-stock" data-config="research_stock">
         <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
           <legend style="font-weight:600;padding:0 var(--s-4)">样本划分 (periods)</legend>
@@ -382,7 +382,7 @@
 </div>
 
 <!-- ============================================================ 标的池 Tab -->
-<div class="tab-panel" id="panel-securities" role="tabpanel" style="display:none">
+<div class="tab-panel" id="panel-securities" role="tabpanel" aria-labelledby="tab-securities" style="display:none">
   <div class="card">
     <div class="card-title">标的池管理</div>
     <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-16)">
@@ -427,19 +427,66 @@ fieldset legend { font-size: var(--t-14); }
 .alert-banner { padding: var(--s-12); border-radius: var(--r-field); font-size: var(--t-14); }
 .alert-banner.alert-good { background: rgba(34,197,94,.08); border: 1px solid var(--good); color: var(--good); }
 .alert-banner.alert-bad { background: rgba(220,38,38,.08); border: 1px solid var(--bad); color: var(--bad); }
+
+/* Warning/danger fieldset styling */
+.fieldset--danger {
+  border: 1px solid var(--bad);
+  border-radius: var(--r-field);
+  padding: var(--s-12);
+  margin-bottom: var(--s-16);
+  background: rgba(220,38,38,0.04);
+}
+.fieldset--danger legend {
+  font-weight: 600;
+  color: var(--bad);
+  padding: 0 var(--s-4);
+}
+
+/* Sub-tabs for nested tab hierarchy */
+.sub-tabs {
+  display: flex;
+  gap: var(--s-4);
+  border-bottom: 1px solid var(--border);
+  margin-left: var(--s-8);
+  margin-right: var(--s-8);
+}
+.sub-tab-btn {
+  padding: var(--s-6) var(--s-10);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  font-size: var(--t-13);
+  color: var(--ink-2);
+  white-space: nowrap;
+  transition: color .15s, border-color .15s;
+}
+.sub-tab-btn:hover { color: var(--ink-0); }
+.sub-tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.sub-tab-panel { animation: fadeIn .2s ease; }
+
+/* Responsive grid breakpoints */
+@media (max-width: 768px) {
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+}
 </style>
 
 <script>
 // ================================================================ Tab 切换
 (function initTabs() {
-  const tabBtns = document.querySelectorAll('.tabs > .tab-btn[data-tab]');
+  const tabBtns = document.querySelectorAll('#main-tablist > .tab-btn[data-tab]');
   const panels = document.querySelectorAll('.tab-panel');
 
   tabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
-      tabBtns.forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+      tabBtns.forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); b.tabIndex = -1; });
       btn.classList.add('active');
       btn.setAttribute('aria-selected', 'true');
+      btn.tabIndex = 0;
 
       const tab = btn.dataset.tab;
       panels.forEach(p => p.style.display = 'none');
@@ -453,9 +500,37 @@ fieldset legend { font-size: var(--t-14); }
     });
   });
 
+  // Keyboard navigation for main tabs
+  const mainTablist = document.getElementById('main-tablist');
+  mainTablist.addEventListener('keydown', (e) => {
+    const tabs = Array.from(mainTablist.querySelectorAll('.tab-btn'));
+    const currentIndex = tabs.indexOf(document.activeElement);
+    if (currentIndex === -1) return;
+
+    let newIndex;
+    if (e.key === 'ArrowRight') {
+      newIndex = (currentIndex + 1) % tabs.length;
+      e.preventDefault();
+    } else if (e.key === 'ArrowLeft') {
+      newIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+      e.preventDefault();
+    } else if (e.key === 'Home') {
+      newIndex = 0;
+      e.preventDefault();
+    } else if (e.key === 'End') {
+      newIndex = tabs.length - 1;
+      e.preventDefault();
+    }
+
+    if (newIndex !== undefined) {
+      tabs[newIndex].focus();
+      tabs[newIndex].click();
+    }
+  });
+
   // Sub-tabs for research
-  const subTabBtns = document.querySelectorAll('.tabs > .tab-btn[data-subtab]');
-  const subPanels = document.querySelectorAll('.sub-panel');
+  const subTabBtns = document.querySelectorAll('.sub-tabs > .sub-tab-btn[data-subtab]');
+  const subPanels = document.querySelectorAll('.sub-tab-panel');
   subTabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       subTabBtns.forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });

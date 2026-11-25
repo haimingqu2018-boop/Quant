@@ -44,8 +44,13 @@ select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]
 
 [tool.ruff.lint.flake8-bugbear]
-# typer 的参数声明就是写在默认值里的
-extend-immutable-calls = ["typer.Option", "typer.Argument"]
+# typer/fastapi 的参数声明就是写在默认值里的
+extend-immutable-calls = [
+    "typer.Option", "typer.Argument",
+    "fastapi.Query", "fastapi.Form", "fastapi.File",
+    "fastapi.Depends", "fastapi.Header", "fastapi.Cookie",
+    "fastapi.Body", "fastapi.Path",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from quant.config import load_universe, load_costs
+from quant.config import load_costs, load_universe
 from quant.market import MarketData
 
 

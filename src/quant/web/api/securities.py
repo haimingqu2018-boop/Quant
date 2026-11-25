@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import json
 import tomllib
 from pathlib import Path
 
-from fastapi import APIRouter, UploadFile, File, Form
+from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse
 
 from quant import paths
@@ -16,38 +15,48 @@ logger = get_logger("api.securities")
 router = APIRouter(prefix="/api/securities", tags=["securities"])
 
 
-def _read_universe() -> dict:
+def _universe_path(kind: str = "etf") -> Path:
+    """返回标的池配置文件路径。"""
+    name = "universe_stock.toml" if kind == "stock" else "universe_etf.toml"
+    return paths.config_dir() / name
+
+
+def _universe_key(kind: str = "etf") -> str:
+    """返回标的池在 TOML 中的键名。"""
+    return "stock" if kind == "stock" else "etf"
+
+
+def _read_universe(kind: str = "etf") -> dict:
     """读取当前标的池配置。"""
-    config_path = paths.config_dir() / "universe_etf.toml"
+    config_path = _universe_path(kind)
     if not config_path.exists():
-        return {"benchmark": {}, "etf": []}
+        return {"benchmark": {}, _universe_key(kind): []}
     with open(config_path, "rb") as f:
         return tomllib.load(f)
 
 
-def _write_universe(data: dict) -> None:
+def _write_universe(data: dict, kind: str = "etf") -> None:
     """写入标的池配置。"""
     try:
         import tomli_w
-        config_path = paths.config_dir() / "universe_etf.toml"
+        config_path = _universe_path(kind)
         config_path.parent.mkdir(parents=True, exist_ok=True)
         with open(config_path, "wb") as f:
             tomli_w.dump(data, f)
     except ImportError:
         # 简化的 TOML 写入（当 tomli_w 不可用时）
-        _write_universe_simple(data)
+        _write_universe_simple(data, kind)
 
 
-def _write_universe_simple(data: dict) -> None:
+def _write_universe_simple(data: dict, kind: str = "etf") -> None:
     """简化的 TOML 写入（备用方案）。"""
     import tomli_w
-    config_path = paths.config_dir() / "universe_etf.toml"
+    config_path = _universe_path(kind)
     config_path.parent.mkdir(parents=True, exist_ok=True)
 
     # 使用 tomllib 读取后重新写入（保持格式）
     try:
         with open(config_path, "rb") as f:
-            import tomllib
             current = tomllib.load(f)
 
         # 合并数据
@@ -64,10 +73,11 @@ def _write_universe_simple(data: dict) -> None:
 
 
 @router.get("")
-async def list_securities():
+async def list_securities(kind: str = Query("etf")):
     """获取标的池列表。"""
     try:
-        data = _read_universe()
+        data = _read_universe(kind)
+        sec_key = _universe_key(kind)
         securities = []
 
         # benchmark
@@ -82,7 +92,7 @@ async def list_securities():
             })
 
         # other securities
-        for sec in data.get("etf", []):
+        for sec in data.get(sec_key, []):
             securities.append({
                 "symbol": sec.get("symbol", ""),
                 "name": sec.get("name", ""),
@@ -103,17 +113,19 @@ async def list_securities():
 @router.post("")
 async def add_security(
     symbol: str = Form(...),
-    kind: str = Form("stock"),
+    security_kind: str = Form("stock"),
     asset_class: str = Form(""),
     t0: bool = Form(False),
     limit_pct: float = Form(0.10),
+    kind: str = Query("etf"),
 ):
     """添加单个证券。"""
     try:
-        data = _read_universe()
+        data = _read_universe(kind)
+        sec_key = _universe_key(kind)
 
         # 检查是否已存在
-        for sec in data.get("etf", []):
+        for sec in data.get(sec_key, []):
             if sec.get("symbol") == symbol:
                 return JSONResponse(status_code=400, content={"error": f"{symbol} 已存在"})
 
@@ -134,13 +146,13 @@ async def add_security(
         new_sec = {
             "symbol": symbol,
             "name": name,
-            "kind": kind,
+            "kind": security_kind,
             "asset_class": asset_class,
             "t0": t0,
             "limit": [{"from": "1990-01-01", "pct": limit_pct}],
         }
-        data.setdefault("etf", []).append(new_sec)
-        _write_universe(data)
+        data.setdefault(sec_key, []).append(new_sec)
+        _write_universe(data, kind)
 
         logger.info(f"添加证券：{symbol} ({name})")
         return {"status": "ok", "symbol": symbol, "name": name}
@@ -150,12 +162,13 @@ async def add_security(
 
 
 @router.delete("/{symbol}")
-async def delete_security(symbol: str):
+async def delete_security(symbol: str, kind: str = Query("etf")):
     """删除证券。"""
     try:
-        data = _read_universe()
-        data["etf"] = [s for s in data.get("etf", []) if s.get("symbol") != symbol]
-        _write_universe(data)
+        data = _read_universe(kind)
+        sec_key = _universe_key(kind)
+        data[sec_key] = [s for s in data.get(sec_key, []) if s.get("symbol") != symbol]
+        _write_universe(data, kind)
         logger.info(f"删除证券：{symbol}")
         return {"status": "ok", "symbol": symbol}
     except Exception as e:
@@ -164,7 +177,10 @@ async def delete_security(symbol: str):
 
 
 @router.post("/batch")
-async def batch_import(file: UploadFile = File(...)):
+async def batch_import(
+    file: UploadFile = File(...),
+    kind: str = Query("etf"),
+):
     """批量导入证券（CSV 格式）。"""
     try:
         import pandas as pd
@@ -180,8 +196,9 @@ async def batch_import(file: UploadFile = File(...)):
                 content={"error": f"CSV 必须包含列：{required_cols}"}
             )
 
-        data = _read_universe()
-        existing = {s.get("symbol") for s in data.get("etf", [])}
+        data = _read_universe(kind)
+        sec_key = _universe_key(kind)
+        existing = {s.get("symbol") for s in data.get(sec_key, [])}
         added = []
         skipped = []
 
@@ -194,22 +211,22 @@ async def batch_import(file: UploadFile = File(...)):
                 skipped.append(symbol)
                 continue
 
-            kind = row.get("kind", "stock") or "stock"
+            sec_kind = row.get("kind", "stock") or "stock"
             asset_class = row.get("asset_class", "") or ""
             t0 = row.get("t0", "false").lower() in ("true", "1", "yes")
 
             new_sec = {
                 "symbol": symbol,
-                "kind": kind,
+                "kind": sec_kind,
                 "asset_class": asset_class,
                 "t0": t0,
                 "limit": [{"from": "1990-01-01", "pct": 0.10}],
             }
-            data.setdefault("etf", []).append(new_sec)
+            data.setdefault(sec_key, []).append(new_sec)
             added.append(symbol)
             existing.add(symbol)
 
-        _write_universe(data)
+        _write_universe(data, kind)
         logger.info(f"批量导入：{len(added)} 添加，{len(skipped)} 跳过")
 
         return {
@@ -225,7 +242,7 @@ async def batch_import(file: UploadFile = File(...)):
 
 
 @router.post("/update-name/{symbol}")
-async def update_security_name(symbol: str):
+async def update_security_name(symbol: str, kind: str = Query("etf")):
     """更新证券名称（从 BaoStock 获取）。"""
     try:
         from quant.data.sources import bao
@@ -239,12 +256,13 @@ async def update_security_name(symbol: str):
             name = basic.iloc[0]["name"]
 
         # 更新配置文件中的名称
-        data = _read_universe()
-        for sec in data.get("etf", []):
+        data = _read_universe(kind)
+        sec_key = _universe_key(kind)
+        for sec in data.get(sec_key, []):
             if sec.get("symbol") == symbol:
                 sec["name"] = name
                 break
-        _write_universe(data)
+        _write_universe(data, kind)
 
         logger.info(f"更新 {symbol} 名称：{name}")
         return {"status": "ok", "symbol": symbol, "name": name}

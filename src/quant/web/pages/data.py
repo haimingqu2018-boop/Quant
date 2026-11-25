@@ -78,9 +78,10 @@ async def data_symbols_page(request: Request):
     symbols = []
     kind_names = {"fund": "基金", "stock": "股票", "cbond": "可转债", "index": "指数"}
     try:
-        from quant.web.dependencies import get_universe
-        from quant.data import update as data_update
         import pandas as pd
+
+        from quant.data import update as data_update
+        from quant.web.dependencies import get_universe
 
         universe = get_universe()
 
@@ -89,7 +90,7 @@ async def data_symbols_page(request: Request):
         sec_path = data_update.securities_path()
         if sec_path.exists():
             sec_df = pd.read_parquet(sec_path)
-            names = dict(zip(sec_df["symbol"], sec_df["name"]))
+            names = dict(zip(sec_df["symbol"], sec_df["name"], strict=False))
 
         for s in universe.symbols:
             kind = universe.kind_of(s)

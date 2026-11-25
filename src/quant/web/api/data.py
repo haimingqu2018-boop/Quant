@@ -7,7 +7,6 @@ import json
 import threading
 import uuid
 from datetime import date
-from pathlib import Path
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
@@ -98,7 +97,6 @@ async def _run_update(task_id: str):
     progress_event = {"done": False}
 
     # 心跳线程：在 update_all 运行期间缓慢推进进度，让用户看到"还活着"
-    import threading
 
     def _heartbeat():
         p = 10
@@ -162,9 +160,10 @@ async def _run_update(task_id: str):
 async def list_symbols():
     """标的池列表。"""
     try:
-        from quant.web.dependencies import get_universe
-        from quant.data import update as data_update
         import pandas as pd
+
+        from quant.data import update as data_update
+        from quant.web.dependencies import get_universe
 
         universe = get_universe()
 
@@ -173,7 +172,7 @@ async def list_symbols():
         sec_path = data_update.securities_path()
         if sec_path.exists():
             sec_df = pd.read_parquet(sec_path)
-            names = dict(zip(sec_df["symbol"], sec_df["name"]))
+            names = dict(zip(sec_df["symbol"], sec_df["name"], strict=False))
 
         # 品种中文名映射
         kind_names = {
@@ -233,7 +232,6 @@ async def get_calendar(month: int | None = None, year: int | None = None):
     try:
         from quant.data import calendar
 
-        cal = calendar.load()
         today = date.today()
         y = year or today.year
         m = month or today.month

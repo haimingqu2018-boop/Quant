@@ -130,6 +130,7 @@ async def get_risk_settings():
 async def get_system_info():
     """系统信息。"""
     import sys
+
     from quant import __version__
 
     return {

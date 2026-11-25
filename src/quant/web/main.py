@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -23,17 +23,17 @@ def create_app() -> FastAPI:
     templates.env.cache_size = 400
 
     # 注册页面路由（传入共享的 templates 实例）
-    from quant.web.pages import dashboard, data, research, accounts, ops
+    from quant.web.pages import accounts, dashboard, data, ops, research
 
     for module in (dashboard, data, research, accounts, ops):
         module.templates = templates
         app.include_router(module.router)
 
     # 注册 API 路由
-    from quant.web.api import data as api_data
-    from quant.web.api import research as api_research
     from quant.web.api import accounts as api_accounts
+    from quant.web.api import data as api_data
     from quant.web.api import ops as api_ops
+    from quant.web.api import research as api_research
     from quant.web.api import securities as api_securities
 
     app.include_router(api_data.router)

@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
-from fastapi import APIRouter, UploadFile, File
+from fastapi import APIRouter, File, UploadFile
 
 from quant import paths as qpaths
 
@@ -62,9 +62,9 @@ async def get_account(name: str):
 async def step_account(name: str, date_str: str = None):
     """推进账户一天。"""
     try:
-        from quant.paper.ledger import load_account, DayInputs
         from quant.market import MarketData
         from quant.paper.daily import daily_step
+        from quant.paper.ledger import load_account
 
         account, ledger = load_account(name)
         market = MarketData.load(ledger.config.build_universe())
@@ -88,9 +88,9 @@ async def step_account(name: str, date_str: str = None):
 async def get_ticket(name: str):
     """获取调仓清单。"""
     try:
-        from quant.paper.ledger import load_account
-        from quant.market import MarketData
         from quant.execution.ticket import build_ticket, load_risk
+        from quant.market import MarketData
+        from quant.paper.ledger import load_account
 
         account, ledger = load_account(name)
         universe = ledger.config.build_universe()
@@ -123,16 +123,16 @@ async def get_ticket(name: str):
             "trade_date": ticket.trade_date,
             "lines": [
                 {
-                    "symbol": l.symbol,
-                    "name": l.name,
-                    "side": l.side,
-                    "quantity": l.quantity,
-                    "reference_price": l.reference_price,
-                    "limit_price": l.limit_price,
-                    "amount": l.amount,
-                    "note": l.note,
+                    "symbol": line.symbol,
+                    "name": line.name,
+                    "side": line.side,
+                    "quantity": line.quantity,
+                    "reference_price": line.reference_price,
+                    "limit_price": line.limit_price,
+                    "amount": line.amount,
+                    "note": line.note,
                 }
-                for l in ticket.lines
+                for line in ticket.lines
             ],
             "blocked": ticket.blocked,
             "warnings": ticket.warnings,
@@ -147,9 +147,10 @@ async def import_fills(name: str, file: UploadFile = File(...), date_str: str = 
     """导入成交。"""
     try:
         import tempfile
-        from quant.paper.ledger import load_account
+
+        from quant.execution.fills import consolidate, parse_fills
         from quant.market import MarketData
-        from quant.execution.fills import parse_fills, consolidate
+        from quant.paper.ledger import load_account
 
         account, ledger = load_account(name)
         universe = ledger.config.build_universe()

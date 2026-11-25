@@ -21,8 +21,9 @@ async def accounts_list(request: Request):
     """账户列表。"""
     accounts = []
     try:
-        from quant import paths as qpaths
         import json
+
+        from quant import paths as qpaths
 
         base = qpaths.accounts_dir()
         if base.exists():

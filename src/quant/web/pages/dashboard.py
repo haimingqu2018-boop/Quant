@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.templating import Jinja2Templates
 
-from quant.web.help_content import PAGE_HELP, get_page_help
+from quant.web.help_content import PAGE_HELP
 from quant.web.logging_config import get_logger
 
 logger = get_logger("dashboard")
@@ -57,8 +57,8 @@ def _get_data_status() -> StatusInfo:
 def _get_account_status() -> StatusInfo:
     """获取账户状态。"""
     try:
+
         from quant.paper.ledger import account_dir
-        import json
 
         accounts = []
         base = account_dir("")
@@ -97,10 +97,9 @@ def _get_calendar_status() -> StatusInfo:
     """获取日历状态。"""
     try:
         from quant.data import calendar
-        from quant.strategy.schedule import parse, Schedule
+        from quant.strategy.schedule import parse
 
         today = date.today()
-        cal = calendar.load()
         is_td = calendar.is_trading_day(today)
 
         if not is_td:

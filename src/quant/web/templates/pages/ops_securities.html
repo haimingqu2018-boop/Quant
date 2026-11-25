@@ -75,7 +75,7 @@
     </div>
     <div class="field" style="margin:0;">
       <label for="index-date">查询日期</label>
-      <input type="date" id="index-date" name="date" value="2024-01-02" required>
+      <input type="date" id="index-date" name="date" required>
     </div>
     <div class="field" style="margin:0;">
       <label for="import-mode">模式</label>
@@ -267,6 +267,9 @@ function refreshName(symbol) {
       }
     });
 }
+
+// 设置指数导入默认日期为当天
+document.getElementById('index-date').valueAsDate = new Date();
 
 // 初始加载
 loadSecurities();

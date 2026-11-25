@@ -30,10 +30,16 @@ _RETRIES = 3
 def session() -> Iterator[Any]:
     import baostock as bs
 
-    with contextlib.redirect_stdout(io.StringIO()):  # 库会往标准输出打印登录信息
-        result = bs.login()
-    if result.error_code != "0":
-        raise ConnectionError(f"BaoStock 登录失败：{result.error_msg}")
+    last_msg = ""
+    for attempt in range(_RETRIES):
+        with contextlib.redirect_stdout(io.StringIO()):  # 库会往标准输出打印登录信息
+            result = bs.login()
+        if result.error_code == "0":
+            break
+        last_msg = result.error_msg
+        time.sleep(2.0 * (attempt + 1))
+    else:
+        raise ConnectionError(f"BaoStock 登录失败（重试 {_RETRIES} 次后）：{last_msg}")
     try:
         yield bs
     finally:

@@ -342,8 +342,7 @@ async def import_from_index(request: Request):
     try:
         with bao.session() as bs:
             query_fn = getattr(bs, query_fn_name)
-            result = query_fn(date=query_date)
-            frame = bao.read_all(result)
+            frame = bao.query(lambda: query_fn(date=query_date))
     except Exception as e:
         logger.error(f"获取指数成分失败：{e}")
         return JSONResponse(

@@ -80,10 +80,40 @@ class Universe:
 
 
 def load_universe(path: Path | None = None) -> Universe:
+    """加载标的池配置。
+
+    支持 [[etf]] 和 [[stock]] 段。
+    """
     path = path or paths.config_dir() / "universe_etf.toml"
     raw = _read(path)
     instruments: dict[str, Instrument] = {}
-    for item in raw.get("etf", []):
+
+    # 解析 [[etf]] 段（kind 默认为 "fund"）
+    _parse_instruments(raw.get("etf", []), instruments, default_kind="fund")
+
+    # 解析 [[stock]] 段（kind 默认为 "stock"）
+    _parse_instruments(raw.get("stock", []), instruments, default_kind="stock")
+
+    if not instruments:
+        raise ConfigError(f"{path} 里没有任何标的")
+    benchmark = raw.get("benchmark") or {}
+    if "symbol" not in benchmark:
+        raise ConfigError("没有配置业绩基准")
+    kind = benchmark.get("kind", "index")
+    for name in [kind, *(i.kind for i in instruments.values())]:
+        if name not in KINDS:
+            raise ConfigError(f"未知品种：{name}")
+    return Universe(instruments, str(Symbol.parse(benchmark["symbol"])), kind)
+
+
+def _parse_instruments(
+    items: list[dict],
+    instruments: dict[str, Instrument],
+    *,
+    default_kind: str,
+) -> None:
+    """解析标的池配置项并添加到 instruments 字典。"""
+    for item in items:
         symbol = str(Symbol.parse(item["symbol"]))
         if symbol in instruments:
             raise ConfigError(f"标的池里 {symbol} 重复")
@@ -99,22 +129,12 @@ def load_universe(path: Path | None = None) -> Universe:
         t0_from = date.fromisoformat(item["t0_from"]) if "t0_from" in item else None
         instruments[symbol] = Instrument(
             symbol=symbol,
-            kind=item.get("kind", "fund"),
+            kind=item.get("kind", default_kind),
             asset_class=str(item.get("asset_class", "")),
             t0=item["t0"],
             limits=tuple(limits),
             t0_from=t0_from,
         )
-    if not instruments:
-        raise ConfigError(f"{path} 里没有任何标的")
-    benchmark = raw.get("benchmark") or {}
-    if "symbol" not in benchmark:
-        raise ConfigError("没有配置业绩基准")
-    kind = benchmark.get("kind", "index")
-    for name in [kind, *(i.kind for i in instruments.values())]:
-        if name not in KINDS:
-            raise ConfigError(f"未知品种：{name}")
-    return Universe(instruments, str(Symbol.parse(benchmark["symbol"])), kind)
 
 
 # ---------------------------------------------------------------- 成本
@@ -277,7 +297,11 @@ def costs_from_dict(data: dict) -> CostModel:
 
 
 def merge_universes(base: Universe, others: list[Universe]) -> Universe:
-    """数据更新用的并集：全局标的池加上各账户建账时写定的标的。"""
+    """数据更新用的并集：全局标的池加上各账户建账时写定的标的。
+
+    - 合并时自动去重（相同 symbol 保留 base 的版本）
+    - benchmark 取 base 的，不要求 others 一致
+    """
     instruments = dict(base.instruments)
     for other in others:
         for symbol, instrument in other.instruments.items():

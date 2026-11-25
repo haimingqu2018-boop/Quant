@@ -1,0 +1,53 @@
+# 股票标的池配置
+
+[benchmark]
+symbol = "000300.SH"
+kind = "index"
+
+[[stock]]
+symbol = "600519.SH"
+asset_class = "主板"
+t0 = false
+limit = [{ from = "1990-01-01", pct = 0.1 }]
+
+[[stock]]
+symbol = "000001.SZ"
+asset_class = "主板"
+t0 = false
+limit = [{ from = "1990-01-01", pct = 0.1 }]
+
+[[stock]]
+symbol = "601398.SH"
+asset_class = "主板"
+t0 = false
+limit = [{ from = "1990-01-01", pct = 0.1 }]
+
+[[stock]]
+symbol = "300750.SZ"
+asset_class = "创业板"
+t0 = false
+limit = [{ from = "1990-01-01", pct = 0.1 }, { from = "2020-08-24", pct = 0.2 }]
+
+[[stock]]
+symbol = "688981.SH"
+asset_class = "科创板"
+t0 = false
+limit = [{ from = "1990-01-01", pct = 0.2 }]
+
+[[stock]]
+symbol = "000063.SZ"
+asset_class = "主板"
+t0 = false
+limit = [{ from = "1990-01-01", pct = 0.1 }]
+
+[[stock]]
+symbol = "600654.SH"
+asset_class = "退市"
+t0 = false
+limit = [{ from = "1990-01-01", pct = 0.1 }]
+
+[[stock]]
+symbol = "600000.SH"
+asset_class = "主板"
+t0 = false
+limit = [{ from = "1990-01-01", pct = 0.1 }]

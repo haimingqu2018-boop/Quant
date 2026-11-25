@@ -159,8 +159,9 @@ def _confidence_section(market, universe, protocol, chosen, design_row, span) ->
         return {"html": ir.render_html(result), "json": ir.to_json(result), "status": str(exc)}
 
 
-def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
-    universe, costs, protocol = load_universe(), load_costs(), rp.load_protocol()
+def run_study(unseal_holdout: bool = False, note: str = "", protocol_path: Path | None = None) -> Path:
+    universe, costs = load_universe(), load_costs()
+    protocol = rp.load_protocol(protocol_path)
     design, validation, holdout = (protocol.period(n) for n in ("design", "validation", "holdout"))
     # 没有解除封存时，连数据都不读进来，任何代码路径都碰不到封存期
     market = MarketData.load(universe, until=holdout[1] if unseal_holdout else validation[1])

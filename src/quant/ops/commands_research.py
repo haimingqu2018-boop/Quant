@@ -18,13 +18,19 @@ def register(app: typer.Typer) -> None:
             False, "--unseal-holdout", help="解除封存期。只应在策略定稿后做一次，会记入试验日志"
         ),
         note: str = typer.Option("", help="记入试验日志的说明"),
+        protocol: str = typer.Option(
+            None, "--protocol", help="研究规程路径，默认 config/research.toml（ETF 规程）"
+        ),
     ) -> None:
         """跑完整的研究流程（设计期选参、验证期检验、敏感性分析）并生成 HTML 报告。"""
+        from pathlib import Path
+
         from quant.research.study import run_study
 
         if unseal_holdout and not (note or "").strip():
             raise typer.BadParameter("解除封存期时请用 --note 写明原因")
-        folder = run_study(unseal_holdout, note)
+        protocol_path = Path(protocol) if protocol else None
+        folder = run_study(unseal_holdout, note, protocol_path=protocol_path)
         console.print(f"研究报告：{folder / 'report.html'}", highlight=False)
 
     @app.command("backtest")
@@ -47,8 +53,13 @@ def register(app: typer.Typer) -> None:
         cash: float = typer.Option(None, help="初始资金，默认取研究规程里的值"),
         unseal: bool = typer.Option(False, "--unseal", help="允许结束日期落在封存期内"),
         note: str = typer.Option("", help="记入试验日志的说明"),
+        protocol: str = typer.Option(
+            None, "--protocol", help="研究规程路径，默认 config/research.toml（ETF 规程）"
+        ),
     ) -> None:
         """单独跑一次回测。每次运行都会记入试验日志。"""
+        from pathlib import Path
+
         import pandas as pd
 
         from quant.config import load_costs, load_universe
@@ -58,7 +69,9 @@ def register(app: typer.Typer) -> None:
         from quant.risk import overlay as risk_overlay
         from quant.strategy import etf_rotation as strategies
 
-        universe, costs, protocol = load_universe(), load_costs(), rp.load_protocol()
+        universe, costs = load_universe(), load_costs()
+        protocol_path = Path(protocol) if protocol else None
+        protocol = rp.load_protocol(protocol_path)
         first = pd.Timestamp(parse_day(start) or protocol.period("design")[0])
         last = pd.Timestamp(parse_day(end) or protocol.period("validation")[1])
         try:

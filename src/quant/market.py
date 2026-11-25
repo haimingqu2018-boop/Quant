@@ -253,3 +253,12 @@ class DataView:
     def bars_available(self, symbol: str) -> int:
         dates = self._market._dates.get(symbol)
         return bisect.bisect_right(dates, self.asof) if dates else 0
+
+    def financials(self, symbols: list[str]) -> pd.DataFrame:
+        """获取截至 asof 的财务数据（只返回 ann_date <= asof 的记录）。
+
+        时点约束：策略只能看到公告日在 asof 及之前的财务数据，防止未来函数。
+        """
+        from quant.data import financials
+
+        return financials.read_financials(asof=self.asof, symbols=symbols)

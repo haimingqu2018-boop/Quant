@@ -13,7 +13,7 @@ import pandas as pd
 
 from quant import paths
 from quant.config import Universe
-from quant.data import actions, calendar, curate, store
+from quant.data import actions, calendar, curate, financials, store
 from quant.data.sources import bao, tdx_package, tdx_xdxr, web
 from quant.data.symbols import Symbol
 
@@ -152,6 +152,22 @@ def build_curated(universe: Universe, report: UpdateReport) -> None:
             "ok": int((frame["status"] == actions.OK).sum()),
             "pending": int((frame["status"] == actions.PENDING).sum()),
         }
+
+    # 更新财务数据（只更新股票，不含 ETF 和可转债）
+    stock_symbols = [s for s in universe.symbols if universe.kind_of(s) == "stock"]
+    if stock_symbols:
+        try:
+            count = financials.update_financials(stock_symbols)
+            report.curated["*financials"] = curate.CurateReport(
+                symbol="*financials", rows=count
+            )
+        except Exception as exc:  # noqa: BLE001 财务数据更新失败不影响其他数据
+            report.curated["*financials"] = curate.CurateReport(
+                symbol="*financials", rows=0
+            )
+            report.references.setdefault("*", {})["financials"] = (
+                f"{type(exc).__name__}: {str(exc)[:160]}"
+            )
 
 
 def update_all(universe: Universe, fetch: bool = True, use_package: bool = True) -> UpdateReport:

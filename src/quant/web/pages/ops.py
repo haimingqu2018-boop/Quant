@@ -61,3 +61,17 @@ async def ops_settings(request: Request):
             "current_page": "settings",
         },
     )
+
+
+@router.get("/ops/securities")
+async def ops_securities(request: Request):
+    """证券管理。"""
+    return templates.TemplateResponse(
+        request,
+        "pages/ops_securities.html",
+        {
+            "page_title": "证券管理",
+            "current_domain": "ops",
+            "current_page": "securities",
+        },
+    )

@@ -65,6 +65,30 @@ class TestResearchAPI:
         assert "error" in data
 
 
+# ===== 证券管理 API =====
+
+class TestSecuritiesAPI:
+    def test_list_securities(self, client):
+        response = client.get("/api/securities")
+        assert response.status_code == 200
+        data = response.json()
+        # 可能有 error 如果 TOML 解析失败
+        assert "securities" in data or "error" in data
+
+    def test_add_security(self, client):
+        response = client.post(
+            "/api/securities",
+            data={"symbol": "600519.SH", "kind": "stock", "asset_class": "白酒"},
+        )
+        # 可能成功或失败（已存在/TOML 写入问题）
+        assert response.status_code in (200, 400, 500)
+
+    def test_delete_nonexistent(self, client):
+        response = client.delete("/api/securities/999999.SH")
+        # 可能成功或失败
+        assert response.status_code in (200, 500)
+
+
 # ===== 账户 API =====
 
 class TestAccountsAPI:

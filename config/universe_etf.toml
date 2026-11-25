@@ -1,13 +1,4 @@
-# ETF 轮动的标的池。
-#
-# 选取原则：每个大类资产取一只上市较早、规模较大的 ETF，不按历史表现挑选。
-# 即便如此，「今天回头看哪些资产类别值得放进来」本身带有后见之明，回测结果要打折看。
-#
-# t0：是否当日买入当日可卖（跨境、黄金、债券类 ETF 为 T+0，A 股股票类为 T+1）。
-# t0_from：当天可卖的起始日期。沪深交易所自 2015-01-19 起才允许跨境 ETF 当天回转（上交所 2015-01-09 通知），
-#          此前为 T+1。黄金 ETF、债券 ETF 上市以来即为 T+0。
-# limit：涨跌幅限制，按生效日期排列。创业板相关 ETF 自 2020-08-24 起为 20%，科创板相关 ETF 一直是 20%。
-# 名称、上市日期不在这里写，更新数据时从 BaoStock 取。
+# ETF/股票/可转债/指数标的池配置
 
 [benchmark]
 symbol = "000300.SH"
@@ -15,62 +6,62 @@ kind = "index"
 
 [[etf]]
 symbol = "510300.SH"
-asset_class = "A股大盘"
+asset_class = "A 股大盘"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.10 }]
+limit = [{ from = "1990-01-01", pct = 0.1 }]
 
 [[etf]]
 symbol = "510500.SH"
-asset_class = "A股中盘"
+asset_class = "A 股中盘"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.10 }]
+limit = [{ from = "1990-01-01", pct = 0.1 }]
 
 [[etf]]
 symbol = "512100.SH"
-asset_class = "A股小盘"
+asset_class = "A 股小盘"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.10 }]
+limit = [{ from = "1990-01-01", pct = 0.1 }]
 
 [[etf]]
 symbol = "159915.SZ"
 asset_class = "创业板"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.10 }, { from = "2020-08-24", pct = 0.20 }]
+limit = [{ from = "1990-01-01", pct = 0.1 }, { from = "2020-08-24", pct = 0.2 }]
 
 [[etf]]
 symbol = "588000.SH"
 asset_class = "科创板"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.20 }]
+limit = [{ from = "1990-01-01", pct = 0.2 }]
 
 [[etf]]
 symbol = "510880.SH"
-asset_class = "A股红利"
+asset_class = "A 股红利"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.10 }]
+limit = [{ from = "1990-01-01", pct = 0.1 }]
 
 [[etf]]
 symbol = "513100.SH"
 asset_class = "美股"
 t0 = true
 t0_from = "2015-01-19"
-limit = [{ from = "1990-01-01", pct = 0.10 }]
+limit = [{ from = "1990-01-01", pct = 0.1 }]
 
 [[etf]]
 symbol = "159920.SZ"
 asset_class = "港股"
 t0 = true
 t0_from = "2015-01-19"
-limit = [{ from = "1990-01-01", pct = 0.10 }]
+limit = [{ from = "1990-01-01", pct = 0.1 }]
 
 [[etf]]
 symbol = "518880.SH"
 asset_class = "黄金"
 t0 = true
-limit = [{ from = "1990-01-01", pct = 0.10 }]
+limit = [{ from = "1990-01-01", pct = 0.1 }]
 
 [[etf]]
 symbol = "511010.SH"
 asset_class = "国债"
 t0 = true
-limit = [{ from = "1990-01-01", pct = 0.10 }]
+limit = [{ from = "1990-01-01", pct = 0.1 }]

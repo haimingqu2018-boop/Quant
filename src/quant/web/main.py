@@ -34,11 +34,13 @@ def create_app() -> FastAPI:
     from quant.web.api import research as api_research
     from quant.web.api import accounts as api_accounts
     from quant.web.api import ops as api_ops
+    from quant.web.api import securities as api_securities
 
     app.include_router(api_data.router)
     app.include_router(api_research.router)
     app.include_router(api_accounts.router)
     app.include_router(api_ops.router)
+    app.include_router(api_securities.router)
 
     # 浏览器自动请求 favicon.ico，返回 204 避免 404 日志
     @app.get("/favicon.ico")

@@ -1,0 +1,205 @@
+{% extends "layout.html" %}
+
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/ops/alerts">告警中心</a>
+  <a href="/ops/stages">运行日志</a>
+  <a href="/ops/settings">系统设置</a>
+  <a href="/ops/securities" aria-current="page">证券管理</a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;">
+  <div>
+    <h1>证券管理</h1>
+    <p class="subtitle">管理标的池：添加/删除股票、ETF、可转债、指数</p>
+  </div>
+</div>
+
+<!-- 添加证券 -->
+<div class="card" style="margin-bottom:var(--s-24);">
+  <div class="card-title">添加证券</div>
+  <form id="add-form" style="display:flex;gap:var(--s-12);align-items:end;flex-wrap:wrap;">
+    <div class="field" style="margin:0;flex:1;min-width:150px;">
+      <label for="symbol">代码</label>
+      <input type="text" id="symbol" name="symbol" placeholder="510300.SH" required>
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="kind">品种</label>
+      <select id="kind" name="kind">
+        <option value="stock">股票</option>
+        <option value="fund">基金</option>
+        <option value="cbond">可转债</option>
+        <option value="index">指数</option>
+      </select>
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="asset_class">资产类别</label>
+      <input type="text" id="asset_class" name="asset_class" placeholder="A 股大盘" style="width:120px;">
+    </div>
+    <div class="field" style="margin:0;">
+      <label><input type="checkbox" id="t0" name="t0"> T+0</label>
+    </div>
+    <button type="submit" class="btn btn-primary">添加</button>
+  </form>
+  <div id="add-message" style="margin-top:var(--s-12);"></div>
+</div>
+
+<!-- 批量导入 -->
+<div class="card" style="margin-bottom:var(--s-24);">
+  <div class="card-title">批量导入</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    上传 CSV 文件，列：symbol（必须）, kind, asset_class, t0
+  </p>
+  <form id="import-form" style="display:flex;gap:var(--s-12);align-items:end;">
+    <input type="file" id="import-file" accept=".csv" style="flex:1;">
+    <button type="submit" class="btn btn-secondary">导入</button>
+  </form>
+  <div id="import-message" style="margin-top:var(--s-12);"></div>
+</div>
+
+<!-- 证券列表 -->
+<div class="card">
+  <div class="card-title">标的池（<span id="count">0</span> 只）</div>
+  <div id="securities-list">
+    <p class="text-muted">加载中...</p>
+  </div>
+</div>
+
+<script>
+// 加载证券列表
+function loadSecurities() {
+  fetch('/api/securities')
+    .then(r => r.json())
+    .then(data => {
+      const container = document.getElementById('securities-list');
+      document.getElementById('count').textContent = data.count || 0;
+
+      if (!data.securities || data.securities.length === 0) {
+        container.innerHTML = '<p class="text-muted" style="font-size:var(--t-14)">标的池为空</p>';
+        return;
+      }
+
+      const kindNames = {stock: '股票', fund: '基金', cbond: '可转债', index: '指数'};
+
+      container.innerHTML = `
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>代码</th>
+                <th>名称</th>
+                <th>品种</th>
+                <th>资产类别</th>
+                <th>T+0</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${data.securities.map(s => `
+                <tr>
+                  <td><strong>${s.symbol}</strong></td>
+                  <td>${s.name || '-'}</td>
+                  <td><span class="badge badge-info">${kindNames[s.kind] || s.kind}</span></td>
+                  <td>${s.asset_class || '-'}</td>
+                  <td>${s.t0 ? '<span class="badge badge-good">T+0</span>' : 'T+1'}</td>
+                  <td>
+                    ${s.is_benchmark ? '<span class="text-muted">基准</span>' : `
+                      <button class="btn btn-text btn-sm" onclick="refreshName('${s.symbol}')">刷新名称</button>
+                      <button class="btn btn-text btn-sm" style="color:var(--bad)" onclick="deleteSecurity('${s.symbol}')">删除</button>
+                    `}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    });
+}
+
+// 添加证券
+document.getElementById('add-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  const form = new FormData(this);
+  const msg = document.getElementById('add-message');
+
+  fetch('/api/securities', {method: 'POST', body: form})
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        msg.innerHTML = `<div class="alert-banner alert-bad">${data.error}</div>`;
+      } else {
+        msg.innerHTML = `<div class="alert-banner alert-good">已添加 ${data.symbol}（${data.name}）</div>`;
+        this.reset();
+        loadSecurities();
+      }
+    })
+    .catch(err => {
+      msg.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`;
+    });
+});
+
+// 批量导入
+document.getElementById('import-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  const fileInput = document.getElementById('import-file');
+  const file = fileInput.files[0];
+  if (!file) {
+    document.getElementById('import-message').innerHTML = '<div class="alert-banner alert-warn">请选择 CSV 文件</div>';
+    return;
+  }
+
+  const form = new FormData();
+  form.append('file', file);
+  const msg = document.getElementById('import-message');
+
+  fetch('/api/securities/batch', {method: 'POST', body: form})
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        msg.innerHTML = `<div class="alert-banner alert-bad">${data.error}</div>`;
+      } else {
+        msg.innerHTML = `<div class="alert-banner alert-good">导入完成：${data.added_count} 添加，${data.skipped_count} 跳过</div>`;
+        fileInput.value = '';
+        loadSecurities();
+      }
+    })
+    .catch(err => {
+      msg.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`;
+    });
+});
+
+// 删除证券
+function deleteSecurity(symbol) {
+  if (!confirm(`确定删除 ${symbol}？`)) return;
+
+  fetch(`/api/securities/${symbol}`, {method: 'DELETE'})
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        alert(data.error);
+      } else {
+        loadSecurities();
+      }
+    });
+}
+
+// 刷新名称
+function refreshName(symbol) {
+  fetch(`/api/securities/update-name/${symbol}`, {method: 'POST'})
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        alert(data.error);
+      } else {
+        loadSecurities();
+      }
+    });
+}
+
+// 初始加载
+loadSecurities();
+</script>
+{% endblock %}

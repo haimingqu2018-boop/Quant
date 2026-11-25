@@ -341,6 +341,7 @@ class TestImportIndexWritesUniverse:
         # replace 模式：原有 stock 被清空，只剩新导入的 1 条
         assert len(config["stock"]) == 1
         assert config["stock"][0]["symbol"] == "600000.SH"
+        assert config["stock"][0]["name"] == "浦发银行"
         assert config["stock"][0]["asset_class"] == "中证500成分"
         # benchmark 段应被保留
         assert "benchmark" in config
@@ -372,6 +373,7 @@ class TestImportIndexWritesUniverse:
 
         new_stock = next(s for s in config["stock"] if s["symbol"] == "000858.SZ")
         assert new_stock["kind"] == "stock"
+        assert new_stock["name"] == "五粮液"
         assert new_stock["asset_class"] == "沪深300成分"
         assert new_stock["t0"] is False
         assert new_stock["limit"] == [{"from": "2020-01-01", "pct": 0.1}]

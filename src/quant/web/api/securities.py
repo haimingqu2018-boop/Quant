@@ -415,6 +415,7 @@ def _write_imported_stocks(imported: list[dict], index_name: str, mode: str) -> 
             continue
         config["stock"].append({
             "symbol": symbol,
+            "name": item.get("name", ""),
             "kind": "stock",
             "asset_class": f"{index_name}成分",
             "t0": False,

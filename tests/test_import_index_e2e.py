@@ -120,6 +120,8 @@ class TestImportIndexEndToEnd:
         # 验证新增条目的字段完整性
         new_stock = next(s for s in config["stock"] if s["symbol"] == "000858.SZ")
         assert "symbol" in new_stock
+        assert "name" in new_stock
+        assert new_stock["name"] == "五粮液"
         assert "kind" in new_stock
         assert "asset_class" in new_stock
         assert "t0" in new_stock
@@ -170,6 +172,7 @@ class TestImportIndexEndToEnd:
         # replace 模式：stock 段应只包含新导入的股票
         assert len(config["stock"]) == 1
         assert config["stock"][0]["symbol"] == "600000.SH"
+        assert config["stock"][0]["name"] == "浦发银行"
         assert config["stock"][0]["asset_class"] == "中证500成分"
 
         # benchmark 段应被保留

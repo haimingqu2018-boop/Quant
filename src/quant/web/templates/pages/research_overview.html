@@ -19,18 +19,36 @@
 <div class="grid-3" style="margin-bottom: var(--s-24);">
   <div class="card">
     <div class="card-title">试验总数</div>
-    <div class="status-card-value">-</div>
+    <div class="status-card-value" id="total-trials">-</div>
     <div class="status-card-subtitle">运行回测开始累计</div>
   </div>
   <div class="card">
     <div class="card-title">最佳夏普</div>
-    <div class="status-card-value">-</div>
+    <div class="status-card-value" id="best-sharpe">-</div>
     <div class="status-card-subtitle">设计期内</div>
   </div>
   <div class="card">
     <div class="card-title">封存期</div>
-    <div class="status-card-value text-warn">未设置</div>
+    <div class="status-card-value text-warn" id="holdout-period">未设置</div>
     <div class="status-card-subtitle">研究规程中配置</div>
+  </div>
+</div>
+
+<div class="grid-3" style="margin-bottom: var(--s-24);">
+  <div class="card">
+    <div class="card-title">平均年化收益</div>
+    <div class="status-card-value" id="avg-return">-</div>
+    <div class="status-card-subtitle">所有完成回测</div>
+  </div>
+  <div class="card">
+    <div class="card-title">平均最大回撤</div>
+    <div class="status-card-value" id="avg-drawdown">-</div>
+    <div class="status-card-subtitle">所有完成回测</div>
+  </div>
+  <div class="card">
+    <div class="card-title">最近回测</div>
+    <div class="status-card-value" id="last-backtest" style="font-size: var(--t-16);">-</div>
+    <div class="status-card-subtitle">完成时间</div>
   </div>
 </div>
 
@@ -42,4 +60,67 @@
     <a href="/research/trials" class="btn btn-secondary">查看试验日志</a>
   </div>
 </div>
+
+<script>
+(function() {
+  async function loadStats() {
+    try {
+      const [backtestsRes, trialsRes, protocolRes] = await Promise.all([
+        fetch('/api/research/backtests?limit=100'),
+        fetch('/api/research/trials'),
+        fetch('/api/research/protocol')
+      ]);
+
+      const backtestsData = await backtestsRes.json();
+      const trialsData = await trialsRes.json();
+      const protocolData = await protocolRes.json();
+
+      const backtests = backtestsData.backtests || [];
+      const trials = trialsData.trials || [];
+      const completed = backtests.filter(b => b.status === 'done');
+
+      document.getElementById('total-trials').textContent = trialsData.count || trials.length || '0';
+
+      if (completed.length > 0) {
+        const sharpes = completed.map(b => b.metrics?.sharpe || 0).filter(v => !isNaN(v));
+        const returns = completed.map(b => b.metrics?.annual_return || 0).filter(v => !isNaN(v));
+        const drawdowns = completed.map(b => b.metrics?.max_drawdown || 0).filter(v => !isNaN(v));
+
+        if (sharpes.length > 0) {
+          const bestSharpe = Math.max(...sharpes);
+          document.getElementById('best-sharpe').textContent = bestSharpe.toFixed(2);
+          document.getElementById('best-sharpe').classList.add(bestSharpe >= 1 ? 'text-success' : '');
+        }
+
+        if (returns.length > 0) {
+          const avgReturn = returns.reduce((a, b) => a + b, 0) / returns.length;
+          document.getElementById('avg-return').textContent = (avgReturn * 100).toFixed(1) + '%';
+          document.getElementById('avg-return').classList.add(avgReturn >= 0 ? 'text-success' : 'text-danger');
+        }
+
+        if (drawdowns.length > 0) {
+          const avgDrawdown = drawdowns.reduce((a, b) => a + b, 0) / drawdowns.length;
+          document.getElementById('avg-drawdown').textContent = (avgDrawdown * 100).toFixed(1) + '%';
+          document.getElementById('avg-drawdown').classList.add('text-danger');
+        }
+
+        const lastBacktest = completed[0];
+        if (lastBacktest?.time) {
+          const timeStr = new Date(lastBacktest.time).toLocaleString('zh-CN');
+          document.getElementById('last-backtest').textContent = timeStr;
+        }
+      }
+
+      if (protocolData.holdout_start) {
+        document.getElementById('holdout-period').textContent = protocolData.holdout_start;
+        document.getElementById('holdout-period').classList.remove('text-warn');
+      }
+    } catch (e) {
+      console.error('Failed to load stats:', e);
+    }
+  }
+
+  loadStats();
+})();
+</script>
 {% endblock %}

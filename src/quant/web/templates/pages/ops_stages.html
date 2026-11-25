@@ -16,12 +16,199 @@
 </div>
 
 <div class="card">
-  <div class="card-title">最近运行</div>
-  <div class="empty-state" style="padding: var(--s-24);">
-    <p class="text-muted">
-      每天运行后，各阶段（fetch → validate → signal → execute）的状态会记录在这里。<br>
-      成功 ✓ 失败 ✗ 跳过 ○
-    </p>
+  <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--s-16);">
+    <div class="card-title" style="margin-bottom: 0;">最近运行</div>
+    <button id="refresh-btn" class="btn btn-secondary" style="padding: var(--s-4) var(--s-12);">刷新</button>
+  </div>
+  <div class="text-muted" style="font-size: var(--t-12); margin-bottom: var(--s-16);">
+    每天运行后，各阶段（fetch → validate → signal → execute）的状态会记录在这里。<br>
+    成功 <span style="color: var(--c-success);">✓</span> 失败 <span style="color: var(--c-danger);">✗</span> 跳过 <span style="color: var(--c-text-muted);">○</span>
+  </div>
+  <div id="stages-container" style="min-height: 200px;">
+    <div class="empty-state" style="padding: var(--s-24);">
+      <p class="text-muted">加载中...</p>
+    </div>
   </div>
 </div>
+
+<style>
+.stage-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+}
+.stage-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-16);
+  padding: var(--s-12) var(--s-16);
+  background: var(--c-bg-elevated);
+  border-radius: 6px;
+}
+.stage-date {
+  font-weight: 500;
+  min-width: 100px;
+  font-family: var(--font-mono, monospace);
+}
+.stage-status {
+  display: flex;
+  gap: var(--s-8);
+  flex: 1;
+}
+.stage-phase {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-8);
+  border-radius: 4px;
+  font-size: var(--t-12);
+  font-weight: 500;
+  min-width: 60px;
+  justify-content: center;
+}
+.stage-phase.success {
+  background: var(--c-success-bg, rgba(34, 197, 94, 0.1));
+  color: var(--c-success);
+}
+.stage-phase.failed {
+  background: var(--c-danger-bg, rgba(239, 68, 68, 0.1));
+  color: var(--c-danger);
+}
+.stage-phase.skipped {
+  background: var(--c-bg);
+  color: var(--c-text-muted);
+}
+.stage-phase.pending {
+  background: var(--c-warn-bg, rgba(245, 158, 11, 0.1));
+  color: var(--c-warn);
+}
+.stage-overall {
+  padding: var(--s-4) var(--s-8);
+  border-radius: 4px;
+  font-size: var(--t-12);
+  font-weight: 600;
+}
+.stage-overall.success {
+  background: var(--c-success);
+  color: white;
+}
+.stage-overall.failed {
+  background: var(--c-danger);
+  color: white;
+}
+.stage-overall.partial {
+  background: var(--c-warn);
+  color: white;
+}
+</style>
+
+<script>
+(function() {
+  const phaseNames = {
+    'fetch': '获取',
+    'validate': '校验',
+    'signal': '信号',
+    'execute': '执行'
+  };
+
+  function getStatusIcon(status) {
+    switch (status) {
+      case 'success':
+      case 'done':
+        return '✓';
+      case 'failed':
+      case 'error':
+        return '✗';
+      case 'skipped':
+        return '○';
+      default:
+        return '?';
+    }
+  }
+
+  function getStatusClass(status) {
+    switch (status) {
+      case 'success':
+      case 'done':
+        return 'success';
+      case 'failed':
+      case 'error':
+        return 'failed';
+      case 'skipped':
+        return 'skipped';
+      default:
+        return 'pending';
+    }
+  }
+
+  function getOverallStatus(phases) {
+    const values = Object.values(phases);
+    if (values.length === 0) return 'unknown';
+
+    const hasFailed = values.some(v => v === 'failed' || v === 'error');
+    const allSuccess = values.every(v => v === 'success' || v === 'done' || v === 'skipped');
+
+    if (hasFailed) return 'failed';
+    if (allSuccess) return 'success';
+    return 'partial';
+  }
+
+  async function loadStages() {
+    const container = document.getElementById('stages-container');
+    container.innerHTML = '<div class="empty-state" style="padding: var(--s-24);"><p class="text-muted">加载中...</p></div>';
+
+    try {
+      const response = await fetch('/api/ops/stages?limit=30');
+      const data = await response.json();
+
+      if (data.error) {
+        container.innerHTML = `<div class="empty-state" style="padding: var(--s-24);"><p class="text-muted">加载失败: ${data.error}</p></div>`;
+        return;
+      }
+
+      if (!data.stages || data.stages.length === 0) {
+        container.innerHTML = `<div class="empty-state" style="padding: var(--s-24);"><p class="text-muted">暂无运行记录</p></div>`;
+        return;
+      }
+
+      renderStages(data.stages);
+    } catch (e) {
+      container.innerHTML = `<div class="empty-state" style="padding: var(--s-24);"><p class="text-muted">加载失败</p></div>`;
+    }
+  }
+
+  function renderStages(stages) {
+    const container = document.getElementById('stages-container');
+    let html = '<div class="stage-list">';
+
+    for (const stage of stages) {
+      const phases = stage.phases || {};
+      const overallStatus = stage.status || getOverallStatus(phases);
+      const statusClass = getStatusClass(overallStatus);
+
+      html += `<div class="stage-item">`;
+      html += `<div class="stage-date">${stage.date}</div>`;
+      html += `<div class="stage-status">`;
+
+      for (const [phaseKey, phaseStatus] of Object.entries(phases)) {
+        const phaseName = phaseNames[phaseKey] || phaseKey;
+        const pStatusClass = getStatusClass(phaseStatus);
+        const icon = getStatusIcon(phaseStatus);
+        html += `<div class="stage-phase ${pStatusClass}" title="${phaseName}: ${phaseStatus}">${icon} ${phaseName}</div>`;
+      }
+
+      html += `</div>`;
+      html += `<div class="stage-overall ${statusClass}">${overallStatus === 'success' ? '成功' : overallStatus === 'failed' ? '失败' : overallStatus}</div>`;
+      html += `</div>`;
+    }
+
+    html += '</div>';
+    container.innerHTML = html;
+  }
+
+  document.getElementById('refresh-btn').addEventListener('click', loadStages);
+
+  loadStages();
+})();
+</script>
 {% endblock %}

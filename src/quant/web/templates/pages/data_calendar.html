@@ -16,12 +16,170 @@
 </div>
 
 <div class="card">
-  <div class="card-title">月历视图</div>
+  <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--s-16);">
+    <div class="card-title" style="margin-bottom: 0;">月历视图</div>
+    <div style="display: flex; gap: var(--s-8); align-items: center;">
+      <button id="prev-month" class="btn btn-secondary" style="padding: var(--s-4) var(--s-8);">←</button>
+      <span id="current-month" style="font-weight: 500; min-width: 100px; text-align: center;"></span>
+      <button id="next-month" class="btn btn-secondary" style="padding: var(--s-4) var(--s-8);">→</button>
+    </div>
+  </div>
   <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-16);">
     交易日高亮，信号日加橙色标记。
   </p>
-  <div class="empty-state" style="padding: var(--s-24);">
-    <p class="text-muted">日历组件待实现</p>
+  <div id="calendar-container" style="min-height: 300px;">
+    <div class="empty-state" style="padding: var(--s-24);">
+      <p class="text-muted">加载中...</p>
+    </div>
+  </div>
+  <div style="margin-top: var(--s-16); display: flex; gap: var(--s-16); font-size: var(--t-12); color: var(--c-text-muted);">
+    <span><span style="display: inline-block; width: 12px; height: 12px; background: var(--c-primary); border-radius: 2px; margin-right: 4px;"></span>交易日</span>
+    <span><span style="display: inline-block; width: 12px; height: 12px; background: var(--c-warn); border-radius: 2px; margin-right: 4px;"></span>信号日</span>
+    <span><span style="display: inline-block; width: 12px; height: 12px; background: var(--c-bg-elevated); border-radius: 2px; margin-right: 4px;"></span>非交易日</span>
   </div>
 </div>
+
+<style>
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.calendar-header {
+  padding: var(--s-8);
+  text-align: center;
+  font-weight: 600;
+  font-size: var(--t-12);
+  color: var(--c-text-muted);
+  background: var(--c-bg-elevated);
+}
+.calendar-day {
+  padding: var(--s-8);
+  text-align: center;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--t-14);
+  border-radius: 4px;
+  background: var(--c-bg-elevated);
+  color: var(--c-text-muted);
+}
+.calendar-day.empty {
+  background: transparent;
+}
+.calendar-day.trading {
+  background: var(--c-primary);
+  color: white;
+  font-weight: 500;
+}
+.calendar-day.signal {
+  background: var(--c-warn);
+  color: white;
+  font-weight: 600;
+}
+.calendar-day.today {
+  box-shadow: inset 0 0 0 2px var(--c-primary);
+}
+</style>
+
+<script>
+(function() {
+  const today = new Date();
+  let currentYear = today.getFullYear();
+  let currentMonth = today.getMonth() + 1;
+
+  const monthNames = ['一月', '二月', '三月', '四月', '五月', '六月',
+                      '七月', '八月', '九月', '十月', '十一月', '十二月'];
+  const dayNames = ['一', '二', '三', '四', '五', '六', '日'];
+
+  async function loadCalendar(year, month) {
+    const container = document.getElementById('calendar-container');
+    container.innerHTML = '<div class="empty-state" style="padding: var(--s-24);"><p class="text-muted">加载中...</p></div>';
+
+    try {
+      const response = await fetch(`/api/data/calendar?year=${year}&month=${month}`);
+      const data = await response.json();
+
+      if (data.error) {
+        container.innerHTML = `<div class="empty-state" style="padding: var(--s-24);"><p class="text-muted">加载失败: ${data.error}</p></div>`;
+        return;
+      }
+
+      renderCalendar(data);
+    } catch (e) {
+      container.innerHTML = `<div class="empty-state" style="padding: var(--s-24);"><p class="text-muted">加载失败</p></div>`;
+    }
+  }
+
+  function renderCalendar(data) {
+    const container = document.getElementById('calendar-container');
+    const tradingDays = new Set(data.trading_days);
+    const signalDays = new Set(data.signal_days);
+    const todayStr = data.today;
+
+    const year = data.year;
+    const month = data.month;
+
+    const firstDay = new Date(year, month - 1, 1);
+    const lastDay = new Date(year, month, 0);
+    const daysInMonth = lastDay.getDate();
+
+    let startWeekday = firstDay.getDay();
+    startWeekday = startWeekday === 0 ? 6 : startWeekday - 1;
+
+    let html = '<div class="calendar-grid">';
+
+    for (const dayName of dayNames) {
+      html += `<div class="calendar-header">${dayName}</div>`;
+    }
+
+    for (let i = 0; i < startWeekday; i++) {
+      html += '<div class="calendar-day empty"></div>';
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      let classes = ['calendar-day'];
+
+      if (signalDays.has(dateStr)) {
+        classes.push('signal');
+      } else if (tradingDays.has(dateStr)) {
+        classes.push('trading');
+      }
+
+      if (dateStr === todayStr) {
+        classes.push('today');
+      }
+
+      html += `<div class="${classes.join(' ')}">${day}</div>`;
+    }
+
+    html += '</div>';
+    container.innerHTML = html;
+
+    document.getElementById('current-month').textContent = `${year}年 ${monthNames[month - 1]}`;
+  }
+
+  document.getElementById('prev-month').addEventListener('click', function() {
+    currentMonth--;
+    if (currentMonth < 1) {
+      currentMonth = 12;
+      currentYear--;
+    }
+    loadCalendar(currentYear, currentMonth);
+  });
+
+  document.getElementById('next-month').addEventListener('click', function() {
+    currentMonth++;
+    if (currentMonth > 12) {
+      currentMonth = 1;
+      currentYear++;
+    }
+    loadCalendar(currentYear, currentMonth);
+  });
+
+  loadCalendar(currentYear, currentMonth);
+})();
+</script>
 {% endblock %}

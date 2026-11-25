@@ -22,7 +22,7 @@ from quant.data.schema import finalize_daily
 from quant.data.symbols import Symbol
 
 NAME = "baostock"
-_FIELDS = "date,open,high,low,close,preclose,volume,amount,tradestatus"
+_FIELDS = "date,open,high,low,close,preclose,volume,amount,tradestatus,isST"
 _RETRIES = 3
 
 

@@ -40,7 +40,7 @@ NOT_TRADING_DAY = "pending_not_trading_day"
 
 CURATED_COLUMNS = [
     "symbol", "date", "open", "high", "low", "close", "volume", "amount",
-    "n_sources", "n_agree", "volume_ok", "status",
+    "n_sources", "n_agree", "volume_ok", "status", "is_st",
 ]  # fmt: skip
 
 
@@ -250,6 +250,17 @@ def curate_frames(
         if source in wide["amount"].columns:
             amount = amount.fillna(wide["amount"][source])
     out["amount"] = amount.to_numpy()
+    # is_st: 优先取 baostock 的值，没有则默认 False
+    if "is_st" in raw.columns:
+        is_st_wide = raw.pivot(index="date", columns="source", values="is_st")
+        is_st_wide = is_st_wide.reindex(columns=sources)
+        if "baostock" in is_st_wide.columns:
+            out["is_st"] = is_st_wide["baostock"].fillna(False).astype(bool).to_numpy()
+        else:
+            # 没有 baostock 时取任意来源的非空值，都没有则 False
+            out["is_st"] = is_st_wide.bfill(axis=1).iloc[:, 0].fillna(False).astype(bool).to_numpy()
+    else:
+        out["is_st"] = False
     out["n_sources"] = present.sum(axis=1).to_numpy()
     out["n_agree"] = agree_min
     out["volume_ok"] = volume_ok

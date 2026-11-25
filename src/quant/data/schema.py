@@ -16,7 +16,7 @@ from datetime import date
 
 import pandas as pd
 
-DAILY_COLUMNS = ["symbol", "date", "open", "high", "low", "close", "volume", "amount", "source"]
+DAILY_COLUMNS = ["symbol", "date", "open", "high", "low", "close", "volume", "amount", "source", "is_st"]
 PRICE_COLUMNS = ["open", "high", "low", "close"]
 KINDS = ("stock", "fund", "cbond", "index")
 
@@ -37,6 +37,14 @@ def finalize_daily(
         out["amount"] = pd.to_numeric(out["amount"], errors="coerce").astype("float64")
     else:
         out["amount"] = float("nan")
+    # isST 归一化为 is_st 布尔列
+    if "isST" in out.columns:
+        out["is_st"] = pd.to_numeric(out["isST"], errors="coerce").fillna(0).astype(bool)
+        out = out.drop(columns=["isST"])
+    elif "is_st" in out.columns:
+        out["is_st"] = pd.to_numeric(out["is_st"], errors="coerce").fillna(0).astype(bool)
+    else:
+        out["is_st"] = False
     if start is not None:
         out = out[out["date"].isna() | (out["date"] >= pd.Timestamp(start))]
     if end is not None:

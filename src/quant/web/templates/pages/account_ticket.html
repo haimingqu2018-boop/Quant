@@ -8,7 +8,7 @@
 
 <div class="card">
   <div class="card-title">今日委托</div>
-  <div class="empty-state" style="padding: var(--s-24);">
+  <div id="ticket-container" class="empty-state" style="padding: var(--s-24);">
     <p class="text-muted">
       系统计算出调仓委托后，会在这里显示清单。<br>
       清单包含：方向、证券代码、数量、建议限价、金额。<br>
@@ -19,4 +19,40 @@
     </a>
   </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const resp = await fetch('/api/accounts/{{ account_name }}/ticket');
+    if (!resp.ok) throw new Error('Failed to load ticket data');
+    const data = await resp.json();
+
+    if (!data || data.length === 0) {
+      return; // Keep empty state
+    }
+
+    const container = document.getElementById('ticket-container');
+    container.classList.remove('empty-state');
+
+    let html = '<table class="table"><thead><tr>';
+    html += '<th>方向</th><th>代码</th><th>数量</th><th>建议限价</th><th>金额</th>';
+    html += '</tr></thead><tbody>';
+
+    data.forEach(item => {
+      html += '<tr>';
+      html += `<td>${item.direction || '-'}</td>`;
+      html += `<td>${item.code || '-'}</td>`;
+      html += `<td>${item.quantity || '-'}</td>`;
+      html += `<td>${item.price || '-'}</td>`;
+      html += `<td>${item.amount || '-'}</td>`;
+      html += '</tr>';
+    });
+
+    html += '</tbody></table>';
+    container.innerHTML = html;
+  } catch (err) {
+    console.error('Failed to load ticket data:', err);
+  }
+});
+</script>
 {% endblock %}

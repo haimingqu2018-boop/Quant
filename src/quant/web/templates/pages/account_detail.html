@@ -35,4 +35,20 @@
     <a href="/accounts/{{ account_name }}/actions" class="btn btn-secondary">账户操作</a>
   </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const resp = await fetch('/api/accounts/{{ account_name }}');
+    if (!resp.ok) throw new Error('Failed to load account data');
+    const data = await resp.json();
+    const cards = document.querySelectorAll('.status-card-value');
+    cards[0].textContent = data.nav ?? '-';
+    cards[1].textContent = data.equity ?? '-';
+    cards[2].textContent = data.positions ?? '-';
+  } catch (err) {
+    console.error('Failed to load account data:', err);
+  }
+});
+</script>
 {% endblock %}

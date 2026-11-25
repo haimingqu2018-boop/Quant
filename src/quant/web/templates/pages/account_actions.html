@@ -6,13 +6,18 @@
   <p class="subtitle">{{ account_name }}</p>
 </div>
 
+<div id="action-message" class="card" style="display: none; margin-bottom: var(--s-16);">
+  <div class="card-title">操作结果</div>
+  <p id="action-message-text" style="margin: 0;"></p>
+</div>
+
 <div style="display: grid; gap: var(--s-16);">
   <div class="card">
     <div class="card-title">推进一天</div>
     <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
       用当天数据推进账户：计算信号、生成委托、更新净值。
     </p>
-    <button class="btn btn-primary" onclick="alert('功能待实现')">推进</button>
+    <button class="btn btn-primary" id="btn-step">推进</button>
   </div>
 
   <div class="card">
@@ -20,7 +25,8 @@
     <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
       从券商客户端导出成交明细（CSV/Excel），导入后与系统记账对账。
     </p>
-    <button class="btn btn-secondary" onclick="alert('功能待实现')">选择文件</button>
+    <input type="file" id="file-input" accept=".csv,.xlsx,.xls" style="display: none;">
+    <button class="btn btn-secondary" id="btn-import">选择文件</button>
   </div>
 
   <div class="card">
@@ -28,7 +34,7 @@
     <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
       比较账面持仓与券商实际持仓，发现差异。
     </p>
-    <button class="btn btn-secondary" onclick="alert('功能待实现')">开始对账</button>
+    <button class="btn btn-secondary" id="btn-reconcile">开始对账</button>
   </div>
 
   <div class="card">
@@ -36,7 +42,63 @@
     <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
       查明数据差异后，声明从某天起以日志为准。不可逆操作。
     </p>
-    <button class="btn btn-danger" onclick="alert('功能待实现')">重新定基</button>
+    <button class="btn btn-danger" id="btn-rebase">重新定基</button>
   </div>
 </div>
+
+<script>
+const accountName = '{{ account_name }}';
+
+function showMessage(text, isError = false) {
+  const msgBox = document.getElementById('action-message');
+  const msgText = document.getElementById('action-message-text');
+  msgText.textContent = text;
+  msgText.style.color = isError ? 'var(--color-danger, red)' : 'var(--color-success, green)';
+  msgBox.style.display = 'block';
+  setTimeout(() => { msgBox.style.display = 'none'; }, 5000);
+}
+
+document.getElementById('btn-step').addEventListener('click', async () => {
+  try {
+    const resp = await fetch(`/api/accounts/${accountName}/step`, { method: 'POST' });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    showMessage('推进成功：' + (data.message || JSON.stringify(data)));
+  } catch (err) {
+    showMessage('推进失败：' + err.message, true);
+  }
+});
+
+document.getElementById('btn-import').addEventListener('click', () => {
+  document.getElementById('file-input').click();
+});
+
+document.getElementById('file-input').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const resp = await fetch(`/api/accounts/${accountName}/fills`, {
+      method: 'POST',
+      body: formData
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    showMessage('导入成功：' + (data.message || JSON.stringify(data)));
+  } catch (err) {
+    showMessage('导入失败：' + err.message, true);
+  }
+});
+
+document.getElementById('btn-reconcile').addEventListener('click', () => {
+  showMessage('持仓对账功能待实现', true);
+});
+
+document.getElementById('btn-rebase').addEventListener('click', () => {
+  showMessage('重新定基功能待实现', true);
+});
+</script>
 {% endblock %}

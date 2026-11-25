@@ -10,7 +10,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;">
+<div class="page-header">
   <div>
     <h1>证券管理</h1>
     <p class="subtitle">管理标的池：添加/删除股票、ETF、可转债、指数</p>
@@ -116,6 +116,7 @@ function loadSecurities() {
       container.innerHTML = `
         <div class="table-wrap">
           <table class="data-table">
+            <caption>标的池证券列表</caption>
             <thead>
               <tr>
                 <th>代码</th>
@@ -136,8 +137,8 @@ function loadSecurities() {
                   <td>${s.t0 ? '<span class="badge badge-good">T+0</span>' : 'T+1'}</td>
                   <td>
                     ${s.is_benchmark ? '<span class="text-muted">基准</span>' : `
-                      <button class="btn btn-text btn-sm" onclick="refreshName('${s.symbol}')">刷新名称</button>
-                      <button class="btn btn-text btn-sm" style="color:var(--bad)" onclick="deleteSecurity('${s.symbol}')">删除</button>
+                      <button class="btn btn-text btn-sm" aria-label="刷新 ${s.symbol} 名称" onclick="refreshName('${s.symbol}', this)">刷新名称</button>
+                      <button class="btn btn-text btn-sm btn-text--danger" aria-label="删除 ${s.symbol}" onclick="deleteSecurity('${s.symbol}', this)">删除</button>
                     `}
                   </td>
                 </tr>
@@ -208,8 +209,43 @@ document.getElementById('index-import-form').addEventListener('submit', function
   const data = Object.fromEntries(formData);
   const msg = document.getElementById('index-import-message');
   const btn = this.querySelector('button[type="submit"]');
-  const originalText = btn.textContent;
 
+  if (data.mode === 'replace') {
+    fetch('/api/securities')
+      .then(r => r.json())
+      .then(current => {
+        const count = current.count || 0;
+        if (count === 0) {
+          executeIndexImport(data, btn, msg);
+          return;
+        }
+        msg.innerHTML = `
+          <div class="alert-banner alert-warn">
+            此操作将删除所有现有标的（${count} 只）并替换为新导入的股票，确定继续？
+            <div style="margin-top:var(--s-8);display:flex;gap:var(--s-8);">
+              <button class="btn btn-danger btn-sm" id="confirm-replace-btn">确认覆盖</button>
+              <button class="btn btn-secondary btn-sm" id="cancel-replace-btn">取消</button>
+            </div>
+          </div>
+        `;
+        document.getElementById('confirm-replace-btn').onclick = () => {
+          msg.innerHTML = '';
+          executeIndexImport(data, btn, msg);
+        };
+        document.getElementById('cancel-replace-btn').onclick = () => {
+          msg.innerHTML = '';
+        };
+      })
+      .catch(err => {
+        msg.innerHTML = `<div class="alert-banner alert-bad">获取标的池信息失败：${err.message}</div>`;
+      });
+  } else {
+    executeIndexImport(data, btn, msg);
+  }
+});
+
+function executeIndexImport(data, btn, msg) {
+  const originalText = btn.textContent;
   msg.innerHTML = '<div class="alert-banner alert-info">正在获取指数成分...</div>';
   btn.disabled = true;
   btn.textContent = '导入中...';
@@ -238,33 +274,111 @@ document.getElementById('index-import-form').addEventListener('submit', function
       btn.disabled = false;
       btn.textContent = originalText;
     });
-});
+}
 
-// 删除证券
-function deleteSecurity(symbol) {
-  if (!confirm(`确定删除 ${symbol}？`)) return;
+// 删除证券（两步确认）
+function deleteSecurity(symbol, btn) {
+  if (btn.dataset.confirming === 'true') {
+    btn.dataset.confirming = 'false';
+    btn.textContent = '删除';
+    btn.classList.remove('btn-danger');
+    btn.classList.add('btn-text--danger');
 
-  fetch(`/api/securities/${symbol}`, {method: 'DELETE'})
-    .then(r => r.json())
-    .then(data => {
-      if (data.error) {
-        alert(data.error);
-      } else {
-        loadSecurities();
-      }
-    });
+    fetch(`/api/securities/${symbol}`, {method: 'DELETE'})
+      .then(r => r.json())
+      .then(data => {
+        if (data.error) {
+          const row = btn.closest('tr');
+          const msgCell = row.querySelector('td:last-child');
+          const existing = msgCell.querySelector('.inline-error');
+          if (existing) existing.remove();
+          const errSpan = document.createElement('span');
+          errSpan.className = 'inline-error text-muted';
+          errSpan.style.color = 'var(--bad)';
+          errSpan.style.fontSize = 'var(--t-12)';
+          errSpan.style.marginLeft = 'var(--s-8)';
+          errSpan.textContent = data.error;
+          msgCell.appendChild(errSpan);
+          setTimeout(() => errSpan.remove(), 3000);
+        } else {
+          loadSecurities();
+        }
+      });
+    return;
+  }
+
+  btn.dataset.confirming = 'true';
+  btn.textContent = '确认删除？点击取消';
+  btn.classList.remove('btn-text--danger');
+  btn.classList.add('btn-danger');
+
+  setTimeout(() => {
+    if (btn.dataset.confirming === 'true') {
+      btn.dataset.confirming = 'false';
+      btn.textContent = '删除';
+      btn.classList.remove('btn-danger');
+      btn.classList.add('btn-text--danger');
+    }
+  }, 5000);
 }
 
 // 刷新名称
-function refreshName(symbol) {
+function refreshName(symbol, btn) {
+  const originalText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '刷新中...';
+
   fetch(`/api/securities/update-name/${symbol}`, {method: 'POST'})
     .then(r => r.json())
     .then(data => {
       if (data.error) {
-        alert(data.error);
+        const row = btn.closest('tr');
+        const msgCell = row.querySelector('td:last-child');
+        const existing = msgCell.querySelector('.inline-error');
+        if (existing) existing.remove();
+        const errSpan = document.createElement('span');
+        errSpan.className = 'inline-error text-muted';
+        errSpan.style.color = 'var(--bad)';
+        errSpan.style.fontSize = 'var(--t-12)';
+        errSpan.style.marginLeft = 'var(--s-8)';
+        errSpan.textContent = data.error;
+        msgCell.appendChild(errSpan);
+        setTimeout(() => errSpan.remove(), 3000);
+        btn.disabled = false;
+        btn.textContent = originalText;
       } else {
-        loadSecurities();
+        const row = btn.closest('tr');
+        const msgCell = row.querySelector('td:last-child');
+        const existing = msgCell.querySelector('.inline-success');
+        if (existing) existing.remove();
+        const okSpan = document.createElement('span');
+        okSpan.className = 'inline-success';
+        okSpan.style.color = 'var(--good)';
+        okSpan.style.fontSize = 'var(--t-12)';
+        okSpan.style.marginLeft = 'var(--s-8)';
+        okSpan.textContent = '已刷新';
+        msgCell.appendChild(okSpan);
+        setTimeout(() => {
+          okSpan.remove();
+          loadSecurities();
+        }, 1000);
       }
+    })
+    .catch(err => {
+      btn.disabled = false;
+      btn.textContent = originalText;
+      const row = btn.closest('tr');
+      const msgCell = row.querySelector('td:last-child');
+      const existing = msgCell.querySelector('.inline-error');
+      if (existing) existing.remove();
+      const errSpan = document.createElement('span');
+      errSpan.className = 'inline-error text-muted';
+      errSpan.style.color = 'var(--bad)';
+      errSpan.style.fontSize = 'var(--t-12)';
+      errSpan.style.marginLeft = 'var(--s-8)';
+      errSpan.textContent = '请求失败';
+      msgCell.appendChild(errSpan);
+      setTimeout(() => errSpan.remove(), 3000);
     });
 }
 

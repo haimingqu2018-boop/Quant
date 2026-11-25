@@ -180,6 +180,8 @@ body {
 }
 
 .btn-text:hover { text-decoration: underline; color: var(--accent); }
+.btn-text--danger { color: var(--bad); }
+.btn-text--danger:hover { color: var(--bad-dark, #b91c1c); }
 
 .btn-danger {
   background: var(--surface);

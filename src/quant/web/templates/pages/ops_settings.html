@@ -15,45 +15,648 @@
   <p class="subtitle">标的池、费率、风控限额、研究规程</p>
 </div>
 
-<div style="display: grid; gap: var(--s-16);">
-  <div class="card">
-    <div class="card-title">标的池</div>
-    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
-      配置文件：<code>config/universe_etf.toml</code>、<code>config/universe_stock.toml</code>
-    </p>
-    <p style="font-size: var(--t-14);">
-      当前包含 ETF 和股票标的，每个标的配置了品种、资产类别、T+0 属性、涨跌幅限制。
-    </p>
-  </div>
+<div id="settings-feedback" class="alert-banner" style="display:none;margin-bottom:var(--s-16)"></div>
 
-  <div class="card">
-    <div class="card-title">费率模型</div>
-    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
-      配置文件：<code>config/costs.toml</code>
-    </p>
-    <p style="font-size: var(--t-14);">
-      按品种（stock/fund/cbond）配置佣金率、最低佣金、印花税率、过户费率，以及全局滑点率。
-    </p>
-  </div>
+<div class="tabs" role="tablist">
+  <button class="tab-btn active" role="tab" data-tab="costs" aria-selected="true">费率</button>
+  <button class="tab-btn" role="tab" data-tab="risk" aria-selected="false">风控</button>
+  <button class="tab-btn" role="tab" data-tab="notify" aria-selected="false">通知</button>
+  <button class="tab-btn" role="tab" data-tab="execution" aria-selected="false">执行</button>
+  <button class="tab-btn" role="tab" data-tab="research" aria-selected="false">规程</button>
+  <button class="tab-btn" role="tab" data-tab="securities" aria-selected="false">标的池</button>
+</div>
 
+<!-- ============================================================ 费率 Tab -->
+<div class="tab-panel" id="panel-costs" role="tabpanel">
   <div class="card">
-    <div class="card-title">风控限额</div>
-    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
-      配置文件：<code>config/risk.toml</code>
+    <div class="card-title">费率配置</div>
+    <p class="text-muted" style="font-size:var(--t-13);margin-bottom:var(--s-16)">
+      所有比例都是小数：0.00025 即万分之 2.5。佣金率范围 0~0.01。
     </p>
-    <p style="font-size: var(--t-14);">
-      单笔委托上限、最大笔数、回撤暂停阈值、现金容差等。
-    </p>
-  </div>
+    <form id="form-costs" data-config="costs">
 
-  <div class="card">
-    <div class="card-title">研究规程</div>
-    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
-      配置文件：<code>config/research.toml</code>
-    </p>
-    <p style="font-size: var(--t-14);">
-      样本划分（设计期/验证期/封存期）、参数网格、验收标准、统计推断设定。
-    </p>
+      <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+        <legend style="font-weight:600;padding:0 var(--s-4)">基金 (fund)</legend>
+        <div class="grid-2">
+          <div class="field"><label>佣金率</label><input type="number" name="fund.commission_rate" step="0.00001" min="0" max="0.01"></div>
+          <div class="field"><label>最低佣金 (元)</label><input type="number" name="fund.commission_min" step="0.1" min="0"></div>
+          <div class="field"><label>印花税率</label><input type="number" name="fund.stamp_duty_rate" step="0.0001" min="0" max="0.01"></div>
+          <div class="field"><label>过户费率</label><input type="number" name="fund.transfer_fee_rate" step="0.00001" min="0" max="0.01"></div>
+        </div>
+      </fieldset>
+
+      <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+        <legend style="font-weight:600;padding:0 var(--s-4)">股票 (stock)</legend>
+        <div class="grid-2">
+          <div class="field"><label>佣金率</label><input type="number" name="stock.commission_rate" step="0.00001" min="0" max="0.01"></div>
+          <div class="field"><label>最低佣金 (元)</label><input type="number" name="stock.commission_min" step="0.1" min="0"></div>
+          <div class="field"><label>印花税率</label><input type="number" name="stock.stamp_duty_rate" step="0.0001" min="0" max="0.01"></div>
+          <div class="field"><label>过户费率</label><input type="number" name="stock.transfer_fee_rate" step="0.00001" min="0" max="0.01"></div>
+        </div>
+      </fieldset>
+
+      <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+        <legend style="font-weight:600;padding:0 var(--s-4)">可转债 (cbond)</legend>
+        <div class="grid-2">
+          <div class="field"><label>佣金率</label><input type="number" name="cbond.commission_rate" step="0.00001" min="0" max="0.01"></div>
+          <div class="field"><label>最低佣金 (元)</label><input type="number" name="cbond.commission_min" step="0.1" min="0"></div>
+          <div class="field"><label>印花税率</label><input type="number" name="cbond.stamp_duty_rate" step="0.0001" min="0" max="0.01"></div>
+          <div class="field"><label>过户费率</label><input type="number" name="cbond.transfer_fee_rate" step="0.00001" min="0" max="0.01"></div>
+        </div>
+      </fieldset>
+
+      <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+        <legend style="font-weight:600;padding:0 var(--s-4)">执行参数</legend>
+        <div class="grid-2">
+          <div class="field"><label>滑点率</label><input type="number" name="execution.slippage_rate" step="0.0001" min="0" max="0.05"></div>
+          <div class="field"><label>最大成交比例</label><input type="number" name="execution.max_participation" step="0.01" min="0" max="1"></div>
+        </div>
+      </fieldset>
+
+      <button type="submit" class="btn btn-primary">保存费率配置</button>
+    </form>
   </div>
 </div>
+
+<!-- ============================================================ 风控 Tab -->
+<div class="tab-panel" id="panel-risk" role="tabpanel" style="display:none">
+  <div class="card">
+    <div class="card-title">风控配置</div>
+    <p class="text-muted" style="font-size:var(--t-13);margin-bottom:var(--s-16)">
+      实盘的下单前检查与停止条件。trading_enabled 关闭后系统不再生成调仓清单。
+    </p>
+    <form id="form-risk" data-config="risk">
+
+      <div class="field" style="margin-bottom:var(--s-12)">
+        <label style="display:flex;align-items:center;gap:var(--s-8)">
+          <input type="checkbox" name="trading_enabled" style="width:18px;height:18px">
+          <span>启用交易 (trading_enabled)</span>
+        </label>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:var(--s-16)">
+        <div class="field"><label>单笔委托上限 (元)</label><input type="number" name="max_order_amount" step="1000" min="0"></div>
+        <div class="field"><label>单清单最多笔数</label><input type="number" name="max_orders" step="1" min="1"></div>
+        <div class="field"><label>最大回撤暂停</label><input type="number" name="max_drawdown_pause" step="0.01" min="0" max="1"><span class="text-muted" style="font-size:var(--t-12)">净值从最高点回撤超过此比例时暂停</span></div>
+        <div class="field"><label>现金容差 (元)</label><input type="number" name="cash_tolerance" step="0.1" min="0"></div>
+        <div class="field"><label>单笔占总资产上限</label><input type="number" name="max_order_pct" step="0.01" min="0" max="1"><span class="text-muted" style="font-size:var(--t-12)">1.0 即不限制</span></div>
+        <div class="field"><label>买卖合计占总资产上限</label><input type="number" name="max_turnover_pct" step="0.1" min="0" max="4"><span class="text-muted" style="font-size:var(--t-12)">2.0 即不限制</span></div>
+      </div>
+
+      <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+        <legend style="font-weight:600;padding:0 var(--s-4)">风险覆盖层 (overlay)</legend>
+        <div class="grid-2">
+          <div class="field"><label>单只上限 (max_weight)</label><input type="number" name="overlay.max_weight" step="0.01" min="0" max="1"><span class="text-muted" style="font-size:var(--t-12)">1.0 即不限制</span></div>
+          <div class="field"><label>资产类别上限 (class_cap)</label><input type="number" name="overlay.class_cap" step="0.01" min="0" max="1"><span class="text-muted" style="font-size:var(--t-12)">1.0 即不限制</span></div>
+          <div class="field"><label>波动目标 (vol_target)</label><input type="number" name="overlay.vol_target" step="0.01" min="0" max="1"><span class="text-muted" style="font-size:var(--t-12)">0 即不启用</span></div>
+          <div class="field"><label>波动回看天数</label><input type="number" name="overlay.vol_lookback" step="1" min="1"></div>
+          <div class="field"><label>回撤重置天数</label><input type="number" name="overlay.drawdown_reset" step="1" min="1"></div>
+          <div class="field">
+            <label>回撤检查方式</label>
+            <select name="overlay.drawdown_check">
+              <option value="signal">signal (信号日)</option>
+              <option value="daily">daily (每日)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin-top:var(--s-8)">
+          <label>回撤分级降仓</label>
+          <input type="text" name="overlay.drawdown_tiers" placeholder='例如: [[0.10, 0.5], [0.15, 0.0]]，空即不启用'>
+          <span class="text-muted" style="font-size:var(--t-12)">JSON 数组格式，空数组即不启用</span>
+        </div>
+      </fieldset>
+
+      <button type="submit" class="btn btn-primary">保存风控配置</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============================================================ 通知 Tab -->
+<div class="tab-panel" id="panel-notify" role="tabpanel" style="display:none">
+  <div class="card">
+    <div class="card-title">通知配置</div>
+    <p class="text-muted" style="font-size:var(--t-13);margin-bottom:var(--s-16)">
+      网络通知（可选）。默认关闭：不启用时告警只写本地 alerts/alerts.jsonl。
+    </p>
+    <form id="form-notify" data-config="notify">
+
+      <div class="field" style="margin-bottom:var(--s-12)">
+        <label style="display:flex;align-items:center;gap:var(--s-8)">
+          <input type="checkbox" name="enabled" style="width:18px;height:18px">
+          <span>启用通知 (enabled)</span>
+        </label>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:var(--s-16)">
+        <div class="field" style="grid-column:1/-1">
+          <label>Webhook URL</label>
+          <input type="text" name="url" placeholder="https://hooks.example.com/xxx">
+        </div>
+        <div class="field">
+          <label>最低级别</label>
+          <select name="min_level">
+            <option value="info">info</option>
+            <option value="warn">warn</option>
+            <option value="error">error</option>
+          </select>
+        </div>
+        <div class="field"><label>超时 (秒)</label><input type="number" name="timeout" step="0.5" min="0"></div>
+      </div>
+
+      <div class="field" style="margin-bottom:var(--s-16)">
+        <label style="display:flex;align-items:center;gap:var(--s-8)">
+          <input type="checkbox" name="include_amounts" style="width:18px;height:18px">
+          <span>包含金额明细 (include_amounts)</span>
+        </label>
+      </div>
+
+      <button type="submit" class="btn btn-primary">保存通知配置</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============================================================ 执行 Tab -->
+<div class="tab-panel" id="panel-execution" role="tabpanel" style="display:none">
+  <div class="card">
+    <div class="card-title">执行配置</div>
+    <p class="text-muted" style="font-size:var(--t-13);margin-bottom:var(--s-16)">
+      自动执行配置。默认全部关闭。mode=live 时需要同时满足多项先决条件。
+    </p>
+    <form id="form-execution" data-config="execution">
+
+      <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+        <legend style="font-weight:600;padding:0 var(--s-4)">自动交易 (auto_trade)</legend>
+        <div class="field" style="margin-bottom:var(--s-8)">
+          <label style="display:flex;align-items:center;gap:var(--s-8)">
+            <input type="checkbox" name="auto_trade.enabled" style="width:18px;height:18px">
+            <span>启用自动交易</span>
+          </label>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>模式</label>
+            <select name="auto_trade.mode">
+              <option value="sim">sim (模拟)</option>
+              <option value="live">live (实盘)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>确认短语</label>
+            <input type="text" name="auto_trade.confirm_phrase" placeholder="mode=live 时需匹配环境变量 QMT_CONFIRM">
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+        <legend style="font-weight:600;padding:0 var(--s-4)">模拟通道 (sim_channel)</legend>
+        <div class="grid-3">
+          <div class="field"><label>撮合延迟 (ms)</label><input type="number" name="sim_channel.fill_delay_ms" step="1" min="0"></div>
+          <div class="field"><label>部分成交比例</label><input type="number" name="sim_channel.partial_rate" step="0.1" min="0" max="1"></div>
+          <div class="field"><label>断线概率</label><input type="number" name="sim_channel.disconnect_rate" step="0.01" min="0" max="1"></div>
+          <div class="field"><label>拒单概率</label><input type="number" name="sim_channel.reject_rate" step="0.01" min="0" max="1"></div>
+          <div class="field"><label>随机种子</label><input type="number" name="sim_channel.random_seed" step="1" min="0"><span class="text-muted" style="font-size:var(--t-12)">0=不启用</span></div>
+          <div class="field">
+            <label>成交价模式</label>
+            <select name="sim_channel.fill_price_mode">
+              <option value="limit">limit (按限价)</option>
+              <option value="mid">mid (随机偏移)</option>
+            </select>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+        <legend style="font-weight:600;padding:0 var(--s-4)">执行器 (executor)</legend>
+        <div class="grid-3">
+          <div class="field"><label>轮询间隔 (秒)</label><input type="number" name="executor.poll_interval_sec" step="1" min="1"></div>
+          <div class="field"><label>收盘对账时间</label><input type="text" name="executor.close_auction_time" placeholder="15:00"></div>
+          <div class="field">
+            <label>未决订单策略</label>
+            <select name="executor.unresolved_policy">
+              <option value="block">block (卡住等人)</option>
+              <option value="cancel">cancel (自动撤单)</option>
+            </select>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+        <legend style="font-weight:600;padding:0 var(--s-4)">限额 (limits)</legend>
+        <div class="grid-2">
+          <div class="field"><label>单笔上限 (元)</label><input type="number" name="limits.max_amount_per_order" step="10000" min="0"></div>
+          <div class="field"><label>每日最多笔数</label><input type="number" name="limits.max_orders_per_day" step="1" min="1"></div>
+        </div>
+      </fieldset>
+
+      <fieldset style="border:1px solid var(--bad);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16);background:rgba(220,38,38,0.04)">
+        <legend style="font-weight:600;color:var(--bad);padding:0 var(--s-4)">QMT 真实通道 (警告)</legend>
+        <p class="text-muted" style="font-size:var(--t-12);margin-bottom:var(--s-8)">
+          使用真实通道前须确认多项先决条件，详见 config/execution.toml 注释。
+        </p>
+        <div class="grid-2">
+          <div class="field" style="grid-column:1/-1"><label>MiniQMT 路径</label><input type="text" name="qmt.path" placeholder="D:/迅投_QMT_模拟/userdata_mini"></div>
+          <div class="field"><label>会话 ID</label><input type="number" name="qmt.session_id" step="1" min="0"></div>
+          <div class="field"><label>资金账号</label><input type="text" name="qmt.account"></div>
+          <div class="field">
+            <label>账户类型</label>
+            <select name="qmt.account_type">
+              <option value="STOCK">STOCK</option>
+              <option value="HUGANGTONG">HUGANGTONG</option>
+              <option value="SHENGANGTONG">SHENGANGTONG</option>
+            </select>
+          </div>
+          <div class="field"><label>策略名称</label><input type="text" name="qmt.strategy_name"></div>
+          <div class="field"><label>备注前缀</label><input type="text" name="qmt.order_remark_prefix" maxlength="1"></div>
+        </div>
+      </fieldset>
+
+      <button type="submit" class="btn btn-primary">保存执行配置</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============================================================ 规程 Tab -->
+<div class="tab-panel" id="panel-research" role="tabpanel" style="display:none">
+  <div class="card">
+    <div class="card-title">研究规程</div>
+    <p class="text-muted" style="font-size:var(--t-13);margin-bottom:var(--s-16)">
+      这些设定在看回测结果之前写定，之后不因为结果不好看而改。
+    </p>
+
+    <div class="tabs" role="tablist" style="margin-bottom:var(--s-16)">
+      <button class="tab-btn active" role="tab" data-subtab="etf" aria-selected="true">ETF</button>
+      <button class="tab-btn" role="tab" data-subtab="stock" aria-selected="false">股票</button>
+    </div>
+
+    <!-- ETF sub-panel -->
+    <div class="sub-panel" id="subpanel-etf">
+      <form id="form-research" data-config="research">
+
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">样本划分 (periods)</legend>
+          <div class="grid-3">
+            <div class="field"><label>设计期开始</label><input type="text" name="periods.design_start" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>设计期结束</label><input type="text" name="periods.design_end" readonly style="background:var(--paper)"></div>
+            <div class="field" style="visibility:hidden"></div>
+            <div class="field"><label>验证期开始</label><input type="text" name="periods.validation_start" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>验证期结束</label><input type="text" name="periods.validation_end" readonly style="background:var(--paper)"></div>
+            <div class="field" style="visibility:hidden"></div>
+            <div class="field"><label>封存期开始</label><input type="text" name="periods.holdout_start" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>封存期结束</label><input type="text" name="periods.holdout_end" readonly style="background:var(--paper)"></div>
+          </div>
+        </fieldset>
+
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">参数网格 (grid)</legend>
+          <div class="grid-2">
+            <div class="field"><label>回看天数</label><input type="text" name="grid.lookback" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>持有只数</label><input type="text" name="grid.top_k" readonly style="background:var(--paper)"></div>
+          </div>
+        </fieldset>
+
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">验收标准 (acceptance)</legend>
+          <div class="field"><label>最低夏普比率 (相对设计期)</label><input type="number" name="acceptance.min_sharpe_ratio_vs_design" step="0.1" min="0" readonly style="background:var(--paper)"></div>
+        </fieldset>
+
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">默认值</legend>
+          <div class="field"><label>初始资金 (initial_cash)</label><input type="number" name="defaults.initial_cash" step="1000" min="0"></div>
+        </fieldset>
+
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">统计推断 (inference)</legend>
+          <div class="grid-3">
+            <div class="field"><label>基准</label><input type="text" name="inference.benchmark" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>PBO 折叠数 (S)</label><input type="text" name="inference.pbo_S" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>训练窗 (交易日)</label><input type="number" name="inference.walk_W" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>测试窗 (交易日)</label><input type="number" name="inference.walk_H" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>Bootstrap 次数</label><input type="number" name="inference.bootstrap_B" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>随机种子</label><input type="number" name="inference.seed" readonly style="background:var(--paper)"></div>
+          </div>
+        </fieldset>
+
+        <button type="submit" class="btn btn-primary">保存规程配置</button>
+      </form>
+    </div>
+
+    <!-- Stock sub-panel -->
+    <div class="sub-panel" id="subpanel-stock" style="display:none">
+      <form id="form-research-stock" data-config="research_stock">
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">样本划分 (periods)</legend>
+          <div class="grid-3">
+            <div class="field"><label>设计期开始</label><input type="text" name="periods.design_start" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>设计期结束</label><input type="text" name="periods.design_end" readonly style="background:var(--paper)"></div>
+            <div class="field" style="visibility:hidden"></div>
+            <div class="field"><label>验证期开始</label><input type="text" name="periods.validation_start" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>验证期结束</label><input type="text" name="periods.validation_end" readonly style="background:var(--paper)"></div>
+            <div class="field" style="visibility:hidden"></div>
+            <div class="field"><label>封存期开始</label><input type="text" name="periods.holdout_start" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>封存期结束</label><input type="text" name="periods.holdout_end" readonly style="background:var(--paper)"></div>
+          </div>
+        </fieldset>
+
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">参数网格 (grid)</legend>
+          <div class="grid-2">
+            <div class="field"><label>回看天数</label><input type="text" name="grid.lookback" readonly style="background:var(--paper)"></div>
+            <div class="field"><label>持有只数</label><input type="text" name="grid.top_k" readonly style="background:var(--paper)"></div>
+          </div>
+        </fieldset>
+
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">验收标准 (acceptance)</legend>
+          <div class="field"><label>最低夏普比率 (相对设计期)</label><input type="number" name="acceptance.min_sharpe_ratio_vs_design" step="0.1" min="0" readonly style="background:var(--paper)"></div>
+        </fieldset>
+
+        <fieldset style="border:1px solid var(--border);border-radius:var(--r-field);padding:var(--s-12);margin-bottom:var(--s-16)">
+          <legend style="font-weight:600;padding:0 var(--s-4)">默认值</legend>
+          <div class="field"><label>初始资金 (initial_cash)</label><input type="number" name="defaults.initial_cash" step="1000" min="0"></div>
+        </fieldset>
+
+        <button type="submit" class="btn btn-primary">保存股票规程配置</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ 标的池 Tab -->
+<div class="tab-panel" id="panel-securities" role="tabpanel" style="display:none">
+  <div class="card">
+    <div class="card-title">标的池管理</div>
+    <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-16)">
+      标的池配置包含 ETF 和股票标的，每个标的配置了品种、资产类别、T+0 属性、涨跌幅限制。
+    </p>
+    <p style="font-size:var(--t-14);margin-bottom:var(--s-16)">
+      配置文件：<code>config/universe_etf.toml</code>、<code>config/universe_stock.toml</code>
+    </p>
+    <a href="/ops/securities" class="btn btn-primary">前往证券管理页面</a>
+  </div>
+</div>
+
+<style>
+.tabs {
+  display: flex;
+  gap: var(--s-4);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--s-16);
+  overflow-x: auto;
+}
+.tab-btn {
+  padding: var(--s-8) var(--s-12);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  font-size: var(--t-14);
+  color: var(--ink-2);
+  white-space: nowrap;
+  transition: color .15s, border-color .15s;
+}
+.tab-btn:hover { color: var(--ink-0); }
+.tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.tab-panel { animation: fadeIn .2s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+fieldset { margin: 0; }
+fieldset legend { font-size: var(--t-14); }
+.alert-banner { padding: var(--s-12); border-radius: var(--r-field); font-size: var(--t-14); }
+.alert-banner.alert-good { background: rgba(34,197,94,.08); border: 1px solid var(--good); color: var(--good); }
+.alert-banner.alert-bad { background: rgba(220,38,38,.08); border: 1px solid var(--bad); color: var(--bad); }
+</style>
+
+<script>
+// ================================================================ Tab 切换
+(function initTabs() {
+  const tabBtns = document.querySelectorAll('.tabs > .tab-btn[data-tab]');
+  const panels = document.querySelectorAll('.tab-panel');
+
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabBtns.forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+
+      const tab = btn.dataset.tab;
+      panels.forEach(p => p.style.display = 'none');
+      document.getElementById('panel-' + tab).style.display = '';
+
+      // Load config on first visit
+      if (!loadedTabs.has(tab) && tab !== 'securities') {
+        loadConfig(tab);
+        loadedTabs.add(tab);
+      }
+    });
+  });
+
+  // Sub-tabs for research
+  const subTabBtns = document.querySelectorAll('.tabs > .tab-btn[data-subtab]');
+  const subPanels = document.querySelectorAll('.sub-panel');
+  subTabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      subTabBtns.forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+
+      const subtab = btn.dataset.subtab;
+      subPanels.forEach(p => p.style.display = 'none');
+      document.getElementById('subpanel-' + subtab).style.display = '';
+
+      if (!loadedTabs.has('research_stock') && subtab === 'stock') {
+        loadConfig('research_stock', 'form-research-stock');
+        loadedTabs.add('research_stock');
+      }
+    });
+  });
+})();
+
+const loadedTabs = new Set();
+
+// ================================================================ 配置加载
+async function loadConfig(name, formId) {
+  formId = formId || 'form-' + name;
+  const form = document.getElementById(formId);
+  if (!form) return;
+
+  try {
+    const res = await fetch('/api/config/' + name);
+    const data = await res.json();
+    if (data.error) { showFeedback('error', data.error); return; }
+    populateForm(form, data.config);
+  } catch (err) {
+    showFeedback('error', '加载配置失败: ' + err.message);
+  }
+}
+
+function populateForm(form, config) {
+  const inputs = form.querySelectorAll('input, select');
+  inputs.forEach(input => {
+    const name = input.name;
+    if (!name) return;
+
+    // Handle checkbox
+    if (input.type === 'checkbox') {
+      input.checked = !!getNestedValue(config, name);
+      return;
+    }
+
+    // Special handling for periods: config has arrays like periods.design = [start, end]
+    // but form has fields like periods.design_start, periods.design_end
+    if (name.startsWith('periods.') && (name.endsWith('_start') || name.endsWith('_end'))) {
+      const periodKey = name.replace('periods.', '').replace(/_start$|_end$/, '');
+      const periodArr = config.periods && config.periods[periodKey];
+      if (Array.isArray(periodArr) && periodArr.length >= 2) {
+        input.value = name.endsWith('_start') ? periodArr[0] : periodArr[1];
+      }
+      return;
+    }
+
+    const value = getNestedValue(config, name);
+    if (value === undefined || value === null) return;
+
+    // Handle array values (e.g., drawdown_tiers, grid.lookback)
+    if (Array.isArray(value)) {
+      input.value = JSON.stringify(value);
+      return;
+    }
+
+    input.value = value;
+  });
+}
+
+function getNestedValue(obj, path) {
+  // Handle dotted paths like "fund.commission_rate" or "overlay.max_weight"
+  const parts = path.split('.');
+  let current = obj;
+  for (const part of parts) {
+    if (current === undefined || current === null) return undefined;
+    current = current[part];
+  }
+  return current;
+}
+
+function setNestedValue(obj, path, value) {
+  const parts = path.split('.');
+  let current = obj;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const part = parts[i];
+    if (current[part] === undefined) current[part] = {};
+    current = current[part];
+  }
+  current[parts[parts.length - 1]] = value;
+}
+
+// ================================================================ 配置保存
+async function saveConfig(name, formId) {
+  formId = formId || 'form-' + name;
+  const form = document.getElementById(formId);
+  if (!form) return;
+
+  const data = collectFormData(form);
+
+  try {
+    const res = await fetch('/api/config/' + name, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const result = await res.json();
+    if (result.error) {
+      showFeedback('error', result.error);
+      return;
+    }
+    showFeedback('success', '保存成功');
+  } catch (err) {
+    showFeedback('error', '保存失败: ' + err.message);
+  }
+}
+
+function collectFormData(form) {
+  const result = {};
+  const inputs = form.querySelectorAll('input, select');
+  const periodsTemp = {};  // collect period start/end separately
+
+  inputs.forEach(input => {
+    const name = input.name;
+    if (!name) return;
+
+    // Special handling for periods: form has periods.design_start, periods.design_end
+    // but config expects periods.design = [start, end]
+    if (name.startsWith('periods.') && (name.endsWith('_start') || name.endsWith('_end'))) {
+      const periodKey = name.replace('periods.', '').replace(/_start$|_end$/, '');
+      if (!periodsTemp[periodKey]) periodsTemp[periodKey] = [null, null];
+      if (name.endsWith('_start')) periodsTemp[periodKey][0] = input.value;
+      else periodsTemp[periodKey][1] = input.value;
+      return;
+    }
+
+    let value;
+    if (input.type === 'checkbox') {
+      value = input.checked;
+    } else if (input.type === 'number') {
+      value = input.value === '' ? null : parseFloat(input.value);
+    } else {
+      value = input.value;
+    }
+
+    // Try to parse JSON for text fields that look like arrays
+    if (input.type === 'text' && value && (value.startsWith('[') || value.startsWith('{'))) {
+      try { value = JSON.parse(value); } catch (e) { /* keep as string */ }
+    }
+
+    setNestedValue(result, name, value);
+  });
+
+  // Add periods arrays back
+  if (Object.keys(periodsTemp).length > 0) {
+    if (!result.periods) result.periods = {};
+    for (const [key, arr] of Object.entries(periodsTemp)) {
+      if (arr[0] && arr[1]) result.periods[key] = arr;
+    }
+  }
+
+  return result;
+}
+
+// ================================================================ 反馈提示
+let feedbackTimer = null;
+function showFeedback(type, message) {
+  const el = document.getElementById('settings-feedback');
+  el.className = 'alert-banner ' + (type === 'success' ? 'alert-good' : 'alert-bad');
+  el.textContent = message;
+  el.style.display = 'block';
+  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  if (feedbackTimer) clearTimeout(feedbackTimer);
+  feedbackTimer = setTimeout(() => { el.style.display = 'none'; }, 4000);
+}
+
+// ================================================================ 表单提交
+document.querySelectorAll('form[data-config]').forEach(form => {
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const configName = form.dataset.config;
+    const btn = form.querySelector('button[type="submit"]');
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '保存中...';
+
+    await saveConfig(configName, form.id);
+
+    btn.disabled = false;
+    btn.textContent = origText;
+  });
+});
+
+// ================================================================ 初始化
+// Load costs tab on page load
+(function init() {
+  loadConfig('costs');
+  loadedTabs.add('costs');
+})();
+</script>
 {% endblock %}

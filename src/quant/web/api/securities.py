@@ -5,7 +5,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from quant import paths
@@ -284,3 +284,97 @@ async def update_security_name(symbol: str, kind: str = Query("etf")):
     except Exception as e:
         logger.error(f"更新名称失败：{e}")
         return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+# 支持的指数代码 → BaoStock 查询函数名
+_INDEX_QUERY_MAP = {
+    "000300.SH": "query_hs300_stocks",
+    "000905.SH": "query_zz500_stocks",
+}
+
+
+@router.post("/import-index")
+async def import_from_index(request: Request):
+    """从指数成分导入标的池（仅返回成分数据，不写入配置文件）。
+
+    Body:
+        index_code: 指数代码，如 000300.SH（沪深300）、000905.SH（中证500）
+        date: 查询日期，如 2024-01-02
+        mode: append（追加）或 replace（覆盖），本接口暂不实现写入逻辑
+    """
+    from quant.data.sources import bao
+    from quant.data.symbols import Symbol
+
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(status_code=400, content={"error": "请求体必须是 JSON"})
+
+    index_code = (body.get("index_code") or "").strip()
+    query_date = (body.get("date") or "").strip()
+    mode = (body.get("mode") or "append").strip()
+
+    if not index_code or not query_date:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "缺少 index_code 或 date 参数"},
+        )
+
+    if mode not in ("append", "replace"):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "mode 必须是 append 或 replace"},
+        )
+
+    if index_code not in _INDEX_QUERY_MAP:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": f"不支持的指数 {index_code}，可选：{list(_INDEX_QUERY_MAP.keys())}"
+            },
+        )
+
+    query_fn_name = _INDEX_QUERY_MAP[index_code]
+
+    # 调用 BaoStock 获取成分
+    try:
+        with bao.session() as bs:
+            query_fn = getattr(bs, query_fn_name)
+            result = query_fn(date=query_date)
+            frame = bao.read_all(result)
+    except Exception as e:
+        logger.error(f"获取指数成分失败：{e}")
+        return JSONResponse(
+            status_code=500,
+            content={"error": f"获取指数成分失败：{e}"},
+        )
+
+    if frame.empty:
+        return JSONResponse(
+            status_code=400,
+            content={"error": f"{query_date} 没有查到 {index_code} 的成分"},
+        )
+
+    # 转换 symbol 格式：BaoStock 的 sh.600519 → 标准的 600519.SH
+    imported: list[dict] = []
+    skipped: list[str] = []
+    seen: set[str] = set()
+
+    for _, row in frame.iterrows():
+        bs_code = row.get("code") or ""
+        name = row.get("code_name") or ""
+        try:
+            sym = Symbol.parse(bs_code)
+            standard = str(sym)
+            if standard in seen:
+                continue
+            seen.add(standard)
+            imported.append({"symbol": standard, "name": name})
+        except Exception:
+            skipped.append(bs_code)
+
+    return {
+        "imported": imported,
+        "skipped": skipped,
+        "count": len(imported),
+    }

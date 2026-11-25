@@ -10,39 +10,140 @@
 {% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <h1>告警中心</h1>
-  <p class="subtitle">数据问题、风控触发、系统异常</p>
+<div class="page-header" style="display: flex; justify-content: space-between; align-items: center;">
+  <div>
+    <h1>告警中心</h1>
+    <p class="subtitle">数据问题、风控触发、系统异常</p>
+  </div>
+  <button id="refresh-btn" class="btn btn-secondary" onclick="loadAlerts()">刷新</button>
+</div>
+
+<div id="filter-tabs" style="display: flex; gap: var(--s-8); margin-bottom: var(--s-16);">
+  <button class="filter-tab active" data-level="all" onclick="setFilter('all')">全部</button>
+  <button class="filter-tab" data-level="error" onclick="setFilter('error')">错误</button>
+  <button class="filter-tab" data-level="warning" onclick="setFilter('warning')">警告</button>
+  <button class="filter-tab" data-level="info" onclick="setFilter('info')">信息</button>
 </div>
 
 <div id="alerts-container">
   <div class="card"><p class="text-muted">加载中...</p></div>
 </div>
 
+<style>
+.filter-tab {
+  padding: var(--s-8) var(--s-16);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  border-radius: var(--radius);
+  font-size: var(--t-14);
+  transition: all 0.2s;
+}
+.filter-tab:hover {
+  background: var(--bg-hover);
+}
+.filter-tab.active {
+  background: var(--primary);
+  color: white;
+  border-color: var(--primary);
+}
+</style>
+
 <script>
-fetch('/api/ops/alerts')
-  .then(r => r.json())
-  .then(data => {
-    const container = document.getElementById('alerts-container');
-    if (!data.alerts || data.alerts.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state">
-          <p>没有告警。</p>
-          <p>系统运行正常，数据源、账户、策略都没有需要处理的问题。</p>
-        </div>`;
-      return;
-    }
-    container.innerHTML = '<div style="display: grid; gap: var(--s-12);">' +
-      data.alerts.map(a => {
-        const level = a.level || 'info';
-        const cls = level === 'error' ? 'bad' : level === 'warning' ? 'warn' : 'info';
-        return `
-        <div class="alert-banner alert-${cls}">
-          <strong>${a.subject || '告警'}</strong>
-          ${a.message || ''}
-          <div class="text-muted" style="font-size: var(--t-12); margin-top: var(--s-4);">${a.timestamp || ''}</div>
-        </div>`;
-      }).join('') + '</div>';
+let allAlerts = [];
+let currentFilter = 'all';
+
+function formatTimestamp(ts) {
+  if (!ts) return '';
+  try {
+    const date = new Date(ts);
+    const now = new Date();
+    const diffMs = now - date;
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffMins < 1) return '刚刚';
+    if (diffMins < 60) return `${diffMins}分钟前`;
+    if (diffHours < 24) return `${diffHours}小时前`;
+    if (diffDays < 7) return `${diffDays}天前`;
+
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    const h = String(date.getHours()).padStart(2, '0');
+    const min = String(date.getMinutes()).padStart(2, '0');
+    return `${y}-${m}-${d} ${h}:${min}`;
+  } catch (e) {
+    return ts;
+  }
+}
+
+function setFilter(level) {
+  currentFilter = level;
+  document.querySelectorAll('.filter-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.level === level);
   });
+  renderAlerts();
+}
+
+function renderAlerts() {
+  const container = document.getElementById('alerts-container');
+  const filtered = currentFilter === 'all'
+    ? allAlerts
+    : allAlerts.filter(a => (a.level || 'info') === currentFilter);
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <p>没有告警。</p>
+        <p>系统运行正常，数据源、账户、策略都没有需要处理的问题。</p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = '<div style="display: grid; gap: var(--s-12);">' +
+    filtered.map(a => {
+      const level = a.level || 'info';
+      const cls = level === 'error' ? 'bad' : level === 'warning' ? 'warn' : 'info';
+      return `
+      <div class="alert-banner alert-${cls}">
+        <strong>${a.subject || '告警'}</strong>
+        ${a.message || ''}
+        <div class="text-muted" style="font-size: var(--t-12); margin-top: var(--s-4);">${formatTimestamp(a.timestamp)}</div>
+      </div>`;
+    }).join('') + '</div>';
+}
+
+function loadAlerts() {
+  const btn = document.getElementById('refresh-btn');
+  const container = document.getElementById('alerts-container');
+
+  btn.disabled = true;
+  btn.textContent = '加载中...';
+  container.innerHTML = '<div class="card"><p class="text-muted">加载中...</p></div>';
+
+  fetch('/api/ops/alerts')
+    .then(r => r.json())
+    .then(data => {
+      allAlerts = data.alerts || [];
+      renderAlerts();
+    })
+    .catch(err => {
+      console.error('Failed to load alerts:', err);
+      container.innerHTML = `
+        <div class="card" style="text-align: center; padding: var(--s-24);">
+          <p style="color: var(--error); margin-bottom: var(--s-12);">加载失败，请重试</p>
+          <button class="btn btn-secondary" onclick="loadAlerts()">重试</button>
+        </div>`;
+    })
+    .finally(() => {
+      btn.disabled = false;
+      btn.textContent = '刷新';
+    });
+}
+
+loadAlerts();
 </script>
 {% endblock %}

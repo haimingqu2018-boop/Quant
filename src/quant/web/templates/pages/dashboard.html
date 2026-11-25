@@ -1,6 +1,8 @@
 {% extends "layout.html" %}
 {% from "components/page_help.html" import page_help %}
 
+{% block sidebar %}{% endblock %}
+
 {% block content %}
 {{ page_help(page_key, help_items) }}
 
@@ -9,13 +11,11 @@
   <p class="subtitle">今天状态怎么样？需要做什么？</p>
 </div>
 
-<div class="grid-4" style="margin-bottom: var(--s-24);">
-  <div id="status-cards" class="grid-4" style="grid-column: 1 / -1;">
-    <div class="card"><div class="status-card-subtitle">📊 数据状态</div><div class="status-card-value text-muted">加载中...</div></div>
-    <div class="card"><div class="status-card-subtitle">💰 账户</div><div class="status-card-value text-muted">加载中...</div></div>
-    <div class="card"><div class="status-card-subtitle">🔔 告警</div><div class="status-card-value text-muted">加载中...</div></div>
-    <div class="card"><div class="status-card-subtitle">📅 今天</div><div class="status-card-value text-muted">加载中...</div></div>
-  </div>
+<div id="status-cards" class="grid-4" style="margin-bottom: var(--s-24);">
+  <div class="card"><div class="status-card-subtitle">📊 数据状态</div><div class="status-card-value text-muted">加载中...</div></div>
+  <div class="card"><div class="status-card-subtitle">💰 账户</div><div class="status-card-value text-muted">加载中...</div></div>
+  <div class="card"><div class="status-card-subtitle">🔔 告警</div><div class="status-card-value text-muted">加载中...</div></div>
+  <div class="card"><div class="status-card-subtitle">📅 今天</div><div class="status-card-value text-muted">加载中...</div></div>
 </div>
 
 <script>

@@ -1,6 +1,12 @@
 {% extends "layout.html" %}
 {% from "components/page_help.html" import page_help %}
 
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/accounts" aria-current="page">所有账户</a>
+</nav>
+{% endblock %}
+
 {% block content %}
 {{ page_help("accounts_list", help_items) }}
 

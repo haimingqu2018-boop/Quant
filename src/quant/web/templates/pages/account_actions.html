@@ -1,5 +1,14 @@
 {% extends "layout.html" %}
 
+{% block sidebar %}
+<nav class="sidebar-nav">
+  <a href="/accounts">所有账户</a>
+  <a href="/accounts/{{ account_name }}">账户详情</a>
+  <a href="/accounts/{{ account_name }}/ticket">调仓清单</a>
+  <a href="/accounts/{{ account_name }}/actions" aria-current="page">账户操作</a>
+</nav>
+{% endblock %}
+
 {% block content %}
 <div class="page-header">
   <h1>账户操作</h1>

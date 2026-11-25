@@ -25,6 +25,13 @@
   <form id="backtest-form">
     <div class="grid-2">
       <div class="field">
+        <label for="universe">标的池</label>
+        <select id="universe" name="universe">
+          <option value="etf">ETF</option>
+          <option value="stock">股票</option>
+        </select>
+      </div>
+      <div class="field">
         <label for="strategy">策略类型</label>
         <select id="strategy" name="strategy">
           <option value="rotation">动量轮动</option>
@@ -96,7 +103,27 @@
 </div>
 
 <script>
-// 恢复上次回测状态（切走页面后回来）
+// 恢复上次回测表单值
+(function restoreFormState() {
+  const saved = sessionStorage.getItem('backtest_form');
+  if (saved) {
+    try {
+      const f = JSON.parse(saved);
+      if (f.universe) document.getElementById('universe').value = f.universe;
+      if (f.strategy) document.getElementById('strategy').value = f.strategy;
+      if (f.frequency) document.getElementById('frequency').value = f.frequency;
+      if (f.lookback) document.getElementById('lookback').value = f.lookback;
+      if (f.top_k) document.getElementById('top_k').value = f.top_k;
+      if (f.min_momentum !== undefined) document.getElementById('min_momentum').value = f.min_momentum;
+      if (f.weighting) document.getElementById('weighting').value = f.weighting;
+      if (f.start_date) document.getElementById('start_date').value = f.start_date;
+      if (f.end_date) document.getElementById('end_date').value = f.end_date;
+      if (f.initial_cash) document.getElementById('initial_cash').value = f.initial_cash;
+    } catch (e) { /* ignore */ }
+  }
+})();
+
+// 恢复上次回测任务状态（切走页面后回来）
 (function restoreState() {
   const taskId = sessionStorage.getItem('backtest_task_id');
   if (!taskId) return;
@@ -137,6 +164,8 @@ document.getElementById('backtest-form').addEventListener('submit', function(e) 
   btn.textContent = '运行中...';
 
   const params = {
+    universe: document.getElementById('universe').value,
+    strategy: document.getElementById('strategy').value,
     lookback: parseInt(document.getElementById('lookback').value) || 60,
     top_k: parseInt(document.getElementById('top_k').value) || 2,
     min_momentum: parseFloat(document.getElementById('min_momentum').value) || 0,
@@ -146,6 +175,20 @@ document.getElementById('backtest-form').addEventListener('submit', function(e) 
     end_date: document.getElementById('end_date').value,
     initial_cash: parseFloat(document.getElementById('initial_cash').value) || 20000,
   };
+
+  // 保存表单状态
+  sessionStorage.setItem('backtest_form', JSON.stringify({
+    universe: params.universe,
+    strategy: params.strategy,
+    frequency: params.frequency,
+    lookback: params.lookback,
+    top_k: params.top_k,
+    min_momentum: params.min_momentum,
+    weighting: params.weighting,
+    start_date: params.start_date,
+    end_date: params.end_date,
+    initial_cash: params.initial_cash,
+  }));
 
   const resultDiv = document.getElementById('backtest-result');
   resultDiv.style.display = 'block';

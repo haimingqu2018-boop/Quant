@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -80,7 +81,27 @@ def update_raw(universe: Universe, report: UpdateReport, use_package: bool = Tru
     def refs(symbol: Symbol) -> dict[str, int | str]:
         return report.references.setdefault(str(symbol), {})
 
-    with bao.session() as bs:
+    # BaoStock 登录：失败时不中断整个流程，只记 error 告警、跳过该来源，其余来源照常。
+    # 参见 docs/开发状态.md W2：2026-11-24 实测两次登录失败把整次 run-daily 停在取数环节。
+    bao_session_cm = bao.session()
+    bao_login_error: Exception | None = None
+    try:
+        bs = bao_session_cm.__enter__()
+    except Exception as exc:  # noqa: BLE001
+        bs = None
+        bao_login_error = exc
+        error_msg = f"{type(exc).__name__}: {str(exc)[:160]}"
+        from quant.ops.alerts import raise_alert
+
+        raise_alert(
+            level="error",
+            source="data.update",
+            key=f"baostock_login_failed/{exc.__class__.__name__}",
+            title="BaoStock 登录失败",
+            body=error_msg,
+        )
+
+    try:
 
         def bao_daily(symbol: Symbol, kind: str) -> pd.DataFrame:
             # 同一次查询顺带得到前收盘价序列，用来核对除权除息
@@ -103,17 +124,38 @@ def update_raw(universe: Universe, report: UpdateReport, use_package: bool = Tru
                 _save_daily, "tencent", web.fetch_daily_tencent, symbol, kind, rev
             )
             if kind != "cbond":
-                result["baostock"] = _attempt(_save_daily, "baostock", bao_daily, symbol, kind, rev)
-                if isinstance(result["baostock"], str) and kind != "index":
-                    refs(symbol)["baostock_preclose"] = result["baostock"]
+                if bs is not None:
+                    result["baostock"] = _attempt(
+                        _save_daily, "baostock", bao_daily, symbol, kind, rev
+                    )
+                    if isinstance(result["baostock"], str) and kind != "index":
+                        refs(symbol)["baostock_preclose"] = result["baostock"]
+                else:
+                    # BaoStock 登录失败：该来源本次不可用，如实记录而不是掩盖成"数据正常"。
+                    error_text = (
+                        f"ConnectionError: BaoStock 登录失败，本次不可用"
+                        f"（{type(bao_login_error).__name__}: {str(bao_login_error)[:80]}）"
+                        if bao_login_error is not None
+                        else "ConnectionError: BaoStock 登录失败，本次不可用"
+                    )
+                    result["baostock"] = error_text
+                    if kind != "index":
+                        refs(symbol)["baostock_preclose"] = error_text
             report.fetched[str(symbol)] = result
 
-        try:
-            basic = bao.fetch_basic([s for s, _ in targets], bs)
-            if len(basic):
-                store.write_frame(basic, securities_path())
-        except Exception as exc:  # noqa: BLE001
-            report.references.setdefault("*", {})["baostock_basic"] = f"{type(exc).__name__}: {exc}"
+        if bs is not None:
+            try:
+                basic = bao.fetch_basic([s for s, _ in targets], bs)
+                if len(basic):
+                    store.write_frame(basic, securities_path())
+            except Exception as exc:  # noqa: BLE001
+                report.references.setdefault("*", {})["baostock_basic"] = (
+                    f"{type(exc).__name__}: {exc}"
+                )
+    finally:
+        if bs is not None:
+            with contextlib.suppress(Exception):
+                bao_session_cm.__exit__(None, None, None)
 
     try:
         with tdx_xdxr.Client() as client:

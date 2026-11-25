@@ -59,6 +59,36 @@
   <div id="import-message" style="margin-top:var(--s-12);"></div>
 </div>
 
+<!-- 从指数成分导入 -->
+<div class="card" style="margin-bottom:var(--s-24);">
+  <div class="card-title">从指数成分导入</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    从沪深300、中证500等指数的历史成分批量导入股票到标的池
+  </p>
+  <form id="index-import-form" style="display:flex;gap:var(--s-12);align-items:end;flex-wrap:wrap;">
+    <div class="field" style="margin:0;">
+      <label for="index-code">指数</label>
+      <select id="index-code" name="index_code">
+        <option value="000300.SH">沪深300</option>
+        <option value="000905.SH">中证500</option>
+      </select>
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="index-date">查询日期</label>
+      <input type="date" id="index-date" name="date" value="2024-01-02" required>
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="import-mode">模式</label>
+      <select id="import-mode" name="mode">
+        <option value="append">追加到现有标的</option>
+        <option value="replace">覆盖现有标的</option>
+      </select>
+    </div>
+    <button type="submit" class="btn btn-secondary">导入</button>
+  </form>
+  <div id="index-import-message" style="margin-top:var(--s-12);"></div>
+</div>
+
 <!-- 证券列表 -->
 <div class="card">
   <div class="card-title">标的池（<span id="count">0</span> 只）</div>
@@ -168,6 +198,45 @@ document.getElementById('import-form').addEventListener('submit', function(e) {
     })
     .catch(err => {
       msg.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`;
+    });
+});
+
+// 指数成分导入
+document.getElementById('index-import-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  const formData = new FormData(this);
+  const data = Object.fromEntries(formData);
+  const msg = document.getElementById('index-import-message');
+  const btn = this.querySelector('button[type="submit"]');
+  const originalText = btn.textContent;
+
+  msg.innerHTML = '<div class="alert-banner alert-info">正在获取指数成分...</div>';
+  btn.disabled = true;
+  btn.textContent = '导入中...';
+
+  fetch('/api/securities/import-index', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(data)
+  })
+    .then(r => r.json())
+    .then(result => {
+      if (result.error) {
+        msg.innerHTML = `<div class="alert-banner alert-bad">${result.error}</div>`;
+      } else {
+        const skippedMsg = result.skipped?.length ? `，${result.skipped.length} 只跳过（格式问题）` : '';
+        msg.innerHTML = `<div class="alert-banner alert-good">
+          导入成功：${result.added_count} 只股票已添加到标的池${skippedMsg}
+        </div>`;
+        loadSecurities();
+      }
+    })
+    .catch(err => {
+      msg.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`;
+    })
+    .finally(() => {
+      btn.disabled = false;
+      btn.textContent = originalText;
     });
 });
 

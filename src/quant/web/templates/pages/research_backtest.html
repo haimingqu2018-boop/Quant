@@ -41,11 +41,24 @@
       <div class="field">
         <label for="frequency">调仓频率</label>
         <select id="frequency" name="frequency">
-          <option value="weekly">每周</option>
-          <option value="biweekly">隔周</option>
-          <option value="monthly">每月</option>
-          <option value="quarterly">每季</option>
+          <option value="daily">每个交易日</option>
+          <option value="weekly" selected>每周最后一个交易日</option>
+          <option value="weekly:1">每周不晚于周一</option>
+          <option value="weekly:2">每周不晚于周二</option>
+          <option value="weekly:3">每周不晚于周三</option>
+          <option value="weekly:4">每周不晚于周四</option>
+          <option value="biweekly">隔周最后一个交易日</option>
+          <option value="monthly">每月最后一个交易日</option>
+          <option value="monthly:1">每月第1个交易日</option>
+          <option value="monthly:5">每月第5个交易日</option>
+          <option value="monthly:10">每月第10个交易日</option>
+          <option value="quarterly">每季度最后一个交易日</option>
+          <option value="every:5">每隔5个交易日</option>
+          <option value="every:10">每隔10个交易日</option>
+          <option value="every:20">每隔20个交易日</option>
+          <option value="__custom">自定义...</option>
         </select>
+        <input type="text" id="frequency_custom" placeholder="例如: every:7, monthly:3" style="display:none;margin-top:var(--s-4);font-size:var(--t-13)">
       </div>
     </div>
 
@@ -103,6 +116,15 @@
 </div>
 
 <script>
+// 自定义频率：选择"自定义..."时显示输入框
+(function() {
+  const freqSelect = document.getElementById('frequency');
+  const freqCustom = document.getElementById('frequency_custom');
+  freqSelect.addEventListener('change', function() {
+    freqCustom.style.display = this.value === '__custom' ? '' : 'none';
+  });
+})();
+
 // 恢复上次回测表单值
 (function restoreFormState() {
   const saved = sessionStorage.getItem('backtest_form');
@@ -111,7 +133,18 @@
       const f = JSON.parse(saved);
       if (f.universe) document.getElementById('universe').value = f.universe;
       if (f.strategy) document.getElementById('strategy').value = f.strategy;
-      if (f.frequency) document.getElementById('frequency').value = f.frequency;
+      if (f.frequency) {
+        const freqSelect = document.getElementById('frequency');
+        const freqCustom = document.getElementById('frequency_custom');
+        const optExists = [...freqSelect.options].some(o => o.value === f.frequency);
+        if (optExists) {
+          freqSelect.value = f.frequency;
+        } else {
+          freqSelect.value = '__custom';
+          freqCustom.value = f.frequency;
+          freqCustom.style.display = '';
+        }
+      }
       if (f.lookback) document.getElementById('lookback').value = f.lookback;
       if (f.top_k) document.getElementById('top_k').value = f.top_k;
       if (f.min_momentum !== undefined) document.getElementById('min_momentum').value = f.min_momentum;
@@ -169,7 +202,7 @@ document.getElementById('backtest-form').addEventListener('submit', function(e) 
     lookback: parseInt(document.getElementById('lookback').value) || 60,
     top_k: parseInt(document.getElementById('top_k').value) || 2,
     min_momentum: parseFloat(document.getElementById('min_momentum').value) || 0,
-    frequency: document.getElementById('frequency').value,
+    frequency: (() => { const f = document.getElementById('frequency'); return f.value === '__custom' ? document.getElementById('frequency_custom').value.trim() : f.value; })(),
     weighting: document.getElementById('weighting').value,
     start_date: document.getElementById('start_date').value,
     end_date: document.getElementById('end_date').value,

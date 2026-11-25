@@ -28,6 +28,24 @@ class TestDataAPI:
         data = response.json()
         assert "symbols" in data
 
+    def test_symbols_kind_etf(self, client):
+        response = client.get("/api/data/symbols?kind=etf")
+        assert response.status_code == 200
+        data = response.json()
+        assert "symbols" in data
+        # ETF symbols should have kind "fund"
+        for s in data["symbols"]:
+            assert s["kind"] == "fund"
+
+    def test_symbols_kind_stock(self, client):
+        response = client.get("/api/data/symbols?kind=stock")
+        assert response.status_code == 200
+        data = response.json()
+        assert "symbols" in data
+        # Stock symbols should have kind "stock"
+        for s in data["symbols"]:
+            assert s["kind"] == "stock"
+
     def test_calendar(self, client):
         response = client.get("/api/data/calendar")
         assert response.status_code == 200

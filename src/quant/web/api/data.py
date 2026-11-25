@@ -157,15 +157,18 @@ async def _run_update(task_id: str):
 
 
 @router.get("/symbols")
-async def list_symbols():
-    """标的池列表。"""
+async def list_symbols(kind: str | None = None):
+    """标的池列表。
+
+    参数:
+        kind: 可选过滤，支持 "stock"、"etf"（对应 kind=fund），不传则返回全部
+    """
     try:
         import pandas as pd
 
+        from quant.config import load_universe
         from quant.data import update as data_update
-        from quant.web.dependencies import get_universe
-
-        universe = get_universe()
+        from quant import paths
 
         # 读取证券名称
         names = {}
@@ -179,19 +182,61 @@ async def list_symbols():
             "fund": "基金", "stock": "股票", "cbond": "可转债", "index": "指数",
         }
 
+        # 根据 kind 参数加载对应的 universe 文件
+        # etf 参数加载 universe_etf.toml，stock 参数加载 universe_stock.toml
+        # 不传则加载两个文件
+        config_dir = paths.config_dir()
+        universes = []
+
+        if kind == "stock":
+            # 只加载股票文件
+            stock_path = config_dir / "universe_stock.toml"
+            if stock_path.exists():
+                universes.append(load_universe(stock_path))
+        elif kind == "etf":
+            # 只加载 ETF 文件
+            etf_path = config_dir / "universe_etf.toml"
+            if etf_path.exists():
+                universes.append(load_universe(etf_path))
+        else:
+            # 加载全部（ETF + 股票文件）
+            etf_path = config_dir / "universe_etf.toml"
+            stock_path = config_dir / "universe_stock.toml"
+            if etf_path.exists():
+                universes.append(load_universe(etf_path))
+            if stock_path.exists():
+                universes.append(load_universe(stock_path))
+
+        # 合并所有标的（去重）
+        all_symbols = {}
+        benchmark = None
+        for u in universes:
+            if benchmark is None:
+                benchmark = u.benchmark
+            for symbol, instrument in u.instruments.items():
+                if symbol not in all_symbols:
+                    all_symbols[symbol] = instrument
+
+        # 按 kind 过滤结果
+        # etf 对应 kind=fund，stock 对应 kind=stock
+        if kind == "etf":
+            all_symbols = {s: i for s, i in all_symbols.items() if i.kind == "fund"}
+        elif kind == "stock":
+            all_symbols = {s: i for s, i in all_symbols.items() if i.kind == "stock"}
+
         return {
             "symbols": [
                 {
                     "symbol": s,
                     "name": names.get(s, ""),
-                    "kind": universe.kind_of(s),
-                    "kind_cn": kind_names.get(universe.kind_of(s), universe.kind_of(s)),
-                    "asset_class": universe.instruments[s].asset_class,
-                    "t0": universe.instruments[s].t0,
+                    "kind": inst.kind,
+                    "kind_cn": kind_names.get(inst.kind, inst.kind),
+                    "asset_class": inst.asset_class,
+                    "t0": inst.t0,
                 }
-                for s in universe.symbols
+                for s, inst in all_symbols.items()
             ],
-            "benchmark": universe.benchmark,
+            "benchmark": benchmark,
         }
     except Exception as e:
         return {"symbols": [], "error": str(e)}

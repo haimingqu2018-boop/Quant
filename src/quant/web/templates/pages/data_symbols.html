@@ -15,52 +15,100 @@
   <p class="subtitle">查看每只证券的行情、质量、来源对比</p>
 </div>
 
+<div class="filter-tabs" style="margin-bottom: var(--s-16);">
+  <button class="filter-tab active" data-kind="" onclick="filterByKind(this, '')">全部</button>
+  <button class="filter-tab" data-kind="etf" onclick="filterByKind(this, 'etf')">ETF</button>
+  <button class="filter-tab" data-kind="stock" onclick="filterByKind(this, 'stock')">股票</button>
+</div>
+
+<style>
+.filter-tab {
+  padding: var(--s-8) var(--s-16);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink-2);
+  border-radius: var(--r-8);
+  cursor: pointer;
+  font-size: var(--t-14);
+  transition: all 0.2s;
+}
+.filter-tab:hover {
+  background: var(--paper);
+}
+.filter-tab.active {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+</style>
+
 <div id="symbols-container">
   <div class="card"><p class="text-muted" style="font-size:var(--t-14)">加载中...</p></div>
 </div>
 
 <script>
-fetch('/api/data/symbols')
-  .then(r => r.json())
-  .then(data => {
-    const container = document.getElementById('symbols-container');
-    if (!data.symbols || data.symbols.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state">
-          <p>标的池为空。</p>
-          <p>请先在系统设置中配置标的池。</p>
-          <a href="/ops/settings" class="btn btn-primary">前往设置</a>
-        </div>`;
-      return;
-    }
+let allSymbols = [];
+let currentKind = '';
+
+function loadSymbols(kind) {
+  currentKind = kind;
+  const url = kind ? '/api/data/symbols?kind=' + kind : '/api/data/symbols';
+  fetch(url)
+    .then(r => r.json())
+    .then(data => {
+      allSymbols = data.symbols || [];
+      renderSymbols(allSymbols);
+    });
+}
+
+function renderSymbols(symbols) {
+  const container = document.getElementById('symbols-container');
+  if (!symbols || symbols.length === 0) {
     container.innerHTML = `
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-title">标的池（${data.symbols.length} 只）</div>
-          ${data.symbols.map(s => `
-            <div class="todo-item" style="cursor:pointer;min-height:48px;" onclick="showDetail('${s.symbol}')">
-              <div>
-                <div style="font-size:var(--t-14);font-weight:600;">
-                  ${s.name || s.symbol}
-                  ${s.name ? '<span class="text-muted" style="font-size:var(--t-12);margin-left:var(--s-8);">' + s.symbol + '</span>' : ''}
-                </div>
-                <div style="font-size:var(--t-12);color:var(--ink-3);margin-top:2px;">
-                  ${s.asset_class || '-'} · ${s.kind_cn || s.kind} · ${s.t0 ? 'T+0' : 'T+1'}
-                </div>
+      <div class="empty-state">
+        <p>标的池为空。</p>
+        <p>请先在系统设置中配置标的池。</p>
+        <a href="/ops/settings" class="btn btn-primary">前往设置</a>
+      </div>`;
+    return;
+  }
+  container.innerHTML = `
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">标的池（${symbols.length} 只）</div>
+        ${symbols.map(s => `
+          <div class="todo-item" style="cursor:pointer;min-height:48px;" onclick="showDetail('${s.symbol}')">
+            <div>
+              <div style="font-size:var(--t-14);font-weight:600;">
+                ${s.name || s.symbol}
+                ${s.name ? '<span class="text-muted" style="font-size:var(--t-12);margin-left:var(--s-8);">' + s.symbol + '</span>' : ''}
               </div>
-              <span class="badge badge-info" style="margin-left:auto;">${s.kind_cn || s.kind}</span>
+              <div style="font-size:var(--t-12);color:var(--ink-3);margin-top:2px;">
+                ${s.asset_class || '-'} · ${s.kind_cn || s.kind} · ${s.t0 ? 'T+0' : 'T+1'}
+              </div>
             </div>
-          `).join('')}
-        </div>
-        <div class="card" id="detail-card">
-          <div class="card-title">行情详情</div>
-          <div class="empty-state" style="padding:var(--s-24);">
-            <p class="text-muted" style="font-size:var(--t-14);">点击左侧证券查看详情</p>
+            <span class="badge badge-info" style="margin-left:auto;">${s.kind_cn || s.kind}</span>
           </div>
+        `).join('')}
+      </div>
+      <div class="card" id="detail-card">
+        <div class="card-title">行情详情</div>
+        <div class="empty-state" style="padding:var(--s-24);">
+          <p class="text-muted" style="font-size:var(--t-14);">点击左侧证券查看详情</p>
         </div>
       </div>
-    `;
-  });
+    </div>
+  `;
+}
+
+function filterByKind(btn, kind) {
+  document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  loadSymbols(kind);
+}
+
+// 初始加载
+loadSymbols('');
 
 function showDetail(symbol) {
   fetch('/api/data/symbols/' + symbol)

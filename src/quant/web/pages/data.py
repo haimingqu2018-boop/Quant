@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -20,29 +19,7 @@ templates.env.cache_size = 400
 @router.get("/data")
 async def data_overview(request: Request):
     """数据概览。"""
-    source_cards = []
-    try:
-        from quant.data import health as data_health
-        from quant.web.dependencies import get_universe
-
-        universe = get_universe()
-        today = date.today()
-        report = data_health.check_all_sources([*universe.symbols, universe.benchmark], today)
-
-        for name, h in report.items():
-            source_cards.append({
-                "name": name,
-                "completeness": f"{h.completeness:.1%}",
-                "staleness": f"{h.staleness_days} 天前" if h.staleness_days > 0 else "今天",
-                "status": "ok" if h.healthy else "warn",
-                "problem_count": len(h.problem_symbols),
-            })
-    except Exception:
-        source_cards = [
-            {"name": s, "completeness": "?", "staleness": "未知", "status": "warn", "problem_count": 0}
-            for s in ["tdx", "sina", "tencent", "baostock"]
-        ]
-
+    # 模板通过 JS fetch /api/data/health 获取数据，Python 端无需构建 source_cards
     return templates.TemplateResponse(
         request,
         "pages/data_overview.html",
@@ -50,7 +27,6 @@ async def data_overview(request: Request):
             "page_title": "数据概览",
             "current_domain": "data",
             "current_page": "overview",
-            "source_cards": source_cards,
         },
     )
 
@@ -75,36 +51,7 @@ async def data_update_page(request: Request):
 @router.get("/data/symbols")
 async def data_symbols_page(request: Request):
     """证券浏览页。"""
-    symbols = []
-    kind_names = {"fund": "基金", "stock": "股票", "cbond": "可转债", "index": "指数"}
-    try:
-        import pandas as pd
-
-        from quant.data import update as data_update
-        from quant.web.dependencies import get_universe
-
-        universe = get_universe()
-
-        # 读取证券名称
-        names = {}
-        sec_path = data_update.securities_path()
-        if sec_path.exists():
-            sec_df = pd.read_parquet(sec_path)
-            names = dict(zip(sec_df["symbol"], sec_df["name"], strict=False))
-
-        for s in universe.symbols:
-            kind = universe.kind_of(s)
-            symbols.append({
-                "symbol": s,
-                "name": names.get(s, ""),
-                "kind": kind,
-                "kind_cn": kind_names.get(kind, kind),
-                "asset_class": universe.instruments[s].asset_class,
-                "t0": universe.instruments[s].t0,
-            })
-    except Exception:
-        pass
-
+    # 模板通过 JS fetch /api/data/symbols 获取数据，Python 端无需构建 symbols
     return templates.TemplateResponse(
         request,
         "pages/data_symbols.html",
@@ -112,7 +59,6 @@ async def data_symbols_page(request: Request):
             "page_title": "证券浏览",
             "current_domain": "data",
             "current_page": "symbols",
-            "symbols": symbols,
         },
     )
 

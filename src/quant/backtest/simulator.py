@@ -412,8 +412,21 @@ class Simulator:
         reference = self._reference(symbol, day)
         if reference is None:
             return 0.0, float("inf"), 0.0, float("inf")
+
+        # 股票使用新的 limit_rules 模块，ETF 维持原路径
+        if instrument.kind == "stock":
+            from quant.data import limit_rules
+            # TODO: P0-2 完成后传入真实的 is_st 和 listing_days
+            # 当前使用默认值：is_st=False, listing_days=100（安全值，不会触发新股不限规则）
+            pct = limit_rules.limit_pct(symbol, day, is_st=False, listing_days=100)
+            if pct is None:
+                # 新股前 5 日不限
+                return 0.0, float("inf"), 0.0, float("inf")
+        else:
+            pct = instrument.limit_pct(day.date())
+
         return rules.order_limits(
-            reference, instrument.limit_pct(day.date()), instrument.kind,
+            reference, pct, instrument.kind,
             self.config.price_band, self.config.sell_band,
         )  # fmt: skip
 

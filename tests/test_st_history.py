@@ -123,7 +123,7 @@ class TestCurateIsST:
         raw = _raw_with_st(rows)
         result = curate.curate_frames("X", raw, None)
         # baostock 说 ST，应该以它为准
-        assert result["is_st"].iloc[0] is True or result["is_st"].iloc[0] == True  # noqa: E712
+        assert result["is_st"].iloc[0]
 
     def test_non_baostock_sources_default_is_st(self):
         """非 baostock 来源没有 is_st 时应默认 False。"""
@@ -138,7 +138,7 @@ class TestCurateIsST:
         frame["symbol"] = "X"
         result = curate.curate_frames("X", frame, None)
         assert "is_st" in result.columns
-        assert result["is_st"].iloc[0] is False or result["is_st"].iloc[0] == False  # noqa: E712
+        assert not result["is_st"].iloc[0]
 
 
 # -------------------------------------------------------------------- 三类股票
@@ -152,7 +152,7 @@ class TestSTCategories:
         rows = [_bar(f"2025-01-0{i}", is_st=False) for i in range(2, 7)]
         raw = _raw_with_st(rows)
         result = curate.curate_frames("NEVER_ST", raw, None)
-        assert result["is_st"].all() == False  # noqa: E712
+        assert not result["is_st"].any()
 
     def test_former_st_stock摘帽(self):
         """曾经 ST 后摘帽：部分日期 is_st 为 True，之后为 False。"""
@@ -167,14 +167,14 @@ class TestSTCategories:
         result = curate.curate_frames("FORMER_ST", raw, None)
         # 前三天 ST，后两天正常
         assert result["is_st"].sum() == 3
-        assert result.iloc[3:]["is_st"].all() == False  # noqa: E712
+        assert not result.iloc[3:]["is_st"].any()
 
     def test_persistent_st_stock(self):
         """全历史 ST：所有日期 is_st 为 True。"""
         rows = [_bar(f"2024-01-0{i}", is_st=True) for i in range(2, 7)]
         raw = _raw_with_st(rows)
         result = curate.curate_frames("ALWAYS_ST", raw, None)
-        assert result["is_st"].all() == True  # noqa: E712
+        assert result["is_st"].all()
 
 
 # -------------------------------------------------------------------- 网络测试：与东方财富比对
@@ -188,11 +188,15 @@ class TestSTEastmoneyComparison:
     """
 
     def test_known_st_stocks_vs_eastmoney(self):
-        """取 3 只 Known ST 股票，与东方财富当前 ST 列表比对。"""
+        """取 3 只 Known ST 股票，与东方财富当前 ST 列表逐日比对。"""
         try:
             import akshare as ak
         except ImportError:
             pytest.skip("akshare 未安装")
+
+        import time
+        from datetime import datetime
+        from pathlib import Path
 
         from quant.data.sources import bao
         from quant.data.symbols import Symbol
@@ -200,13 +204,36 @@ class TestSTEastmoneyComparison:
         # 3 只已知 ST 股票
         test_symbols = ["600289.SH", "000048.SZ", "600654.SH"]
 
-        # 获取东方财富当前 ST 列表
-        try:
-            st_list = ak.stock_zh_a_st_em()
-            st_codes = set(st_list["代码"].astype(str).tolist())
-        except Exception as exc:
-            pytest.skip(f"无法获取东方财富 ST 列表：{exc}")
+        # 获取东方财富当前 ST 列表（带重试逻辑）
+        st_list = None
+        last_exception = None
+        for attempt in range(3):
+            try:
+                st_list = ak.stock_zh_a_st_em()
+                break
+            except Exception as exc:
+                last_exception = exc
+                if attempt < 2:
+                    time.sleep(5)
 
+        if st_list is None:
+            # 仍然失败，写入 review/ 文档说明
+            review_dir = Path(__file__).parent.parent / "review"
+            review_dir.mkdir(exist_ok=True)
+            review_file = review_dir / "st_history_verification.md"
+            with open(review_file, "w", encoding="utf-8") as f:
+                f.write("# ST 历史验证\n\n")
+                f.write(f"## 验证日期: {datetime.now().strftime('%Y-%m-%d')}\n\n")
+                f.write("## 状态: BLOCKED\n\n")
+                f.write("无法获取东方财富 ST 列表，重试 3 次后仍失败。\n\n")
+                f.write(f"错误信息: {last_exception}\n\n")
+                f.write("这是已知限制，需手动验证或等待网络恢复后重新运行。\n")
+            pytest.skip(f"无法获取东方财富 ST 列表（重试 3 次）：{last_exception}")
+
+        st_codes = set(st_list["代码"].astype(str).tolist())
+
+        # 准备 review 记录
+        discrepancies = []
         total_days = 0
         inconsistent_days = 0
 
@@ -222,19 +249,57 @@ class TestSTEastmoneyComparison:
                 if frame.empty or "is_st" not in frame.columns:
                     continue
 
-                # 取最新一天的 is_st 状态与东方财富当前列表比对
-                latest_date = frame["date"].max()
-                latest_is_st = bool(frame.loc[frame["date"] == latest_date, "is_st"].iloc[0])
-
-                # 判断东方财富是否认为该股当前是 ST
                 code = sym_str.split(".")[0]
                 em_is_st = code in st_codes
 
-                total_days += 1
-                if latest_is_st != em_is_st:
-                    inconsistent_days += 1
+                # 逐日比对：在重叠日期范围内
+                for _, row in frame.iterrows():
+                    date = row["date"]
+                    bao_is_st = bool(row["is_st"])
+
+                    total_days += 1
+                    if bao_is_st != em_is_st:
+                        inconsistent_days += 1
+                        discrepancies.append(
+                            {
+                                "symbol": sym_str,
+                                "date": date.strftime("%Y-%m-%d"),
+                                "bao_value": bao_is_st,
+                                "em_value": em_is_st,
+                            }
+                        )
+
+        # 写入 review/ 文档
+        review_dir = Path(__file__).parent.parent / "review"
+        review_dir.mkdir(exist_ok=True)
+        review_file = review_dir / "st_history_verification.md"
+
+        with open(review_file, "w", encoding="utf-8") as f:
+            f.write("# ST 历史验证\n\n")
+            f.write(f"## 验证日期: {datetime.now().strftime('%Y-%m-%d')}\n\n")
+
+            if discrepancies:
+                f.write("## 不一致记录\n\n")
+                f.write("| 股票 | 不一致日期 | 数据源值 | 东方财富值 |\n")
+                f.write("|------|-----------|---------|----------|\n")
+                for d in discrepancies:
+                    bao_val = "True" if d["bao_value"] else "False"
+                    em_val = "True" if d["em_value"] else "False"
+                    f.write(f"| {d['symbol']} | {d['date']} | {bao_val} | {em_val} |\n")
+                f.write("\n")
+            else:
+                f.write("无不一致记录。\n\n")
+
+            f.write("## 汇总\n")
+            f.write(f"- 总比对天数: {total_days}\n")
+            f.write(f"- 不一致天数: {inconsistent_days}\n")
+            if total_days > 0:
+                rate = inconsistent_days / total_days
+                f.write(f"- 不一致率: {rate:.2%}\n")
+            else:
+                f.write("- 不一致率: N/A\n")
 
         # 不一致率 < 5%
         if total_days > 0:
             rate = inconsistent_days / total_days
-            assert rate < 0.05, f"不一致率 {rate:.2%} >= 5%，样本数 {total_days}"
+            assert rate < 0.05, f"不一致率 {rate:.2%} >= 5%，总天数 {total_days}，不一致天数 {inconsistent_days}"

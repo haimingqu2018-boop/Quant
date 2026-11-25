@@ -54,8 +54,40 @@ async def get_account(name: str):
     return {
         "name": name,
         "config": config,
+        "nav": state.get("nav"),
+        "equity": state.get("equity"),
+        "positions": state.get("positions_count"),
         "state": state,
     }
+
+
+@router.get("/{name}/nav-history")
+async def get_nav_history(name: str, limit: int = 500):
+    """账户净值历史（从 journal.jsonl 读取）。"""
+    try:
+        account_dir = qpaths.accounts_dir() / name
+        journal = account_dir / "journal.jsonl"
+        if not journal.exists():
+            return {"nav": [], "count": 0}
+
+        lines = journal.read_text(encoding="utf-8").strip().splitlines()
+        if not lines:
+            return {"nav": [], "count": 0}
+
+        history = []
+        for line in lines[-limit:]:
+            try:
+                entry = json.loads(line)
+                state = entry.get("state", {})
+                day = state.get("last_day")
+                nav = state.get("nav")
+                if day and nav is not None:
+                    history.append({"date": day, "value": nav})
+            except (json.JSONDecodeError, KeyError):
+                continue
+        return {"nav": history, "count": len(history)}
+    except Exception as e:
+        return {"error": str(e), "nav": [], "count": 0}
 
 
 @router.post("/{name}/step")

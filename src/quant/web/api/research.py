@@ -240,7 +240,9 @@ async def _run_backtest_task(task_id: str, params: dict):
 
         start = pd.Timestamp(params.get("start_date", "2020-01-01"))
         end = pd.Timestamp(params.get("end_date", str(date.today())))
-        initial_cash = params.get("initial_cash", 20000.0)
+        # 股票默认初始资金更高（股票需要 100 股一手，2 万不够买一手茅台）
+        default_cash = 200000.0 if universe_type == "stock" else 20000.0
+        initial_cash = params.get("initial_cash", default_cash)
         audit["start"] = str(start.date())
         audit["end"] = str(end.date())
         audit["initial_cash"] = initial_cash

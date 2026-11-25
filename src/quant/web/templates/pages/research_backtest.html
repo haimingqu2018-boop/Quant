@@ -99,6 +99,7 @@
       <div class="field">
         <label for="initial_cash">初始资金</label>
         <input type="number" id="initial_cash" name="initial_cash" value="20000" min="1000">
+        <p class="text-muted" style="font-size:var(--t-12);margin-top:2px">ETF 建议 ≥ 2 万，股票建议 ≥ 20 万</p>
       </div>
     </div>
 
@@ -122,6 +123,21 @@
   const freqCustom = document.getElementById('frequency_custom');
   freqSelect.addEventListener('change', function() {
     freqCustom.style.display = this.value === '__custom' ? '' : 'none';
+  });
+})();
+
+// 标的池切换时自动调整初始资金默认值
+(function() {
+  const universeSelect = document.getElementById('universe');
+  const cashInput = document.getElementById('initial_cash');
+  const defaults = { etf: 20000, stock: 200000 };
+  // 只在用户未手动修改过时自动切换
+  let userTouched = false;
+  cashInput.addEventListener('input', () => { userTouched = true; });
+  universeSelect.addEventListener('change', function() {
+    if (!userTouched) {
+      cashInput.value = defaults[this.value] || 20000;
+    }
   });
 })();
 
@@ -285,9 +301,118 @@ function showBacktestResult(r) {
     </div>
     <div class="card">
       <div class="card-title">净值走势</div>
-      <div style="height:200px;background:var(--paper);border-radius:var(--r-field);display:flex;align-items:center;justify-content:center;color:var(--ink-3);font-size:var(--t-14)">图表组件待实现</div>
+      <div id="nav-chart" style="width:100%;height:240px;position:relative;"></div>
     </div>
   `;
+  renderNavChart(r.nav, document.getElementById('nav-chart'));
+}
+
+function renderNavChart(nav, container) {
+  if (!nav || !nav.length || !container) return;
+  const W = container.clientWidth || 600;
+  const H = 240;
+  const pad = { top: 16, right: 16, bottom: 28, left: 48 };
+  const cw = W - pad.left - pad.right;
+  const ch = H - pad.top - pad.bottom;
+
+  const values = nav.map(p => p.value);
+  let minV = Math.min(...values);
+  let maxV = Math.max(...values);
+  if (maxV === minV) { maxV += 0.01; minV -= 0.01; }
+  const rangeV = maxV - minV;
+  // 留 5% 边距
+  minV -= rangeV * 0.05;
+  maxV += rangeV * 0.05;
+  const totalRange = maxV - minV;
+
+  const xScale = (i) => pad.left + (i / (nav.length - 1)) * cw;
+  const yScale = (v) => pad.top + (1 - (v - minV) / totalRange) * ch;
+
+  // 构建折线路径
+  let pathD = '';
+  let areaD = '';
+  for (let i = 0; i < nav.length; i++) {
+    const x = xScale(i);
+    const y = yScale(nav[i].value);
+    pathD += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
+    areaD += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
+  }
+  // 闭合面积路径
+  areaD += 'L' + xScale(nav.length - 1).toFixed(1) + ',' + (pad.top + ch).toFixed(1);
+  areaD += 'L' + xScale(0).toFixed(1) + ',' + (pad.top + ch).toFixed(1) + 'Z';
+
+  // Y 轴刻度（5 条）
+  const yTicks = [];
+  for (let i = 0; i <= 4; i++) {
+    const v = minV + (totalRange * i) / 4;
+    yTicks.push({ v, y: yScale(v) });
+  }
+
+  // X 轴标签（取首尾和中间几个点）
+  const labelCount = Math.min(6, nav.length);
+  const xLabels = [];
+  for (let i = 0; i < labelCount; i++) {
+    const idx = Math.round((i / (labelCount - 1)) * (nav.length - 1));
+    xLabels.push({ text: nav[idx].date.slice(0, 7), x: xScale(idx) });
+  }
+
+  // 基准线 y=1.0
+  const baseY = yScale(1.0);
+  const showBase = baseY >= pad.top && baseY <= pad.top + ch;
+
+  let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="font-family:inherit">`;
+  // 网格线
+  for (const t of yTicks) {
+    svg += `<line x1="${pad.left}" y1="${t.y.toFixed(1)}" x2="${W - pad.right}" y2="${t.y.toFixed(1)}" stroke="var(--border,#e5e5e5)" stroke-width="0.5"/>`;
+    svg += `<text x="${pad.left - 6}" y="${(t.y + 4).toFixed(1)}" text-anchor="end" fill="var(--ink-3,#999)" font-size="11">${t.v.toFixed(2)}</text>`;
+  }
+  // 基准线
+  if (showBase) {
+    svg += `<line x1="${pad.left}" y1="${baseY.toFixed(1)}" x2="${W - pad.right}" y2="${baseY.toFixed(1)}" stroke="var(--ink-3,#999)" stroke-width="1" stroke-dasharray="4,3"/>`;
+  }
+  // X 轴标签
+  for (const l of xLabels) {
+    svg += `<text x="${l.x.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--ink-3,#999)" font-size="11">${l.text}</text>`;
+  }
+  // 面积填充
+  svg += `<path d="${areaD}" fill="var(--accent,#3b82f6)" fill-opacity="0.08"/>`;
+  // 折线
+  svg += `<path d="${pathD}" fill="none" stroke="var(--accent,#3b82f6)" stroke-width="1.5" stroke-linejoin="round"/>`;
+  // Tooltip 用透明 overlay
+  svg += `<rect x="${pad.left}" y="${pad.top}" width="${cw}" height="${ch}" fill="transparent" class="chart-overlay" data-nav='${JSON.stringify(nav)}'/>`;
+  svg += `</svg>`;
+
+  // Tooltip 元素
+  let tooltip = container.querySelector('.chart-tooltip');
+  if (!tooltip) {
+    tooltip = document.createElement('div');
+    tooltip.className = 'chart-tooltip';
+    tooltip.style.cssText = 'position:absolute;pointer-events:none;background:var(--card,#fff);border:1px solid var(--border,#ddd);border-radius:4px;padding:4px 8px;font-size:12px;display:none;z-index:10;box-shadow:0 1px 4px rgba(0,0,0,.08)';
+    container.appendChild(tooltip);
+  }
+
+  container.innerHTML = svg + tooltip.outerHTML;
+  tooltip = container.querySelector('.chart-tooltip') || container.appendChild(tooltip);
+
+  const overlay = container.querySelector('.chart-overlay');
+  if (overlay) {
+    const navData = JSON.parse(overlay.getAttribute('data-nav'));
+    overlay.addEventListener('mousemove', function(e) {
+      const rect = container.querySelector('svg').getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const idx = Math.round(((mx - pad.left) / cw) * (navData.length - 1));
+      if (idx < 0 || idx >= navData.length) { tooltip.style.display = 'none'; return; }
+      const pt = navData[idx];
+      tooltip.innerHTML = `<div style="font-weight:600">${pt.date}</div><div>净值: ${pt.value.toFixed(4)}</div>`;
+      tooltip.style.display = 'block';
+      const tx = xScale(idx);
+      tooltip.style.left = Math.min(tx + 8, W - 120) + 'px';
+      tooltip.style.top = '8px';
+    });
+    overlay.addEventListener('mouseleave', function() {
+      tooltip.style.display = 'none';
+    });
+  }
 }
 
 function showError(msg) {

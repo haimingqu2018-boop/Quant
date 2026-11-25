@@ -99,8 +99,9 @@
 
 <script>
 // 加载证券列表
-function loadSecurities() {
-  fetch('/api/securities')
+function loadSecurities(kind) {
+  const url = kind ? `/api/securities?kind=${kind}` : '/api/securities';
+  fetch(url)
     .then(r => r.json())
     .then(data => {
       const container = document.getElementById('securities-list');
@@ -164,7 +165,7 @@ document.getElementById('add-form').addEventListener('submit', function(e) {
       } else {
         msg.innerHTML = `<div class="alert-banner alert-good">已添加 ${data.symbol}（${data.name}）</div>`;
         this.reset();
-        loadSecurities();
+        loadSecurities('stock');
       }
     })
     .catch(err => {
@@ -194,7 +195,7 @@ document.getElementById('import-form').addEventListener('submit', function(e) {
       } else {
         msg.innerHTML = `<div class="alert-banner alert-good">导入完成：${data.added_count} 添加，${data.skipped_count} 跳过</div>`;
         fileInput.value = '';
-        loadSecurities();
+        loadSecurities('stock');
       }
     })
     .catch(err => {
@@ -260,11 +261,20 @@ function executeIndexImport(data, btn, msg) {
       if (result.error) {
         msg.innerHTML = `<div class="alert-banner alert-bad">${result.error}</div>`;
       } else {
+        const total = result.count || 0;
+        const added = result.added_count || 0;
+        const alreadyExist = total - added;
         const skippedMsg = result.skipped?.length ? `，${result.skipped.length} 只跳过（格式问题）` : '';
-        msg.innerHTML = `<div class="alert-banner alert-good">
-          导入成功：${result.added_count} 只股票已添加到标的池${skippedMsg}
-        </div>`;
-        loadSecurities();
+        let detail = '';
+        if (added === 0 && alreadyExist > 0) {
+          detail = `${total} 只股票已在标的池中，无需重复添加${skippedMsg}`;
+        } else if (alreadyExist > 0) {
+          detail = `新增 ${added} 只，${alreadyExist} 只已存在${skippedMsg}`;
+        } else {
+          detail = `${added} 只股票已添加到标的池${skippedMsg}`;
+        }
+        msg.innerHTML = `<div class="alert-banner alert-good">导入成功：${detail}</div>`;
+        loadSecurities('stock');
       }
     })
     .catch(err => {
@@ -301,7 +311,7 @@ function deleteSecurity(symbol, btn) {
           msgCell.appendChild(errSpan);
           setTimeout(() => errSpan.remove(), 3000);
         } else {
-          loadSecurities();
+          loadSecurities('stock');
         }
       });
     return;
@@ -360,7 +370,7 @@ function refreshName(symbol, btn) {
         msgCell.appendChild(okSpan);
         setTimeout(() => {
           okSpan.remove();
-          loadSecurities();
+          loadSecurities('stock');
         }, 1000);
       }
     })
@@ -385,7 +395,7 @@ function refreshName(symbol, btn) {
 // 设置指数导入默认日期为当天
 document.getElementById('index-date').valueAsDate = new Date();
 
-// 初始加载
-loadSecurities();
+// 初始加载（默认显示股票标的池）
+loadSecurities('stock');
 </script>
 {% endblock %}

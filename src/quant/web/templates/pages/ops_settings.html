@@ -2,9 +2,10 @@
 
 {% block sidebar %}
 <nav class="sidebar-nav">
-  <a href="/ops/alerts">告警中心</a>
-  <a href="/ops/stages">运行日志</a>
-  <a href="/ops/settings" aria-current="page">系统设置</a>
+  <a href="/ops/alerts" {% if current_page == 'alerts' %}aria-current="page"{% endif %}>告警中心</a>
+  <a href="/ops/stages" {% if current_page == 'stages' %}aria-current="page"{% endif %}>运行日志</a>
+  <a href="/ops/settings" {% if current_page == 'settings' %}aria-current="page"{% endif %}>系统设置</a>
+  <a href="/ops/securities" {% if current_page == 'securities' %}aria-current="page"{% endif %}>证券管理</a>
 </nav>
 {% endblock %}
 

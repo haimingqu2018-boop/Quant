@@ -286,21 +286,21 @@ async def update_security_name(symbol: str, kind: str = Query("etf")):
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 
-# 支持的指数代码 → BaoStock 查询函数名
+# 支持的指数代码 → BaoStock 查询函数名 + 中文名称
 _INDEX_QUERY_MAP = {
-    "000300.SH": "query_hs300_stocks",
-    "000905.SH": "query_zz500_stocks",
+    "000300.SH": {"query_fn": "query_hs300_stocks", "name": "沪深300"},
+    "000905.SH": {"query_fn": "query_zz500_stocks", "name": "中证500"},
 }
 
 
 @router.post("/import-index")
 async def import_from_index(request: Request):
-    """从指数成分导入标的池（仅返回成分数据，不写入配置文件）。
+    """从指数成分导入标的池，写入 universe_stock.toml。
 
     Body:
         index_code: 指数代码，如 000300.SH（沪深300）、000905.SH（中证500）
         date: 查询日期，如 2024-01-02
-        mode: append（追加）或 replace（覆盖），本接口暂不实现写入逻辑
+        mode: append（追加）或 replace（覆盖现有 stock 段，保留 benchmark 等其他配置）
     """
     from quant.data.sources import bao
     from quant.data.symbols import Symbol
@@ -334,7 +334,9 @@ async def import_from_index(request: Request):
             },
         )
 
-    query_fn_name = _INDEX_QUERY_MAP[index_code]
+    index_info = _INDEX_QUERY_MAP[index_code]
+    query_fn_name = index_info["query_fn"]
+    index_name = index_info["name"]
 
     # 调用 BaoStock 获取成分
     try:
@@ -373,8 +375,57 @@ async def import_from_index(request: Request):
         except Exception:
             skipped.append(bs_code)
 
+    # 写入 universe_stock.toml
+    added = _write_imported_stocks(imported, index_name, mode)
+
     return {
         "imported": imported,
         "skipped": skipped,
         "count": len(imported),
+        "added_count": added,
+        "message": f"已导入 {added} 只股票到 universe_stock.toml",
     }
+
+
+def _write_imported_stocks(imported: list[dict], index_name: str, mode: str) -> int:
+    """将导入的股票写入 universe_stock.toml，返回实际新增条数。"""
+    import tomli_w
+
+    universe_path = _universe_path("stock")
+
+    # 读取现有配置
+    if universe_path.exists():
+        with open(universe_path, "rb") as f:
+            config = tomllib.load(f)
+    else:
+        config = {"benchmark": {"symbol": "000300.SH", "kind": "index"}}
+
+    if "stock" not in config:
+        config["stock"] = []
+
+    if mode == "replace":
+        config["stock"] = []
+
+    existing_symbols = {item["symbol"] for item in config["stock"]}
+    added = 0
+
+    for item in imported:
+        symbol = item["symbol"]
+        if symbol in existing_symbols:
+            continue
+        config["stock"].append({
+            "symbol": symbol,
+            "kind": "stock",
+            "asset_class": f"{index_name}成分",
+            "t0": False,
+            "limit": [{"from": "2020-01-01", "pct": 0.1}],
+        })
+        existing_symbols.add(symbol)
+        added += 1
+
+    # 写回文件
+    universe_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(universe_path, "wb") as f:
+        tomli_w.dump(config, f)
+
+    return added

@@ -36,7 +36,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!resp.ok) throw new Error('Failed to load ticket data');
     const data = await resp.json();
 
-    if (!data || data.length === 0) {
+    const lines = data.lines || [];
+    if (!lines || lines.length === 0) {
       return; // Keep empty state
     }
 
@@ -47,7 +48,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     html += '<th>方向</th><th>代码</th><th>数量</th><th>建议限价</th><th>金额</th>';
     html += '</tr></thead><tbody>';
 
-    data.forEach(item => {
+    lines.forEach(item => {
       html += '<tr>';
       html += `<td>${item.direction || '-'}</td>`;
       html += `<td>${item.code || '-'}</td>`;

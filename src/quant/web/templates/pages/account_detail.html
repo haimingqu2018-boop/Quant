@@ -65,6 +65,12 @@
       <p class="text-muted">加载中...</p>
     </div>
   </div>
+  <div class="card" style="margin-top:var(--s-16);">
+    <div class="card-title">当前持仓</div>
+    <div id="account-positions">
+      <p class="text-muted">加载中...</p>
+    </div>
+  </div>
 </div>
 
 <!-- Config tab -->
@@ -260,8 +266,27 @@ async function loadAccountData() {
           <dt>持仓数</dt><dd>${state.positions_count || 0}</dd>
         </dl>
       `;
+
+      // Positions detail
+      const positionsEl = document.getElementById('account-positions');
+      const positions = state.positions || [];
+      if (positions.length > 0) {
+        let posHtml = '<table class="data-table"><thead><tr><th>代码</th><th>份额</th><th>成本</th></tr></thead><tbody>';
+        for (const pos of positions) {
+          posHtml += `<tr>
+            <td>${pos.symbol}</td>
+            <td>${pos.shares.toLocaleString()}</td>
+            <td>${pos.cost != null ? pos.cost.toLocaleString(undefined, {maximumFractionDigits:2}) : '-'}</td>
+          </tr>`;
+        }
+        posHtml += '</tbody></table>';
+        positionsEl.innerHTML = posHtml;
+      } else {
+        positionsEl.innerHTML = '<p class="text-muted">当前无持仓</p>';
+      }
     } else {
       statusEl.innerHTML = '<p class="text-muted">账户尚未运行任何交易日</p>';
+      document.getElementById('account-positions').innerHTML = '<p class="text-muted">账户尚未运行任何交易日</p>';
     }
 
     // Risk rules

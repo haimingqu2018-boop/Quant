@@ -745,12 +745,25 @@ def _get_account_state(name: str) -> dict:
         last = json.loads(lines[-1])
         state = last.get("state", {})
         record = last.get("record", {})
+
+        # 构建持仓明细
+        positions_detail = []
+        state_positions = state.get("positions", {})
+        if state_positions:
+            for symbol, pos_data in state_positions.items():
+                positions_detail.append({
+                    "symbol": symbol,
+                    "shares": pos_data.get("shares", 0),
+                    "cost": pos_data.get("cost", 0),
+                })
+
         return {
             "last_day": state.get("last_day") or record.get("date"),
             "cash": state.get("cash") or record.get("cash"),
             "equity": record.get("equity"),
             "nav": record.get("nav"),
-            "positions_count": len(state.get("positions", {}) or record.get("positions", {})),
+            "positions_count": len(state_positions or record.get("positions", {})),
+            "positions": positions_detail,
         }
     except Exception:
         return {}

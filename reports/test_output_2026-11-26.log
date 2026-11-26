@@ -1,0 +1,339 @@
+D:\workspace\claude\quant\.venv\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts =============================
+platform win32 -- Python 3.12.13, pytest-9.2.0, pluggy-1.7.0 -- D:\workspace\claude\quant\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+metadata: {'Python': '3.12.13', 'Platform': 'Windows-11-10.0.26200-SP0', 'Packages': {'pytest': '9.2.0', 'pluggy': '1.7.0'}, 'Plugins': {'allure-pytest': '2.16.2', 'anyio': '4.16.0', 'locust': '2.47.0', 'asyncio': '1.5.0', 'cov': '7.1.0', 'html': '4.2.0', 'metadata': '3.1.1'}, 'JAVA_HOME': 'C:\\Program Files\\Zulu\\zulu-8\\'}
+rootdir: D:\workspace\claude\quant\tests\web
+configfile: pytest.ini
+plugins: allure-pytest-2.16.2, anyio-4.16.0, locust-2.47.0, asyncio-1.5.0, cov-7.1.0, html-4.2.0, metadata-3.1.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 312 items / 120 deselected / 192 selected
+
+tests\web\accounts\api\test_accounts_config.py::TestReconfigureAccount::test_missing_reason_returns_error PASSED [  0%]
+tests\web\accounts\api\test_accounts_config.py::TestReconfigureAccount::test_empty_reason_returns_error PASSED [  1%]
+tests\web\accounts\api\test_accounts_config.py::TestReconfigureAccount::test_no_changes_returns_error PASSED [  1%]
+tests\web\accounts\api\test_accounts_config.py::TestReconfigureAccount::test_nonexistent_account_returns_error PASSED [  2%]
+tests\web\accounts\api\test_accounts_config.py::TestCashflow::test_returns_200 PASSED [  2%]
+tests\web\accounts\api\test_accounts_config.py::TestCashflow::test_response_structure PASSED [  3%]
+tests\web\accounts\api\test_accounts_config.py::TestCashflow::test_nonexistent_account PASSED [  3%]
+tests\web\accounts\api\test_accounts_config.py::TestNavHistory::test_returns_200 PASSED [  4%]
+tests\web\accounts\api\test_accounts_config.py::TestNavHistory::test_response_structure PASSED [  4%]
+tests\web\accounts\api\test_accounts_config.py::TestNavHistory::test_entry_fields PASSED [  5%]
+tests\web\accounts\api\test_accounts_config.py::TestNavHistory::test_limit_parameter PASSED [  5%]
+tests\web\accounts\api\test_accounts_config.py::TestNavHistory::test_nonexistent_account PASSED [  6%]
+tests\web\accounts\api\test_accounts_config.py::TestPositionAdjust::test_missing_reason_returns_error PASSED [  6%]
+tests\web\accounts\api\test_accounts_config.py::TestPositionAdjust::test_empty_reason_returns_error PASSED [  7%]
+tests\web\accounts\api\test_accounts_config.py::TestPositionAdjust::test_empty_positions_returns_error PASSED [  7%]
+tests\web\accounts\api\test_accounts_config.py::TestPositionAdjust::test_empty_positions_list_returns_error PASSED [  8%]
+tests\web\accounts\api\test_accounts_config.py::TestReconcile::test_basic_reconcile_returns_200 PASSED [  8%]
+tests\web\accounts\api\test_accounts_config.py::TestReconcile::test_reconcile_response_structure PASSED [  9%]
+tests\web\accounts\api\test_accounts_config.py::TestReconcile::test_reconcile_nonexistent_account PASSED [  9%]
+tests\web\accounts\api\test_accounts_crud.py::TestListAccounts::test_returns_200 PASSED [ 10%]
+tests\web\accounts\api\test_accounts_crud.py::TestListAccounts::test_response_structure PASSED [ 10%]
+tests\web\accounts\api\test_accounts_crud.py::TestListAccounts::test_account_fields PASSED [ 11%]
+tests\web\accounts\api\test_accounts_crud.py::TestListAccounts::test_contains_test_accounts PASSED [ 11%]
+tests\web\accounts\api\test_accounts_crud.py::TestGetAccountDetail::test_returns_200 PASSED [ 12%]
+tests\web\accounts\api\test_accounts_crud.py::TestGetAccountDetail::test_response_structure PASSED [ 13%]
+tests\web\accounts\api\test_accounts_crud.py::TestGetAccountDetail::test_config_fields PASSED [ 13%]
+tests\web\accounts\api\test_accounts_crud.py::TestGetAccountDetail::test_nonexistent_account PASSED [ 14%]
+tests\web\accounts\api\test_accounts_crud.py::TestCreateAccount::test_missing_name_returns_error PASSED [ 14%]
+tests\web\accounts\api\test_accounts_crud.py::TestCreateAccount::test_empty_body_returns_error PASSED [ 15%]
+tests\web\accounts\api\test_accounts_crud.py::TestCreateAccount::test_response_time PASSED [ 15%]
+tests\web\accounts\api\test_accounts_execution.py::TestImportFills::test_no_file_returns_error PASSED [ 16%]
+tests\web\accounts\api\test_accounts_execution.py::TestImportFills::test_nonexistent_account PASSED [ 16%]
+tests\web\accounts\api\test_accounts_execution.py::TestFillsNone::test_basic_request_returns_200 PASSED [ 17%]
+tests\web\accounts\api\test_accounts_execution.py::TestFillsNone::test_response_structure PASSED [ 17%]
+tests\web\accounts\api\test_accounts_execution.py::TestFillsNone::test_nonexistent_account PASSED [ 18%]
+tests\web\accounts\api\test_accounts_execution.py::TestCashFlow::test_empty_params_returns_error PASSED [ 18%]
+tests\web\accounts\api\test_accounts_execution.py::TestCashFlow::test_nonexistent_account PASSED [ 19%]
+tests\web\accounts\api\test_accounts_risk.py::TestRisk::test_returns_200 PASSED [ 19%]
+tests\web\accounts\api\test_accounts_risk.py::TestRisk::test_response_structure PASSED [ 20%]
+tests\web\accounts\api\test_accounts_risk.py::TestRisk::test_nonexistent_account PASSED [ 20%]
+tests\web\accounts\api\test_accounts_risk.py::TestExecutionStats::test_returns_200 PASSED [ 21%]
+tests\web\accounts\api\test_accounts_risk.py::TestExecutionStats::test_response_structure PASSED [ 21%]
+tests\web\accounts\api\test_accounts_risk.py::TestExecutionStats::test_nonexistent_account PASSED [ 22%]
+tests\web\accounts\api\test_accounts_step.py::TestStepAccount::test_step_returns_status_and_date PASSED [ 22%]
+tests\web\accounts\api\test_accounts_step.py::TestStepAccount::test_step_ok_includes_nav_and_equity PASSED [ 23%]
+tests\web\accounts\api\test_accounts_step.py::TestStepAccount::test_step_nonexistent_account PASSED [ 23%]
+tests\web\accounts\api\test_accounts_step.py::TestStepAccount::test_step_response_time PASSED [ 24%]
+tests\web\accounts\api\test_accounts_step.py::TestVerifyAccount::test_verify_returns_ok_or_mismatches PASSED [ 25%]
+tests\web\accounts\api\test_accounts_step.py::TestVerifyAccount::test_verify_nonexistent_account PASSED [ 25%]
+tests\web\accounts\api\test_accounts_step.py::TestRebaseAccount::test_missing_reason_returns_error PASSED [ 26%]
+tests\web\accounts\api\test_accounts_step.py::TestRebaseAccount::test_empty_reason_returns_error PASSED [ 26%]
+tests\web\accounts\api\test_accounts_step.py::TestRebaseAccount::test_rebase_nonexistent_account PASSED [ 27%]
+tests\web\accounts\integration\test_account_lifecycle.py::TestAccountLifecycle::test_full_lifecycle_flow PASSED [ 27%]
+tests\web\accounts\integration\test_account_lifecycle.py::TestCrossEndpointConsistency::test_last_day_consistency PASSED [ 28%]
+tests\web\dashboard\api\test_dashboard_api.py::TestDashboardAPI::test_alerts_api PASSED [ 28%]
+tests\web\dashboard\api\test_dashboard_api.py::TestDashboardAPI::test_stages_api PASSED [ 29%]
+tests\web\dashboard\api\test_dashboard_api.py::TestDashboardAPI::test_system_info_api PASSED [ 29%]
+tests\web\dashboard\api\test_dashboard_api.py::TestDashboardAPI::test_accounts_summary_api PASSED [ 30%]
+tests\web\dashboard\api\test_dashboard_api.py::TestDashboardAPI::test_data_health_api PASSED [ 30%]
+tests\web\dashboard\integration\test_dashboard_e2e.py::TestDashboardE2E::test_dashboard_loads_with_data PASSED [ 31%]
+tests\web\dashboard\integration\test_dashboard_e2e.py::TestDashboardE2E::test_dashboard_fetches_status_apis PASSED [ 31%]
+tests\web\dashboard\integration\test_dashboard_e2e.py::TestDashboardE2E::test_dashboard_has_navigation_links PASSED [ 32%]
+tests\web\data\api\test_data_api.py::TestDataHealthAPI::test_health_returns_200 PASSED [ 32%]
+tests\web\data\api\test_data_api.py::TestDataHealthAPI::test_health_has_sources PASSED [ 33%]
+tests\web\data\api\test_data_api.py::TestDataHealthAPI::test_health_has_date PASSED [ 33%]
+tests\web\data\api\test_data_api.py::TestDataUpdateAPI::test_update_creates_task PASSED [ 34%]
+tests\web\data\api\test_data_api.py::TestDataUpdateAPI::test_update_task_status_not_found PASSED [ 34%]
+tests\web\data\api\test_data_api.py::TestDataSymbolsAPI::test_symbols_returns_200 PASSED [ 35%]
+tests\web\data\api\test_data_api.py::TestDataSymbolsAPI::test_symbols_has_symbols_list PASSED [ 35%]
+tests\web\data\api\test_data_api.py::TestDataSymbolsAPI::test_symbols_has_benchmark PASSED [ 36%]
+tests\web\data\api\test_data_api.py::TestDataSymbolsAPI::test_symbols_filter_stock PASSED [ 36%]
+tests\web\data\api\test_data_api.py::TestDataSymbolsAPI::test_symbols_filter_etf PASSED [ 37%]
+tests\web\data\api\test_data_api.py::TestDataSymbolsAPI::test_symbol_detail_not_found PASSED [ 38%]
+tests\web\data\api\test_data_api.py::TestDataCalendarAPI::test_calendar_returns_200 PASSED [ 38%]
+tests\web\data\api\test_data_api.py::TestDataCalendarAPI::test_calendar_has_trading_days PASSED [ 39%]
+tests\web\data\api\test_data_api.py::TestDataCalendarAPI::test_calendar_has_signal_days PASSED [ 39%]
+tests\web\data\api\test_data_api.py::TestDataCalendarAPI::test_calendar_has_year_month PASSED [ 40%]
+tests\web\ops\api\test_config_api.py::TestConfigListAPI::test_config_list_returns_200 PASSED [ 40%]
+tests\web\ops\api\test_config_api.py::TestConfigListAPI::test_config_list_structure PASSED [ 41%]
+tests\web\ops\api\test_config_api.py::TestConfigListAPI::test_config_list_fields PASSED [ 41%]
+tests\web\ops\api\test_config_api.py::TestConfigDetailAPI::test_config_detail_costs_returns_200 PASSED [ 42%]
+tests\web\ops\api\test_config_api.py::TestConfigDetailAPI::test_config_detail_costs_structure PASSED [ 42%]
+tests\web\ops\api\test_config_api.py::TestConfigDetailAPI::test_config_detail_risk_returns_200 PASSED [ 43%]
+tests\web\ops\api\test_config_api.py::TestConfigDetailAPI::test_config_detail_universe_etf_returns_200 PASSED [ 43%]
+tests\web\ops\api\test_config_api.py::TestConfigDetailAPI::test_config_detail_unknown_returns_error PASSED [ 44%]
+tests\web\ops\api\test_config_api.py::TestConfigDetailAPI::test_config_detail_nonexistent_returns_404 PASSED [ 44%]
+tests\web\ops\api\test_config_api.py::TestConfigUpdateAPI::test_config_update_unknown_returns_error PASSED [ 45%]
+tests\web\ops\api\test_config_api.py::TestConfigUpdateAPI::test_config_update_costs_invalid_data PASSED [ 45%]
+tests\web\ops\api\test_config_api.py::TestConfigUpdateAPI::test_config_update_risk_invalid_data PASSED [ 46%]
+tests\web\ops\api\test_config_api.py::TestConfigUpdateAPI::test_config_update_execution_invalid_mode PASSED [ 46%]
+tests\web\ops\api\test_ops_api.py::TestAlertsAPI::test_alerts_list_returns_200 PASSED [ 47%]
+tests\web\ops\api\test_ops_api.py::TestAlertsAPI::test_alerts_list_structure PASSED [ 47%]
+tests\web\ops\api\test_ops_api.py::TestAlertsAPI::test_alerts_ack_returns_200 PASSED [ 48%]
+tests\web\ops\api\test_ops_api.py::TestAlertsAPI::test_alerts_ack_structure PASSED [ 48%]
+tests\web\ops\api\test_ops_api.py::TestStagesAPI::test_stages_returns_200 PASSED [ 49%]
+tests\web\ops\api\test_ops_api.py::TestStagesAPI::test_stages_structure PASSED [ 50%]
+tests\web\ops\api\test_ops_api.py::TestSettingsAPI::test_universe_settings_returns_200 PASSED [ 50%]
+tests\web\ops\api\test_ops_api.py::TestSettingsAPI::test_universe_settings_structure PASSED [ 51%]
+tests\web\ops\api\test_ops_api.py::TestSettingsAPI::test_costs_settings_returns_200 PASSED [ 51%]
+tests\web\ops\api\test_ops_api.py::TestSettingsAPI::test_costs_settings_structure PASSED [ 52%]
+tests\web\ops\api\test_ops_api.py::TestSettingsAPI::test_risk_settings_returns_200 PASSED [ 52%]
+tests\web\ops\api\test_ops_api.py::TestSettingsAPI::test_risk_settings_structure PASSED [ 53%]
+tests\web\ops\api\test_ops_api.py::TestSystemInfoAPI::test_system_info_returns_200 PASSED [ 53%]
+tests\web\ops\api\test_ops_api.py::TestSystemInfoAPI::test_system_info_structure PASSED [ 54%]
+tests\web\ops\api\test_ops_api.py::TestDailyLogAPI::test_daily_log_returns_200 PASSED [ 54%]
+tests\web\ops\api\test_ops_api.py::TestDailyLogAPI::test_daily_log_structure PASSED [ 55%]
+tests\web\ops\api\test_ops_api.py::TestPreMarketAPI::test_pre_market_returns_200 PASSED [ 55%]
+tests\web\ops\api\test_ops_api.py::TestPreMarketAPI::test_pre_market_structure PASSED [ 56%]
+tests\web\ops\api\test_ops_api.py::TestControlAPI::test_control_returns_200 PASSED [ 56%]
+tests\web\ops\api\test_ops_api.py::TestControlAPI::test_control_structure PASSED [ 57%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesListAPI::test_securities_list_returns_200 PASSED [ 57%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesListAPI::test_securities_list_structure PASSED [ 58%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesListAPI::test_securities_list_etf_kind PASSED [ 58%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesListAPI::test_securities_list_stock_kind PASSED [ 59%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesAddAPI::test_add_security_missing_symbol PASSED [ 59%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesAddAPI::test_add_security_empty_symbol PASSED [ 60%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesDeleteAPI::test_delete_nonexistent_security PASSED [ 60%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesBatchAPI::test_batch_import_missing_file PASSED [ 61%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesBatchAPI::test_batch_import_empty_csv PASSED [ 61%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesBatchAPI::test_batch_import_invalid_csv PASSED [ 62%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesUpdateNameAPI::test_update_name_nonexistent PASSED [ 63%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesImportIndexAPI::test_import_index_missing_params PASSED [ 63%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesImportIndexAPI::test_import_index_invalid_index_code PASSED [ 64%]
+tests\web\ops\api\test_securities_api.py::TestSecuritiesImportIndexAPI::test_import_index_invalid_mode PASSED [ 64%]
+tests\web\research\api\test_research_api.py::TestBacktestAPI::test_backtests_list_returns_200 PASSED [ 65%]
+tests\web\research\api\test_research_api.py::TestBacktestAPI::test_backtests_list_structure PASSED [ 65%]
+tests\web\research\api\test_research_api.py::TestBacktestAPI::test_backtest_detail_nonexistent PASSED [ 66%]
+tests\web\research\api\test_research_api.py::TestBacktestAPI::test_backtest_progress_nonexistent PASSED [ 66%]
+tests\web\research\api\test_research_api.py::TestBacktestAPI::test_backtest_create_missing_params PASSED [ 67%]
+tests\web\research\api\test_research_api.py::TestTrialsAPI::test_trials_list_returns_200 PASSED [ 67%]
+tests\web\research\api\test_research_api.py::TestTrialsAPI::test_trials_list_structure PASSED [ 68%]
+tests\web\research\api\test_research_api.py::TestProtocolAPI::test_protocol_returns_200 PASSED [ 68%]
+tests\web\research\api\test_research_api.py::TestProtocolAPI::test_protocol_structure PASSED [ 69%]
+tests\web\research\api\test_research_api.py::TestUniversesAPI::test_universes_returns_200 PASSED [ 69%]
+tests\web\research\api\test_research_api.py::TestUniversesAPI::test_universes_structure PASSED [ 70%]
+tests\web\research\api\test_research_api.py::TestStrategiesAPI::test_strategies_returns_200 PASSED [ 70%]
+tests\web\research\api\test_research_api.py::TestStrategiesAPI::test_strategies_structure PASSED [ 71%]
+tests\web\research\api\test_research_api.py::TestScheduleAPI::test_schedule_returns_200 PASSED [ 71%]
+tests\web\research\api\test_research_api.py::TestScheduleAPI::test_schedule_structure PASSED [ 72%]
+tests\web\research\api\test_research_api.py::TestFactorICAPI::test_factor_ic_demo_returns_200 PASSED [ 72%]
+tests\web\research\api\test_research_api.py::TestFactorICAPI::test_factor_ic_demo_structure PASSED [ 73%]
+tests\web\research\api\test_research_api.py::TestFactorICAPI::test_factor_ic_unsupported_factor PASSED [ 73%]
+tests\web\test_api.py::TestDataAPI::test_health PASSED                   [ 74%]
+tests\web\test_api.py::TestDataAPI::test_symbols PASSED                  [ 75%]
+tests\web\test_api.py::TestDataAPI::test_symbols_kind_etf PASSED         [ 75%]
+tests\web\test_api.py::TestDataAPI::test_symbols_kind_stock PASSED       [ 76%]
+tests\web\test_api.py::TestDataAPI::test_calendar PASSED                 [ 76%]
+tests\web\test_api.py::TestResearchAPI::test_trials PASSED               [ 77%]
+tests\web\test_api.py::TestResearchAPI::test_protocol PASSED             [ 77%]
+tests\web\test_api.py::TestResearchAPI::test_list_backtests PASSED       [ 78%]
+tests\web\test_api.py::TestResearchAPI::test_backtest_not_found PASSED   [ 78%]
+tests\web\test_api.py::TestSecuritiesAPI::test_list_securities PASSED    [ 79%]
+tests\web\test_api.py::TestSecuritiesAPI::test_add_security PASSED       [ 79%]
+tests\web\test_api.py::TestSecuritiesAPI::test_delete_nonexistent PASSED [ 80%]
+tests\web\test_api.py::TestAccountsAPI::test_list_accounts PASSED        [ 80%]
+tests\web\test_api.py::TestAccountsAPI::test_get_nonexistent_account PASSED [ 81%]
+tests\web\test_api.py::TestAccountsAPI::test_ticket_no_orders PASSED     [ 81%]
+tests\web\test_api.py::TestOpsAPI::test_alerts PASSED                    [ 82%]
+tests\web\test_api.py::TestOpsAPI::test_stages PASSED                    [ 82%]
+tests\web\test_api.py::TestOpsAPI::test_system_info PASSED               [ 83%]
+tests\web\test_api.py::TestOpsAPI::test_universe_settings PASSED         [ 83%]
+tests\web\test_api.py::TestOpsAPI::test_cost_settings PASSED             [ 84%]
+tests\web\test_api.py::TestOpsAPI::test_risk_settings PASSED             [ 84%]
+tests\web\test_api.py::TestAPIDocs::test_openapi_schema PASSED           [ 85%]
+tests\web\test_web_ui.py::TestAppStarts::test_app_creates PASSED         [ 85%]
+tests\web\test_web_ui.py::TestAppStarts::test_root_returns_200 PASSED    [ 86%]
+tests\web\test_web_ui.py::TestAppStarts::test_layout_has_nav PASSED      [ 86%]
+tests\web\test_web_ui.py::TestDashboard::test_dashboard_shows_status_cards PASSED [ 87%]
+tests\web\test_web_ui.py::TestDashboard::test_dashboard_shows_todo_list PASSED [ 88%]
+tests\web\test_web_ui.py::TestDataDomain::test_data_overview PASSED      [ 88%]
+tests\web\test_web_ui.py::TestDataDomain::test_data_update PASSED        [ 89%]
+tests\web\test_web_ui.py::TestDataDomain::test_data_symbols PASSED       [ 89%]
+tests\web\test_web_ui.py::TestDataDomain::test_data_calendar PASSED      [ 90%]
+tests\web\test_web_ui.py::TestResearchDomain::test_research_overview PASSED [ 90%]
+tests\web\test_web_ui.py::TestResearchDomain::test_research_backtest PASSED [ 91%]
+tests\web\test_web_ui.py::TestResearchDomain::test_research_grid PASSED  [ 91%]
+tests\web\test_web_ui.py::TestResearchDomain::test_research_trials PASSED [ 92%]
+tests\web\test_web_ui.py::TestResearchDomain::test_research_inference PASSED [ 92%]
+tests\web\test_web_ui.py::TestAccountsDomain::test_accounts_list PASSED  [ 93%]
+tests\web\test_web_ui.py::TestAccountsDomain::test_account_detail PASSED [ 93%]
+tests\web\test_web_ui.py::TestAccountsDomain::test_account_ticket PASSED [ 94%]
+tests\web\test_web_ui.py::TestAccountsDomain::test_account_actions PASSED [ 94%]
+tests\web\test_web_ui.py::TestOpsDomain::test_ops_alerts PASSED          [ 95%]
+tests\web\test_web_ui.py::TestOpsDomain::test_ops_stages PASSED          [ 95%]
+tests\web\test_web_ui.py::TestOpsDomain::test_ops_settings PASSED        [ 96%]
+tests\web\test_web_ui.py::TestStaticFiles::test_css_tokens PASSED        [ 96%]
+tests\web\test_web_ui.py::TestStaticFiles::test_css_app PASSED           [ 97%]
+tests\web\test_web_ui.py::TestStaticFiles::test_js_app PASSED            [ 97%]
+tests\web\test_web_ui.py::TestDesignCompliance::test_no_native_alert PASSED [ 98%]
+tests\web\test_web_ui.py::TestDesignCompliance::test_aria_current_on_nav PASSED [ 98%]
+tests\web\test_web_ui.py::TestDesignCompliance::test_viewport_meta PASSED [ 99%]
+tests\web\test_web_ui.py::TestDesignCompliance::test_lang_attribute PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\workspace\claude\quant\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=============================== tests coverage ================================
+______________ coverage: platform win32, python 3.12.13-final-0 _______________
+
+Name                               Stmts   Miss  Cover   Missing
+----------------------------------------------------------------
+src\quant\web\__init__.py              0      0   100%
+src\quant\web\api\__init__.py          0      0   100%
+src\quant\web\api\accounts.py        440    367    17%   49-54, 67-90, 96-122, 134-158, 186-227, 241-311, 317-332, 341-350, 361-452, 458-491, 500-544, 553-581, 587-611, 617-655, 664-704, 713-729, 738, 743, 755-756
+src\quant\web\api\config.py          164    136    17%   33-35, 40-46, 51-64, 73-111, 117-127, 132-141, 146-152, 157-189, 194-195, 213-215, 224-232, 238-248, 254-273
+src\quant\web\api\data.py            321    219    32%   47-48, 54-63, 69-72, 78-91, 96-156, 241-242, 248-271, 304-305, 310-317, 323-339, 352-414, 420-447, 458-485, 491-530, 536-574, 584-622
+src\quant\web\api\ops.py             168     97    42%   20-25, 34, 51-57, 81-82, 105-106, 125-126, 145-146, 166-168, 188-216, 222-317, 323-341
+src\quant\web\api\research.py        291    215    26%   28-29, 34-45, 50-59, 64-68, 76-77, 83, 89-90, 97-105, 111-124, 130-146, 151-311, 351, 362-363, 376-382, 397-398, 404, 418-437, 447-486, 492-573
+src\quant\web\api\securities.py      232    169    27%   33, 46-48, 53-69, 108-110, 133-161, 174-176, 185-256, 262-286, 306-382, 393-434
+src\quant\web\dependencies.py         33      3    91%   19, 24, 55
+src\quant\web\help_content.py          3      1    67%   181
+src\quant\web\logging_config.py       17      0   100%
+src\quant\web\main.py                 34      2    94%   50-51
+src\quant\web\pages\__init__.py        0      0   100%
+src\quant\web\pages\accounts.py       35      1    97%   34
+src\quant\web\pages\dashboard.py      14      0   100%
+src\quant\web\pages\data.py           23      0   100%
+src\quant\web\pages\ops.py            25      2    92%   21, 69
+src\quant\web\pages\research.py       34      2    94%   75-76
+----------------------------------------------------------------
+TOTAL                               1834   1214    34%
+Coverage JSON written to file reports/coverage.json
+========== 192 passed, 120 deselected, 1 warning in 97.69s (0:01:37) ==========
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  PASSED [ 82%]
+tests\web\research\ui\test_research_pages.py::TestResearchTrialsPage::test_page_title PASSED [ 82%]
+tests\web\research\ui\test_research_pages.py::TestResearchTrialsPage::test_sidebar_present PASSED [ 82%]
+tests\web\research\ui\test_research_pages.py::TestResearchTrialsPage::test_main_content_not_empty PASSED [ 83%]
+tests\web\research\ui\test_research_pages.py::TestResearchInferencePage::test_page_loads_no_errors PASSED [ 83%]
+tests\web\research\ui\test_research_pages.py::TestResearchInferencePage::test_page_title PASSED [ 83%]
+tests\web\research\ui\test_research_pages.py::TestResearchInferencePage::test_sidebar_present PASSED [ 83%]
+tests\web\test_api.py::TestDataAPI::test_health PASSED                   [ 84%]
+tests\web\test_api.py::TestDataAPI::test_symbols PASSED                  [ 84%]
+tests\web\test_api.py::TestDataAPI::test_symbols_kind_etf PASSED         [ 84%]
+tests\web\test_api.py::TestDataAPI::test_symbols_kind_stock PASSED       [ 85%]
+tests\web\test_api.py::TestDataAPI::test_calendar PASSED                 [ 85%]
+tests\web\test_api.py::TestResearchAPI::test_trials PASSED               [ 85%]
+tests\web\test_api.py::TestResearchAPI::test_protocol PASSED             [ 86%]
+tests\web\test_api.py::TestResearchAPI::test_list_backtests PASSED       [ 86%]
+tests\web\test_api.py::TestResearchAPI::test_backtest_not_found PASSED   [ 86%]
+tests\web\test_api.py::TestSecuritiesAPI::test_list_securities PASSED    [ 87%]
+tests\web\test_api.py::TestSecuritiesAPI::test_add_security PASSED       [ 87%]
+tests\web\test_api.py::TestSecuritiesAPI::test_delete_nonexistent PASSED [ 87%]
+tests\web\test_api.py::TestAccountsAPI::test_list_accounts PASSED        [ 88%]
+tests\web\test_api.py::TestAccountsAPI::test_get_nonexistent_account PASSED [ 88%]
+tests\web\test_api.py::TestAccountsAPI::test_ticket_no_orders PASSED     [ 88%]
+tests\web\test_api.py::TestOpsAPI::test_alerts PASSED                    [ 89%]
+tests\web\test_api.py::TestOpsAPI::test_stages PASSED                    [ 89%]
+tests\web\test_api.py::TestOpsAPI::test_system_info PASSED               [ 89%]
+tests\web\test_api.py::TestOpsAPI::test_universe_settings PASSED         [ 90%]
+tests\web\test_api.py::TestOpsAPI::test_cost_settings PASSED             [ 90%]
+tests\web\test_api.py::TestOpsAPI::test_risk_settings PASSED             [ 90%]
+tests\web\test_api.py::TestAPIDocs::test_openapi_schema PASSED           [ 91%]
+tests\web\test_web_ui.py::TestAppStarts::test_app_creates PASSED         [ 91%]
+tests\web\test_web_ui.py::TestAppStarts::test_root_returns_200 PASSED    [ 91%]
+tests\web\test_web_ui.py::TestAppStarts::test_layout_has_nav PASSED      [ 91%]
+tests\web\test_web_ui.py::TestDashboard::test_dashboard_shows_status_cards PASSED [ 92%]
+tests\web\test_web_ui.py::TestDashboard::test_dashboard_shows_todo_list PASSED [ 92%]
+tests\web\test_web_ui.py::TestDataDomain::test_data_overview PASSED      [ 92%]
+tests\web\test_web_ui.py::TestDataDomain::test_data_update PASSED        [ 93%]
+tests\web\test_web_ui.py::TestDataDomain::test_data_symbols PASSED       [ 93%]
+tests\web\test_web_ui.py::TestDataDomain::test_data_calendar PASSED      [ 93%]
+tests\web\test_web_ui.py::TestResearchDomain::test_research_overview PASSED [ 94%]
+tests\web\test_web_ui.py::TestResearchDomain::test_research_backtest PASSED [ 94%]
+tests\web\test_web_ui.py::TestResearchDomain::test_research_grid PASSED  [ 94%]
+tests\web\test_web_ui.py::TestResearchDomain::test_research_trials PASSED [ 95%]
+tests\web\test_web_ui.py::TestResearchDomain::test_research_inference PASSED [ 95%]
+tests\web\test_web_ui.py::TestAccountsDomain::test_accounts_list PASSED  [ 95%]
+tests\web\test_web_ui.py::TestAccountsDomain::test_account_detail PASSED [ 96%]
+tests\web\test_web_ui.py::TestAccountsDomain::test_account_ticket PASSED [ 96%]
+tests\web\test_web_ui.py::TestAccountsDomain::test_account_actions PASSED [ 96%]
+tests\web\test_web_ui.py::TestOpsDomain::test_ops_alerts PASSED          [ 97%]
+tests\web\test_web_ui.py::TestOpsDomain::test_ops_stages PASSED          [ 97%]
+tests\web\test_web_ui.py::TestOpsDomain::test_ops_settings PASSED        [ 97%]
+tests\web\test_web_ui.py::TestStaticFiles::test_css_tokens PASSED        [ 98%]
+tests\web\test_web_ui.py::TestStaticFiles::test_css_app PASSED           [ 98%]
+tests\web\test_web_ui.py::TestStaticFiles::test_js_app PASSED            [ 98%]
+tests\web\test_web_ui.py::TestDesignCompliance::test_no_native_alert PASSED [ 99%]
+tests\web\test_web_ui.py::TestDesignCompliance::test_aria_current_on_nav PASSED [ 99%]
+tests\web\test_web_ui.py::TestDesignCompliance::test_viewport_meta PASSED [ 99%]
+tests\web\test_web_ui.py::TestDesignCompliance::test_lang_attribute PASSED [100%]
+
+================================== FAILURES ===================================
+__ TestApiResponseTime.test_response_within_limit[/api/accounts/paper1-2.0] ___
+tests\web\performance\test_performance.py:84: in test_response_within_limit
+    assert elapsed < max_s, f"{endpoint} took {elapsed:.2f}s (limit {max_s}s)"
+E   AssertionError: /api/accounts/paper1 took 4.34s (limit 2.0s)
+E   assert 4.340133799996693 < 2.0
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\workspace\claude\quant\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=============================== tests coverage ================================
+______________ coverage: platform win32, python 3.12.13-final-0 _______________
+
+Name                               Stmts   Miss  Cover   Missing
+----------------------------------------------------------------
+src\quant\web\__init__.py              0      0   100%
+src\quant\web\api\__init__.py          0      0   100%
+src\quant\web\api\accounts.py        440    367    17%   49-54, 67-90, 96-122, 134-158, 186-227, 241-311, 317-332, 341-350, 361-452, 458-491, 500-544, 553-581, 587-611, 617-655, 664-704, 713-729, 738, 743, 755-756
+src\quant\web\api\config.py          164    136    17%   33-35, 40-46, 51-64, 73-111, 117-127, 132-141, 146-152, 157-189, 194-195, 213-215, 224-232, 238-248, 254-273
+src\quant\web\api\data.py            321    219    32%   47-48, 54-63, 69-72, 78-91, 96-156, 241-242, 248-271, 304-305, 310-317, 323-339, 352-414, 420-447, 458-485, 491-530, 536-574, 584-622
+src\quant\web\api\ops.py             168     97    42%   20-25, 34, 51-57, 81-82, 105-106, 125-126, 145-146, 166-168, 188-216, 222-317, 323-341
+src\quant\web\api\research.py        291    215    26%   28-29, 34-45, 50-59, 64-68, 76-77, 83, 89-90, 97-105, 111-124, 130-146, 151-311, 351, 362-363, 376-382, 397-398, 404, 418-437, 447-486, 492-573
+src\quant\web\api\securities.py      232    169    27%   33, 46-48, 53-69, 108-110, 133-161, 174-176, 185-256, 262-286, 306-382, 393-434
+src\quant\web\dependencies.py         33      3    91%   19, 24, 55
+src\quant\web\help_content.py          3      1    67%   181
+src\quant\web\logging_config.py       17      0   100%
+src\quant\web\main.py                 34      2    94%   50-51
+src\quant\web\pages\__init__.py        0      0   100%
+src\quant\web\pages\accounts.py       35      1    97%   34
+src\quant\web\pages\dashboard.py      14      0   100%
+src\quant\web\pages\data.py           23      0   100%
+src\quant\web\pages\ops.py            25      2    92%   21, 69
+src\quant\web\pages\research.py       34      2    94%   75-76
+----------------------------------------------------------------
+TOTAL                               1834   1214    34%
+Coverage JSON written to file reports/coverage.json
+=========================== short test summary info ===========================
+FAILED tests\web\performance\test_performance.py::TestApiResponseTime::test_response_within_limit[/api/accounts/paper1-2.0]
+======= 1 failed, 310 passed, 1 skipped, 1 warning in 771.83s (0:12:51) =======

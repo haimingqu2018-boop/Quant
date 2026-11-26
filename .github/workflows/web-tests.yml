@@ -1,0 +1,101 @@
+name: Web Tests
+
+on:
+  push:
+    paths:
+      - 'src/quant/web/**'
+      - 'tests/web/**'
+  pull_request:
+    paths:
+      - 'src/quant/web/**'
+      - 'tests/web/**'
+  schedule:
+    # 每天凌晨 2 点运行全量测试
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    # 支持手动触发
+
+jobs:
+  test:
+    name: Web Tests & Quality Report
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: |
+          uv sync
+          uv run playwright install chromium --with-deps
+
+      - name: Start server
+        run: |
+          uv run uvicorn quant.web.main:create_app --factory --host 127.0.0.1 --port 8000 &
+          echo "Server starting..."
+
+      - name: Wait for server
+        run: |
+          for i in {1..30}; do
+            if curl -s http://127.0.0.1:8000/ > /dev/null 2>&1; then
+              echo "Server is ready!"
+              exit 0
+            fi
+            echo "Waiting... ($i/30)"
+            sleep 1
+          done
+          echo "Server failed to start"
+          exit 1
+
+      - name: Run tests and generate coverage
+        run: |
+          uv run pytest tests/web/ \
+            -v \
+            --cov=src/quant/web \
+            --cov-report=xml:reports/coverage.xml \
+            --cov-report=json:reports/coverage.json \
+            --cov-report=term-missing \
+            --tb=short \
+            -m "not performance" \
+            --junitxml=reports/junit.xml \
+            2>&1 | tee reports/test_output.log
+
+      - name: Generate quality report
+        if: always()
+        run: |
+          uv run python tests/web/reports/generate_quality_report.py --skip-tests --log-file reports/test_output.log
+
+      - name: Upload quality report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-report-${{ github.sha }}
+          path: |
+            reports/quality_report_*.md
+            reports/coverage.json
+            reports/test_output_*.log
+            reports/junit.xml
+          retention-days: 30
+
+      - name: Upload coverage to Codecov (optional)
+        if: always() && env.CODECOV_TOKEN != ''
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./reports/coverage.xml
+          fail_ci_if_error: false
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+      - name: Stop server
+        if: always()
+        run: |
+          pkill -f "uvicorn quant.web" || true

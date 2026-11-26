@@ -303,3 +303,320 @@ async def get_calendar(month: int | None = None, year: int | None = None):
         }
     except Exception as e:
         return {"error": str(e)}
+
+
+def _parse_date(text: str | None) -> date | None:
+    """解析 YYYY-MM-DD 或 YYYYMMDD 格式的日期。"""
+    if not text:
+        return None
+    from datetime import datetime
+
+    try:
+        return datetime.strptime(text.replace("-", ""), "%Y%m%d").date()
+    except ValueError:
+        return None
+
+
+@router.post("/validate")
+async def validate_data(body: dict | None = None):
+    """校验数据完整性。"""
+    try:
+        from quant.config import load_universe
+        from quant.data import validate
+
+        body = body or {}
+        day = _parse_date(body.get("date")) or date.today()
+        problems = validate.validate(load_universe(), day)
+        return {
+            "date": f"{day:%Y-%m-%d}",
+            "problems": [
+                {"severity": p.level, "symbol": p.subject, "message": p.message}
+                for p in problems
+            ],
+            "has_errors": validate.has_errors(problems),
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@router.post("/override")
+async def data_override(body: dict):
+    """数据裁决（行情/除权覆盖）。
+
+    支持三种操作：
+    - 覆盖字段：set_fields 指定字段和值
+    - 标记停牌：as_suspended=true
+    - 修改因子：factor 指定折算因子
+    - 撤销裁决：revoke=true
+    """
+    try:
+        from quant.data import overrides
+
+        symbol = body.get("symbol")
+        if not symbol:
+            return {"error": "symbol 必填"}
+
+        date_str = body.get("date")
+        day = _parse_date(date_str)
+        if day is None:
+            return {"error": "date 必填（YYYY-MM-DD 或 YYYYMMDD）"}
+
+        reason = body.get("reason", "").strip()
+        if not reason:
+            return {"error": "reason 必填"}
+
+        revoke = body.get("revoke", False)
+
+        if revoke:
+            # 撤销裁决
+            stamp = f"{day:%Y-%m-%d}"
+            current = overrides.active_overrides(symbol)
+            chosen = [(r.kind, r.field) for r in current if r.date == stamp]
+            if not chosen:
+                return {"error": f"没有找到生效的裁决：{symbol} {stamp}"}
+            revoked = []
+            for kind, field in chosen:
+                victim = overrides.revoke_override(day, symbol, kind, reason, field=field)
+                if victim is not None:
+                    revoked.append(victim.key)
+            return {"revoked": revoked}
+
+        # 写入新裁决
+        as_suspended = body.get("as_suspended", False)
+        factor = body.get("factor")
+        set_fields = body.get("set_fields", {})
+
+        # 判断裁决类型
+        kinds = []
+        if as_suspended:
+            kinds.append((overrides.KIND_SUSPENDED, None, None))
+        if factor is not None:
+            kinds.append((overrides.KIND_FACTOR, None, float(factor)))
+        for field_name, field_value in set_fields.items():
+            if field_name not in overrides.OVERRIDE_FIELDS:
+                return {
+                    "error": f"set_fields 只能覆盖 {list(overrides.OVERRIDE_FIELDS)}，收到 {field_name!r}"
+                }
+            kinds.append((overrides.KIND_FIELD, field_name, float(field_value)))
+
+        if len(kinds) != 1:
+            return {"error": "as_suspended / factor / set_fields 三者必须且只能给一个"}
+
+        kind, field, value = kinds[0]
+        record = overrides.override(
+            day, symbol, kind=kind, field=field, value=value, reason=reason
+        )
+        return {
+            "created": record.key,
+            "description": overrides.describe(record),
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@router.get("/overrides")
+async def list_overrides(symbol: str | None = None, active_only: bool = True):
+    """列出数据裁决记录。"""
+    try:
+        from quant.data import overrides
+
+        if active_only:
+            records = overrides.active_overrides(symbol)
+        else:
+            records = overrides.list_overrides(
+                symbol=symbol, active_only=False
+            )
+        return {
+            "overrides": [
+                {
+                    "key": r.key,
+                    "date": r.date,
+                    "symbol": r.symbol,
+                    "kind": r.kind,
+                    "field": r.field,
+                    "value": r.value,
+                    "reason": r.reason,
+                    "decided_at": r.decided_at,
+                    "superseded": r.superseded,
+                    "description": overrides.describe(r),
+                }
+                for r in records
+            ]
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@router.get("/adjudications")
+async def list_adjudications(
+    symbol: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    active_only: bool = True,
+):
+    """列出人工裁决记录。"""
+    try:
+        from quant.data import adjudicate
+
+        start_date = _parse_date(start)
+        end_date = _parse_date(end)
+        records = adjudicate.list_adjudications(
+            symbol=symbol,
+            start_date=start_date,
+            end_date=end_date,
+            active_only=active_only,
+        )
+        return {
+            "adjudications": [
+                {
+                    "key": r.key,
+                    "date": r.date,
+                    "symbol": r.symbol,
+                    "field": r.field,
+                    "value": r.value,
+                    "reason": r.reason,
+                    "adjudicated_at": r.adjudicated_at,
+                    "superseded": r.superseded,
+                }
+                for r in records
+            ]
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@router.post("/adjudicate")
+async def add_adjudication(body: dict):
+    """添加人工裁决。"""
+    try:
+        from quant.data import adjudicate
+
+        symbol = body.get("symbol")
+        if not symbol:
+            return {"error": "symbol 必填"}
+
+        date_str = body.get("date")
+        day = _parse_date(date_str)
+        if day is None:
+            return {"error": "date 必填（YYYY-MM-DD）"}
+
+        field = body.get("field")
+        if not field:
+            return {"error": "field 必填（open/high/low/close/volume/amount）"}
+
+        value = body.get("value")
+        if value is None:
+            return {"error": "value 必填"}
+
+        reason = body.get("reason", "").strip()
+        if not reason:
+            return {"error": "reason 必填"}
+
+        revoke = body.get("revoke", False)
+
+        if revoke:
+            ok = adjudicate.revoke(day, symbol, field, reason)
+            if ok:
+                return {"status": "revoked", "key": f"{day:%Y-%m-%d}/{symbol}/{field}"}
+            return {"error": f"没有找到生效的裁决：{symbol} {day} {field}"}
+
+        adj = adjudicate.adjudicate(day, symbol, field, float(value), reason=reason)
+        return {
+            "created": adj.key,
+            "value": adj.value,
+            "reason": adj.reason,
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@router.get("/versions")
+async def data_versions(run_id: str | None = None):
+    """数据版本记录。"""
+    try:
+        from quant.data import versions
+
+        if run_id:
+            record = versions.read_versions(run_id)
+            if record is None:
+                return {"error": f"找不到运行 {run_id} 的数据版本记录"}
+            return {
+                "versions": [
+                    {
+                        "run_id": record.run_id,
+                        "run_at": record.run_at,
+                        "calendar_version": record.calendar_version,
+                        "adjudications_used": record.adjudications_used,
+                        "symbol_count": len(record.data_versions),
+                    }
+                ]
+            }
+
+        records = versions.read_versions()
+        if not records:
+            return {"versions": [], "message": "没有数据版本记录"}
+
+        # 返回最近 10 次
+        recent = records[-10:]
+        return {
+            "versions": [
+                {
+                    "run_id": r.run_id,
+                    "run_at": r.run_at,
+                    "calendar_version": r.calendar_version,
+                    "adjudications_used": len(r.adjudications_used),
+                    "symbol_count": len(r.data_versions),
+                }
+                for r in recent
+            ]
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@router.get("/etf-nav")
+async def etf_nav_data(
+    symbol: str,
+    start: str | None = None,
+    end: str | None = None,
+):
+    """ETF 净值数据。"""
+    try:
+        import pandas as pd
+
+        from quant.data import etf_nav
+
+        nav_data = etf_nav.load_nav(symbol)
+        if nav_data is None or nav_data.frame.empty:
+            return {"error": f"没有找到 {symbol} 的净值数据"}
+
+        frame = nav_data.frame.copy()
+
+        # 按日期过滤
+        start_date = _parse_date(start)
+        end_date = _parse_date(end)
+        if start_date:
+            frame = frame[frame["date"] >= pd.Timestamp(start_date)]
+        if end_date:
+            frame = frame[frame["date"] <= pd.Timestamp(end_date)]
+
+        # 转换为字典列表
+        records = []
+        for _, row in frame.iterrows():
+            record = {
+                "date": f"{row['date']:%Y-%m-%d}" if pd.notna(row["date"]) else None,
+            }
+            for col in ["iopv", "nav", "premium_rate"]:
+                if col in row and pd.notna(row[col]):
+                    record[col] = float(row[col])
+                else:
+                    record[col] = None
+            records.append(record)
+
+        return {
+            "symbol": symbol,
+            "count": len(records),
+            "data": records,
+        }
+    except Exception as e:
+        return {"error": str(e)}

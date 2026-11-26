@@ -10,104 +10,304 @@
 {% endblock %}
 
 {% block content %}
+<style>
+.action-card { margin-bottom: var(--s-16); }
+.action-card .card-title { margin-bottom: var(--s-4); }
+.inline-form { display:flex; gap:var(--s-8); align-items:end; flex-wrap:wrap; }
+</style>
+
 <div class="page-header">
   <h1>账户操作</h1>
   <p class="subtitle">{{ account_name }}</p>
 </div>
 
-<div id="action-message" class="card" style="display: none; margin-bottom: var(--s-16);">
+<div id="action-message" class="card" style="display:none;margin-bottom:var(--s-16);">
   <div class="card-title">操作结果</div>
-  <p id="action-message-text" style="margin: 0;"></p>
+  <p id="action-message-text" style="margin:0;"></p>
 </div>
 
-<div style="display: grid; gap: var(--s-16);">
-  <div class="card">
-    <div class="card-title">推进一天</div>
-    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
-      用当天数据推进账户：计算信号、生成委托、更新净值。
-    </p>
-    <button class="btn btn-primary" id="btn-step">推进</button>
+<!-- Step -->
+<div class="card action-card">
+  <div class="card-title">推进一天</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    用当天数据推进账户：计算信号、生成委托、更新净值。
+  </p>
+  <div class="inline-form">
+    <div class="field" style="margin:0;">
+      <label for="step-date">日期</label>
+      <input type="date" id="step-date">
+    </div>
+    <button class="btn btn-primary" onclick="doStep()">推进</button>
   </div>
+</div>
 
-  <div class="card">
-    <div class="card-title">导入成交</div>
-    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
-      从券商客户端导出成交明细（CSV/Excel），导入后与系统记账对账。
-    </p>
-    <input type="file" id="file-input" accept=".csv,.xlsx,.xls" style="display: none;">
-    <button class="btn btn-secondary" id="btn-import">选择文件</button>
+<!-- Import fills -->
+<div class="card action-card">
+  <div class="card-title">导入成交</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    从券商客户端导出成交明细（CSV/Excel），导入后与系统记账对账。
+  </p>
+  <div class="inline-form">
+    <input type="file" id="fills-file" accept=".csv,.xlsx,.xls" style="flex:1;">
+    <button class="btn btn-secondary" onclick="doImportFills()">导入</button>
   </div>
+</div>
 
-  <div class="card">
-    <div class="card-title">持仓对账</div>
-    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
-      比较账面持仓与券商实际持仓，发现差异。
-    </p>
-    <button class="btn btn-secondary" id="btn-reconcile">开始对账</button>
+<!-- Fills none -->
+<div class="card action-card">
+  <div class="card-title">确认无成交</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    确认某个交易日没有任何成交（没下单，或下了单没成交）。
+  </p>
+  <div class="inline-form">
+    <div class="field" style="margin:0;">
+      <label for="fills-none-date">日期</label>
+      <input type="date" id="fills-none-date">
+    </div>
+    <button class="btn btn-secondary" onclick="doFillsNone()">确认无成交</button>
   </div>
+</div>
 
-  <div class="card">
-    <div class="card-title">重新定基</div>
-    <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
-      查明数据差异后，声明从某天起以日志为准。不可逆操作。
-    </p>
-    <button class="btn btn-danger" id="btn-rebase">重新定基</button>
+<!-- Cash flow -->
+<div class="card action-card">
+  <div class="card-title">资金进出 / 现金修正</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    登记转入/转出（按净值折份额，不影响净值），或修正现金使其与券商一致（计入收益）。
+  </p>
+  <div class="inline-form">
+    <div class="field" style="margin:0;">
+      <label for="cf-date">生效日期</label>
+      <input type="date" id="cf-date">
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="cf-deposit">转入金额（转出写负）</label>
+      <input type="number" id="cf-deposit" value="0" step="100">
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="cf-adjust">现金修正</label>
+      <input type="number" id="cf-adjust" value="0" step="100">
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="cf-note">说明</label>
+      <input type="text" id="cf-note" placeholder="例如：转入10万">
+    </div>
+    <button class="btn btn-secondary" onclick="doCashFlow()">登记</button>
+  </div>
+</div>
+
+<!-- Position adjust -->
+<div class="card action-card">
+  <div class="card-title">持仓修正</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    把账面持仓份额改成券商实际数。只在查明原因后使用。格式：代码=份额，例如 510300.SH=9900。
+  </p>
+  <div class="inline-form">
+    <div class="field" style="margin:0;flex:2;min-width:200px;">
+      <label for="pa-positions">持仓（代码=份额，逗号分隔）</label>
+      <input type="text" id="pa-positions" placeholder="510300.SH=9900,512100.SH=3619">
+    </div>
+    <div class="field" style="margin:0;flex:1;">
+      <label for="pa-reason">原因</label>
+      <input type="text" id="pa-reason" placeholder="例如：份额折算差异">
+    </div>
+    <button class="btn btn-secondary" onclick="doPositionAdjust()">修正</button>
+  </div>
+</div>
+
+<!-- Reconcile -->
+<div class="card action-card">
+  <div class="card-title">持仓对账</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    比较账面现金和持仓与券商实际情况。只比较，不修改。
+  </p>
+  <div class="inline-form">
+    <div class="field" style="margin:0;">
+      <label for="recon-cash">券商可用资金</label>
+      <input type="number" id="recon-cash" step="100" placeholder="例如：150000">
+    </div>
+    <div class="field" style="margin:0;flex:2;min-width:200px;">
+      <label for="recon-positions">券商持仓（代码=份额，逗号分隔）</label>
+      <input type="text" id="recon-positions" placeholder="510300.SH=9900">
+    </div>
+    <button class="btn btn-secondary" onclick="doReconcile()">对账</button>
+  </div>
+  <div id="recon-result" style="margin-top:var(--s-12);"></div>
+</div>
+
+<!-- Verify -->
+<div class="card action-card">
+  <div class="card-title">核对历史</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    用当前数据和代码重算全部历史，与日志逐日比对。
+  </p>
+  <button class="btn btn-secondary" onclick="doVerify()">核对</button>
+</div>
+
+<!-- Rebase -->
+<div class="card action-card">
+  <div class="card-title" style="color:var(--bad);">重新定基（危险操作）</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    声明从最后一天起以日志中的状态为准。之前的记录保留，之后的核对从这天的状态开始。仅在查明差异原因后使用。
+  </p>
+  <div class="inline-form">
+    <div class="field" style="margin:0;flex:2;min-width:200px;">
+      <label for="rebase-reason">原因（必填）</label>
+      <input type="text" id="rebase-reason" placeholder="说明为什么要重新定基">
+    </div>
+    <button class="btn btn-danger" onclick="doRebase()">确认重新定基</button>
   </div>
 </div>
 
 <script>
 const accountName = '{{ account_name }}';
+const today = new Date().toISOString().split('T')[0];
+document.querySelectorAll('input[type="date"]').forEach(el => { if (!el.value) el.value = today; });
 
-function showMessage(text, isError = false) {
-  const msgBox = document.getElementById('action-message');
-  const msgText = document.getElementById('action-message-text');
-  msgText.textContent = text;
-  msgText.style.color = isError ? 'var(--color-danger, red)' : 'var(--color-success, green)';
-  msgBox.style.display = 'block';
-  setTimeout(() => { msgBox.style.display = 'none'; }, 5000);
+function showMsg(text, isError) {
+  const box = document.getElementById('action-message');
+  const msg = document.getElementById('action-message-text');
+  msg.textContent = text;
+  msg.style.color = isError ? 'var(--bad, red)' : 'var(--good, green)';
+  box.style.display = 'block';
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => { box.style.display = 'none'; }, 8000);
 }
 
-document.getElementById('btn-step').addEventListener('click', async () => {
+async function doStep() {
+  const dateStr = document.getElementById('step-date').value;
   try {
-    const resp = await fetch(`/api/accounts/${accountName}/step`, { method: 'POST' });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const resp = await fetch(`/api/accounts/${accountName}/step?date_str=${dateStr}`, { method: 'POST' });
     const data = await resp.json();
-    showMessage('推进成功：' + (data.message || JSON.stringify(data)));
-  } catch (err) {
-    showMessage('推进失败：' + err.message, true);
-  }
-});
+    if (data.error) showMsg('推进失败：' + data.error, true);
+    else showMsg(`推进成功：净值 ${data.nav || '-'}, 权益 ${data.equity || '-'}`);
+  } catch (err) { showMsg('请求失败：' + err.message, true); }
+}
 
-document.getElementById('btn-import').addEventListener('click', () => {
-  document.getElementById('file-input').click();
-});
-
-document.getElementById('file-input').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-
+async function doImportFills() {
+  const fileInput = document.getElementById('fills-file');
+  const file = fileInput.files[0];
+  if (!file) { showMsg('请先选择文件', true); return; }
   const formData = new FormData();
   formData.append('file', file);
-
   try {
-    const resp = await fetch(`/api/accounts/${accountName}/fills`, {
-      method: 'POST',
-      body: formData
-    });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const resp = await fetch(`/api/accounts/${accountName}/fills`, { method: 'POST', body: formData });
     const data = await resp.json();
-    showMessage('导入成功：' + (data.message || JSON.stringify(data)));
-  } catch (err) {
-    showMessage('导入失败：' + err.message, true);
-  }
-});
+    if (data.error) showMsg('导入失败：' + data.error, true);
+    else showMsg(`导入成功：${data.fills_count} 笔成交`);
+  } catch (err) { showMsg('请求失败：' + err.message, true); }
+}
 
-document.getElementById('btn-reconcile').addEventListener('click', () => {
-  showMessage('持仓对账功能待实现', true);
-});
+async function doFillsNone() {
+  const dateStr = document.getElementById('fills-none-date').value;
+  try {
+    const resp = await fetch(`/api/accounts/${accountName}/fills-none`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ date: dateStr }),
+    });
+    const data = await resp.json();
+    if (data.error) showMsg(data.error, true);
+    else showMsg('已确认无成交');
+  } catch (err) { showMsg('请求失败：' + err.message, true); }
+}
 
-document.getElementById('btn-rebase').addEventListener('click', () => {
-  showMessage('重新定基功能待实现', true);
-});
+async function doCashFlow() {
+  const payload = {
+    date: document.getElementById('cf-date').value,
+    deposit: parseFloat(document.getElementById('cf-deposit').value) || 0,
+    adjust: parseFloat(document.getElementById('cf-adjust').value) || 0,
+    note: document.getElementById('cf-note').value,
+  };
+  if (!payload.deposit && !payload.adjust) { showMsg('转入金额和现金修正至少填一个', true); return; }
+  try {
+    const resp = await fetch(`/api/accounts/${accountName}/cash-flow`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (data.error) showMsg(data.error, true);
+    else showMsg(`已登记：资金进出 ${data.deposit || 0}，现金修正 ${data.adjust || 0}`);
+  } catch (err) { showMsg('请求失败：' + err.message, true); }
+}
+
+async function doPositionAdjust() {
+  const posStr = document.getElementById('pa-positions').value.trim();
+  const reason = document.getElementById('pa-reason').value.trim();
+  if (!posStr || !reason) { showMsg('请填写持仓和原因', true); return; }
+  const positions = posStr.split(',').map(s => {
+    const [symbol, quantity] = s.trim().split('=');
+    return { symbol: symbol.trim(), quantity: parseInt(quantity) };
+  });
+  try {
+    const resp = await fetch(`/api/accounts/${accountName}/position-adjust`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ positions, reason }),
+    });
+    const data = await resp.json();
+    if (data.error) showMsg(data.error, true);
+    else showMsg('持仓修正已登记');
+  } catch (err) { showMsg('请求失败：' + err.message, true); }
+}
+
+async function doReconcile() {
+  const cash = parseFloat(document.getElementById('recon-cash').value);
+  const posStr = document.getElementById('recon-positions').value.trim();
+  if (isNaN(cash)) { showMsg('请填写券商可用资金', true); return; }
+  const positions = posStr ? posStr.split(',').map(s => {
+    const [symbol, quantity] = s.trim().split('=');
+    return { symbol: symbol.trim(), quantity: parseInt(quantity) };
+  }) : [];
+  const resultEl = document.getElementById('recon-result');
+  try {
+    const resp = await fetch(`/api/accounts/${accountName}/reconcile`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ cash, positions }),
+    });
+    const data = await resp.json();
+    if (data.error) { resultEl.innerHTML = `<div class="alert-banner alert-bad">${data.error}</div>`; return; }
+    let html = '<table class="data-table"><caption>对账结果</caption><thead><tr><th>项目</th><th>账面</th><th>券商</th><th>差额</th><th>结论</th></tr></thead><tbody>';
+    for (const row of (data.rows || [])) {
+      html += `<tr>
+        <td>${row.item}</td>
+        <td>${row.book != null ? row.book.toLocaleString(undefined, {maximumFractionDigits:2}) : '-'}</td>
+        <td>${row.broker != null ? row.broker.toLocaleString(undefined, {maximumFractionDigits:2}) : '-'}</td>
+        <td>${row.diff != null ? (row.diff >= 0 ? '+' : '') + row.diff.toLocaleString(undefined, {maximumFractionDigits:2}) : '-'}</td>
+        <td style="color:${row.ok ? 'var(--good)' : 'var(--bad)'}">${row.ok ? '一致' : '不一致'}</td>
+      </tr>`;
+    }
+    html += '</tbody></table>';
+    resultEl.innerHTML = html;
+  } catch (err) { resultEl.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`; }
+}
+
+async function doVerify() {
+  if (!confirm('核对账户历史需要一些时间，确定继续？')) return;
+  try {
+    const resp = await fetch(`/api/accounts/${accountName}/verify`, { method: 'POST' });
+    const data = await resp.json();
+    if (data.error) showMsg(data.error, true);
+    else if (data.ok) showMsg(`核对通过：${data.count} 个交易日全部一致`);
+    else showMsg(`发现 ${data.mismatches?.length || 0} 处不一致：${(data.mismatches || []).slice(0,3).join('；')}`, true);
+  } catch (err) { showMsg('请求失败：' + err.message, true); }
+}
+
+async function doRebase() {
+  const reason = document.getElementById('rebase-reason').value.trim();
+  if (!reason) { showMsg('请填写原因', true); return; }
+  if (!confirm('重新定基是不可逆操作，确定继续？')) return;
+  try {
+    const resp = await fetch(`/api/accounts/${accountName}/rebase`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ reason }),
+    });
+    const data = await resp.json();
+    if (data.error) showMsg(data.error, true);
+    else showMsg(`已在 ${data.date} 重新定基`);
+  } catch (err) { showMsg('请求失败：' + err.message, true); }
+}
 </script>
 {% endblock %}

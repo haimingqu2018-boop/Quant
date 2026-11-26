@@ -1,0 +1,18 @@
+{
+  "signature": {
+    "mu": 0.000572,
+    "sigma": 0.012552,
+    "z": 2.32635,
+    "k": 5,
+    "n_min": 20,
+    "H": 244,
+    "replay_divergence_log": 0.004988
+  },
+  "start_day": "2026-11-26",
+  "registered_at": "2026-11-22",
+  "account": "paper1",
+  "changed_at": "2026-11-26 09:58:59",
+  "previous_signature": null,
+  "reset_reason": "首次生效",
+  "holdout_start": "2024-01-02"
+}

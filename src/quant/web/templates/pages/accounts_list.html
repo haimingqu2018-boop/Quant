@@ -15,6 +15,103 @@
     <h1>账户</h1>
     <p class="subtitle">模拟盘与实盘账户管理</p>
   </div>
+  <button class="btn btn-primary" onclick="toggleCreateForm()">新建账户</button>
+</div>
+
+<!-- Create Account Form -->
+<div id="create-form" class="card" style="display: none; margin-bottom: var(--s-24);">
+  <div class="card-title">新建账户</div>
+  <form id="create-account-form">
+    <div class="grid-2">
+      <div class="field">
+        <label for="acct-name">账户名</label>
+        <input type="text" id="acct-name" name="name" required placeholder="例如 paper1">
+      </div>
+      <div class="field">
+        <label for="acct-mode">模式</label>
+        <select id="acct-mode" name="mode">
+          <option value="paper">模拟盘</option>
+          <option value="live">实盘（人工下单）</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="field">
+        <label for="acct-cash">初始资金</label>
+        <input type="number" id="acct-cash" name="initial_cash" value="20000" min="1000" step="1000">
+      </div>
+      <div class="field">
+        <label for="acct-start">起始日期</label>
+        <input type="date" id="acct-start" name="start">
+      </div>
+      <div class="field">
+        <label>起始日默认</label>
+        <p class="text-muted" style="font-size:var(--t-12);margin-top:var(--s-4)">不填则取最近交易日</p>
+      </div>
+    </div>
+    <div class="card-title" style="margin-top:var(--s-16)">策略配置</div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="acct-strategy">策略类型</label>
+        <select id="acct-strategy" name="strategy_type">
+          <option value="rotation">动量轮动</option>
+          <option value="fixed">固定权重</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="acct-frequency">调仓频率</label>
+        <select id="acct-frequency" name="frequency">
+          <option value="daily">每个交易日</option>
+          <option value="weekly" selected>每周最后一个交易日</option>
+          <option value="weekly:1">每周不晚于周一</option>
+          <option value="weekly:2">每周不晚于周二</option>
+          <option value="weekly:3">每周不晚于周三</option>
+          <option value="weekly:4">每周不晚于周四</option>
+          <option value="biweekly">隔周最后一个交易日</option>
+          <option value="monthly">每月最后一个交易日</option>
+          <option value="monthly:1">每月第1个交易日</option>
+          <option value="monthly:5">每月第5个交易日</option>
+          <option value="monthly:10">每月第10个交易日</option>
+          <option value="quarterly">每季度最后一个交易日</option>
+          <option value="every:5">每隔5个交易日</option>
+          <option value="every:10">每隔10个交易日</option>
+          <option value="every:20">每隔20个交易日</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="field">
+        <label for="acct-lookback">回看天数</label>
+        <input type="number" id="acct-lookback" name="lookback" value="60" min="1" max="500">
+      </div>
+      <div class="field">
+        <label for="acct-topk">持有只数</label>
+        <input type="number" id="acct-topk" name="top_k" value="2" min="1" max="10">
+      </div>
+      <div class="field">
+        <label for="acct-minmomentum">最低动量</label>
+        <input type="number" id="acct-minmomentum" name="min_momentum" value="0" step="0.01">
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="acct-weighting">加权方式</label>
+        <select id="acct-weighting" name="weighting">
+          <option value="equal">等权</option>
+          <option value="inverse_vol">波动率倒数</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>标的池</label>
+        <p class="text-muted" style="font-size:var(--t-12);margin-top:var(--s-4)">使用当前全局标的池（可在证券管理中配置）</p>
+      </div>
+    </div>
+    <div style="display:flex;gap:var(--s-12);margin-top:var(--s-16);">
+      <button type="submit" class="btn btn-primary">创建账户</button>
+      <button type="button" class="btn btn-secondary" onclick="toggleCreateForm()">取消</button>
+    </div>
+    <div id="create-message" style="margin-top:var(--s-12);"></div>
+  </form>
 </div>
 
 <div id="accounts-list">
@@ -22,6 +119,59 @@
 </div>
 
 <script>
+function toggleCreateForm() {
+  const form = document.getElementById('create-form');
+  form.style.display = form.style.display === 'none' ? 'block' : 'none';
+}
+
+// Set default start date to today
+document.getElementById('acct-start').value = '';
+
+document.getElementById('create-account-form').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const msg = document.getElementById('create-message');
+  const btn = this.querySelector('button[type="submit"]');
+  btn.disabled = true;
+  btn.textContent = '创建中...';
+  msg.innerHTML = '';
+
+  const payload = {
+    name: document.getElementById('acct-name').value.trim(),
+    mode: document.getElementById('acct-mode').value,
+    initial_cash: parseFloat(document.getElementById('acct-cash').value) || 20000,
+    start: document.getElementById('acct-start').value || null,
+    strategy: {
+      type: document.getElementById('acct-strategy').value,
+      lookback: parseInt(document.getElementById('acct-lookback').value) || 60,
+      top_k: parseInt(document.getElementById('acct-topk').value) || 2,
+      frequency: document.getElementById('acct-frequency').value,
+      min_momentum: parseFloat(document.getElementById('acct-minmomentum').value) || 0,
+      weighting: document.getElementById('acct-weighting').value,
+    },
+  };
+
+  try {
+    const resp = await fetch('/api/accounts', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (data.error) {
+      msg.innerHTML = `<div class="alert-banner alert-bad">${data.error}</div>`;
+    } else {
+      msg.innerHTML = `<div class="alert-banner alert-good">账户 ${data.name} 创建成功！</div>`;
+      setTimeout(() => location.reload(), 1500);
+    }
+  } catch (err) {
+    msg.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '创建账户';
+  }
+});
+
+// Load accounts list
 fetch('/api/accounts')
   .then(r => r.json())
   .then(data => {
@@ -29,8 +179,7 @@ fetch('/api/accounts')
     if (!data.accounts || data.accounts.length === 0) {
       container.innerHTML = `
         <div class="empty-state">
-          <p>还没有账户。</p>
-          <p>通过命令行创建：<code>quant account-create --name my_account --mode paper --initial-cash 20000 --strategy rotation --lookback 60 --top-k 2</code></p>
+          <p>还没有账户。点击上方「新建账户」创建第一个账户。</p>
         </div>`;
       return;
     }
@@ -38,6 +187,11 @@ fetch('/api/accounts')
       data.accounts.map(acct => {
         const state = acct.state || {};
         const strategy = acct.strategy || {};
+        const stratName = strategy.type || 'rotation';
+        const freqName = {
+          'daily': '日频', 'weekly': '周频', 'biweekly': '双周',
+          'monthly': '月频', 'quarterly': '季频'
+        }[strategy.frequency] || strategy.frequency || '周频';
         return `
         <a href="/accounts/${acct.name}" class="card" style="text-decoration: none; color: inherit; display: block;">
           <div style="display: flex; justify-content: space-between; align-items: start;">
@@ -45,17 +199,19 @@ fetch('/api/accounts')
               <div style="font-size: var(--t-18); font-weight: 600; margin-bottom: var(--s-4);">${acct.name}</div>
               <div class="text-muted" style="font-size: var(--t-14);">
                 ${acct.mode === 'paper' ? '模拟盘' : '实盘'}
-                · ${strategy.type || 'rotation'}
+                · ${stratName === 'rotation' ? '动量轮动' : stratName}
                 ${strategy.lookback ? '(' + strategy.lookback + ',' + (strategy.top_k || 1) + ')' : ''}
-                · ${strategy.frequency || 'weekly'}
+                · ${freqName}
+                · 起始 ${acct.start || '-'}
               </div>
               ${state.last_day ? `
                 <div style="font-size: var(--t-14); margin-top: var(--s-8);">
                   ${state.nav ? '净值 ' + state.nav.toFixed(4) : ''}
                   ${state.equity ? ' · 权益 ' + state.equity.toLocaleString(undefined, {maximumFractionDigits: 0}) : ''}
                   ${state.positions_count ? ' · ' + state.positions_count + ' 只持仓' : ''}
+                  · 截至 ${state.last_day}
                 </div>
-              ` : ''}
+              ` : '<div class="text-muted" style="font-size:var(--t-13);margin-top:var(--s-4)">尚未运行</div>'}
             </div>
             <span class="text-muted" style="font-size: var(--t-14);">查看详情 →</span>
           </div>

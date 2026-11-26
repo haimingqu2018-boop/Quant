@@ -1,0 +1,1529 @@
+diff --git a/config/research_stock.toml b/config/research_stock.toml
+new file mode 100644
+index 0000000..6a475b4
+--- /dev/null
++++ b/config/research_stock.toml
+@@ -0,0 +1,38 @@
++# 股票策略的独立研究规程。
++# 这与 config/research.toml（ETF 策略的规程）是两套独立的系统，封存期互不影响。
++# ETF 策略的封存期从 2024-01-02 开始，且已被使用过；股票策略是全新策略，
++# 如果继续使用同一段时间做样本外检验，会与 ETF 规程中「这段数据以后不能再用来检验任何新想法」
++# 的明文规定冲突。因此股票策略建立自己独立的三段检验周期。
++#
++# 这些设定在看回测结果之前写定，之后不因为结果不好看而改。
++# 确有必要修改时，在文件末尾的修订记录里写明改了什么、为什么改、改之前已经看到过什么。
++
++[periods]
++# 设计期：可以反复试参数。
++design = ["2014-01-02", "2019-12-31"]
++# 验证期：参数在设计期定下来之后才看，用来判断设计期的结论是否站得住。
++validation = ["2020-01-02", "2022-12-30"]
++# 封存期：策略定稿后只看一次。程序默认拒绝在这段时间上运行，必须显式解除，并记入试验日志。
++holdout = ["2023-01-03", "2026-11-20"]
++
++[grid]
++# 股票策略的因子回看参数网格（具体因子待后续任务实现）。
++lookback = [5, 10, 20, 40, 60]
++top_k = [3, 5, 10]
++
++[selection]
++# 选参规则：与 ETF 规程一致，取平滑夏普最高的组合。
++metric = "sharpe"
++
++[acceptance]
++# 验证期的通过标准（与 ETF 规程同一套三条标准）：
++# 1. 年化收益高于等权持有全部标的（无摩擦）的年化收益
++# 2. 最大回撤小于买入并持有沪深300ETF 的最大回撤
++# 3. 验证期夏普比率不低于设计期的一半
++min_sharpe_ratio_vs_design = 0.5
++
++[defaults]
++initial_cash = 100000
++
++# ---------------------------------------------------------------- 修订记录
++# （尚无修订记录）
+diff --git a/docs/开发状态.md b/docs/开发状态.md
+index d2eea90..2d02643 100644
+--- a/docs/开发状态.md
++++ b/docs/开发状态.md
+@@ -50,6 +50,10 @@
+    （`config\research.toml`）。系统各环节的提升不等于策略可用，任何汇报里把这两件事混着说都是自欺。
+ 7. **多账户与真实资金规模**。测试里的账户是构造出来的小规模数据；现场那套（`paper1` 等）
+    停在 2026-11-20，之后没推进过。大额资金下的整手取整、单笔上限、滑点实际达成率，都没有真实证据。
++   股票策略的基础框架已建立（`src\quant\strategy\stock_rotation.py`），独立研究规程在
++   `config\research_stock.toml`（三段：设计期 2014~2019、验证期 2020~2022、封存期 2023~2026），
++   与 ETF 规程（`config\research.toml`）完全独立，互不影响。`quant study` 与 `quant backtest`
++   支持 `--protocol` 参数指定使用哪个规程。
+ 8. **「手册能被没读过源码的人独立走通」这件事**。第 10 轮要求一位评审照手册从零走一遍，
+    外派四次都没有产出（三次撞工具的 150 轮上限、一次没交回可核实结论，逐次记录在
+    `review\R10_manual_walkthrough.md` §2）。所以走查得到的 19 条发现（改掉 7 / 反驳 8 / 下一轮与未验证 4）全部由作者自查处置，
+diff --git a/pyproject.toml b/pyproject.toml
+index dc1b5f7..2ea4c57 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -44,8 +44,13 @@ select = ["E", "F", "I", "B", "UP"]
+ ignore = ["E501"]
+ 
+ [tool.ruff.lint.flake8-bugbear]
+-# typer 的参数声明就是写在默认值里的
+-extend-immutable-calls = ["typer.Option", "typer.Argument"]
++# typer/fastapi 的参数声明就是写在默认值里的
++extend-immutable-calls = [
++    "typer.Option", "typer.Argument",
++    "fastapi.Query", "fastapi.Form", "fastapi.File",
++    "fastapi.Depends", "fastapi.Header", "fastapi.Cookie",
++    "fastapi.Body", "fastapi.Path",
++]
+ 
+ [tool.pytest.ini_options]
+ testpaths = ["tests"]
+diff --git a/src/quant/ops/commands_research.py b/src/quant/ops/commands_research.py
+index f831c28..adcdbf1 100644
+--- a/src/quant/ops/commands_research.py
++++ b/src/quant/ops/commands_research.py
+@@ -18,13 +18,19 @@ def register(app: typer.Typer) -> None:
+             False, "--unseal-holdout", help="解除封存期。只应在策略定稿后做一次，会记入试验日志"
+         ),
+         note: str = typer.Option("", help="记入试验日志的说明"),
++        protocol: str = typer.Option(
++            None, "--protocol", help="研究规程路径，默认 config/research.toml（ETF 规程）"
++        ),
+     ) -> None:
+         """跑完整的研究流程（设计期选参、验证期检验、敏感性分析）并生成 HTML 报告。"""
++        from pathlib import Path
++
+         from quant.research.study import run_study
+ 
+         if unseal_holdout and not (note or "").strip():
+             raise typer.BadParameter("解除封存期时请用 --note 写明原因")
+-        folder = run_study(unseal_holdout, note)
++        protocol_path = Path(protocol) if protocol else None
++        folder = run_study(unseal_holdout, note, protocol_path=protocol_path)
+         console.print(f"研究报告：{folder / 'report.html'}", highlight=False)
+ 
+     @app.command("backtest")
+@@ -47,8 +53,13 @@ def register(app: typer.Typer) -> None:
+         cash: float = typer.Option(None, help="初始资金，默认取研究规程里的值"),
+         unseal: bool = typer.Option(False, "--unseal", help="允许结束日期落在封存期内"),
+         note: str = typer.Option("", help="记入试验日志的说明"),
++        protocol: str = typer.Option(
++            None, "--protocol", help="研究规程路径，默认 config/research.toml（ETF 规程）"
++        ),
+     ) -> None:
+         """单独跑一次回测。每次运行都会记入试验日志。"""
++        from pathlib import Path
++
+         import pandas as pd
+ 
+         from quant.config import load_costs, load_universe
+@@ -58,7 +69,9 @@ def register(app: typer.Typer) -> None:
+         from quant.risk import overlay as risk_overlay
+         from quant.strategy import etf_rotation as strategies
+ 
+-        universe, costs, protocol = load_universe(), load_costs(), rp.load_protocol()
++        universe, costs = load_universe(), load_costs()
++        protocol_path = Path(protocol) if protocol else None
++        protocol = rp.load_protocol(protocol_path)
+         first = pd.Timestamp(parse_day(start) or protocol.period("design")[0])
+         last = pd.Timestamp(parse_day(end) or protocol.period("validation")[1])
+         try:
+diff --git a/src/quant/research/study.py b/src/quant/research/study.py
+index 09f1c5b..13fefc7 100644
+--- a/src/quant/research/study.py
++++ b/src/quant/research/study.py
+@@ -159,8 +159,9 @@ def _confidence_section(market, universe, protocol, chosen, design_row, span) ->
+         return {"html": ir.render_html(result), "json": ir.to_json(result), "status": str(exc)}
+ 
+ 
+-def run_study(unseal_holdout: bool = False, note: str = "") -> Path:
+-    universe, costs, protocol = load_universe(), load_costs(), rp.load_protocol()
++def run_study(unseal_holdout: bool = False, note: str = "", protocol_path: Path | None = None) -> Path:
++    universe, costs = load_universe(), load_costs()
++    protocol = rp.load_protocol(protocol_path)
+     design, validation, holdout = (protocol.period(n) for n in ("design", "validation", "holdout"))
+     # 没有解除封存时，连数据都不读进来，任何代码路径都碰不到封存期
+     market = MarketData.load(universe, until=holdout[1] if unseal_holdout else validation[1])
+diff --git a/src/quant/strategy/stock_rotation.py b/src/quant/strategy/stock_rotation.py
+new file mode 100644
+index 0000000..bbc2283
+--- /dev/null
++++ b/src/quant/strategy/stock_rotation.py
+@@ -0,0 +1,274 @@
++"""股票动量轮动策略。
++
++与 ETF 轮动策略对齐接口（`is_signal_day` / `build` / `normalise` / `required`），
++但标的池和参数网格独立（见 `config/research_stock.toml`）。
++
++策略是纯函数：输入 `DataView`、输出目标权重，不保存状态。复用同一 `Simulator.step`，
++不改撮合逻辑。
++"""
++
++from __future__ import annotations
++
++import math
++
++import pandas as pd
++
++from quant.market import DataView
++from quant.strategy import schedule
++
++WEIGHTINGS = ("equal", "inverse_vol")
++
++
++def is_signal_day(day: pd.Timestamp, frequency: str) -> bool:
++    """判断是否为信号日。"""
++    return schedule.is_signal_day(day, frequency)
++
++
++class StockRotation:
++    """股票动量轮动：持有过去 N 个交易日涨幅最大的 K 只股票，等权或按波动率倒数加权。"""
++
++    name = "stock_rotation"
++    kind = "rotation"
++    title = "股票动量轮动"
++    PARAMS = {
++        "lookback": (20, "动量回看期（交易日数）"),
++        "top_k": (5, "持有只数"),
++        "frequency": ("weekly", "调仓频率"),
++        "min_momentum": (0.0, "最低动量阈值，低于此值的股票不入选"),
++        "hold_rank": (None, "持有排名阈值：已持有的股票只要排名仍在前 hold_rank 名就不换"),
++        "weighting": ("equal", "权重方式：equal（等权）或 inverse_vol（波动率倒数加权）"),
++        "vol_lookback": (20, "波动率回看期（仅在 weighting=inverse_vol 时使用）"),
++        "trend_ma": (None, "趋势均线周期：要求收盘价高于最近 N 日均价，不设则不要求"),
++    }
++
++    def __init__(
++        self,
++        symbols: list[str],
++        lookback: int | list[int] = 20,
++        top_k: int = 5,
++        frequency: str = "weekly",
++        min_momentum: float = 0.0,
++        hold_rank: int | None = None,
++        weighting: str = "equal",
++        vol_lookback: int = 20,
++        trend_ma: int | None = None,
++    ) -> None:
++        # 参数校验（与 ETF 轮动对齐）
++        lookbacks = lookback if isinstance(lookback, list) else [lookback]
++
++        def whole(value: object) -> bool:
++            return isinstance(value, int) and not isinstance(value, bool)
++
++        if not lookbacks or any(not whole(n) or n < 1 for n in lookbacks):
++            raise ValueError(f"lookback 应是正整数（或正整数的列表），实际为 {lookback!r}")
++        if len(set(lookbacks)) != len(lookbacks):
++            raise ValueError(f"lookback 里有重复的回看期：{lookback!r}")
++        lookbacks = sorted(lookbacks)
++        if not whole(top_k) or top_k < 1:
++            raise ValueError(f"top_k 应是正整数，实际为 {top_k!r}")
++        if isinstance(min_momentum, bool) or not isinstance(min_momentum, int | float):
++            raise ValueError(f"min_momentum 应是一个数，实际为 {min_momentum!r}")
++        if not math.isfinite(min_momentum):
++            raise ValueError("min_momentum 不能是无穷大或空值")
++        if hold_rank is not None and (not whole(hold_rank) or hold_rank < top_k):
++            raise ValueError("hold_rank 应是不小于 top_k 的整数")
++        if weighting not in WEIGHTINGS:
++            raise ValueError(f"weighting 只能是 {WEIGHTINGS}")
++        if not whole(vol_lookback) or vol_lookback < 2:
++            raise ValueError("vol_lookback 应是不小于 2 的整数")
++        if trend_ma is not None and (not whole(trend_ma) or trend_ma < 2):
++            raise ValueError("trend_ma 应是不小于 2 的整数")
++
++        self.schedule = schedule.parse(frequency)
++        self.symbols = list(symbols)
++        self.lookback = lookbacks[0] if len(lookbacks) == 1 else lookbacks
++        self.lookbacks = lookbacks
++        self.top_k = top_k
++        self.frequency = self.schedule.text
++        self.min_momentum = float(min_momentum)
++        self.hold_rank = hold_rank
++        self.weighting = weighting
++        self.vol_lookback = vol_lookback
++        self.trend_ma = trend_ma
++
++    def params(self) -> dict:
++        out: dict = {
++            "strategy": self.name,
++            "lookback": self.lookback,
++            "top_k": self.top_k,
++            "frequency": self.frequency,
++            "min_momentum": self.min_momentum,
++            "weighting": self.weighting,
++            "vol_lookback": self.vol_lookback,
++        }
++        if self.hold_rank is not None:
++            out["hold_rank"] = self.hold_rank
++        if self.trend_ma is not None:
++            out["trend_ma"] = self.trend_ma
++        return out
++
++    def summary(self) -> str:
++        periods = "、".join(str(n) for n in self.lookbacks)
++        parts = [
++            f"股票动量轮动，回看 {periods} 个交易日，持有 {self.top_k} 只，{self.schedule.describe()}调仓"
++        ]
++        if self.weighting == "inverse_vol":
++            parts.append(f"按 {self.vol_lookback} 日波动率倒数加权")
++        if self.trend_ma is not None:
++            parts.append(f"要求收盘价高于 {self.trend_ma} 日均线")
++        return "，".join(parts)
++
++    def is_signal_day(self, day: pd.Timestamp) -> bool:
++        return self.schedule.is_signal_day(day)
++
++    def scores(self, view: DataView) -> pd.Series:
++        """各股票的动量得分，从高到低；不满足条件的不出现。
++
++        动量取 lookback 个交易日的复权涨幅。多个回看期时取平均。
++        设了 trend_ma 时还要求复权价高于自己最近 N 日均价。
++        起点取「lookback 个交易日之前」那一天；那天恰好停牌时用它之前最近的价格。
++        """
++        prices = view.adjusted_close(self.symbols)
++        longest = max(self.lookbacks)
++        if len(prices) <= longest:
++            return pd.Series(dtype="float64")
++
++        result: dict[str, float] = {}
++        for symbol in self.symbols:
++            series = prices[symbol].dropna()
++            if len(series) <= longest:
++                continue
++            current = series.iloc[-1]
++            if pd.isna(current) or current <= 0:
++                continue
++
++            # 动量：多个回看期取平均
++            momentum_values = []
++            for lb in self.lookbacks:
++                start_price = series.iloc[-lb - 1]
++                if pd.isna(start_price) or start_price <= 0:
++                    continue
++                momentum_values.append(current / start_price - 1)
++            if not momentum_values:
++                continue
++            momentum = sum(momentum_values) / len(momentum_values)
++
++            # 最低动量阈值
++            if momentum < self.min_momentum:
++                continue
++
++            # 趋势均线过滤
++            if self.trend_ma is not None:
++                ma = series.iloc[-self.trend_ma :].mean()
++                if pd.isna(ma) or current < ma:
++                    continue
++
++            result[symbol] = momentum
++
++        scores = pd.Series(result).sort_values(ascending=False)
++        return scores
++
++    def _volatility(self, view: DataView) -> pd.Series:
++        """各股票的日收益率波动率（标准差）。"""
++        prices = view.adjusted_close(self.symbols)
++        result: dict[str, float] = {}
++        for symbol in self.symbols:
++            series = prices[symbol].dropna()
++            if len(series) < self.vol_lookback + 1:
++                continue
++            returns = series.pct_change().dropna()
++            vol = returns.iloc[-self.vol_lookback :].std()
++            if not pd.isna(vol) and vol > 0:
++                result[symbol] = vol
++        return pd.Series(result)
++
++    def select(self, scores: pd.Series, held: list[str]) -> list[str]:
++        """选出目标持仓列表，考虑 hold_rank 约束。"""
++        if scores.empty:
++            return []
++
++        candidates = list(scores.index)
++
++        # hold_rank 约束：已持有的股票只要排名在前 hold_rank 名就不换
++        if self.hold_rank is not None and held:
++            ranked = list(scores.index[: self.hold_rank])
++            keep = [s for s in held if s in ranked]
++            # 剩余名额给排名靠前的新股票
++            remaining = self.top_k - len(keep)
++            if remaining > 0:
++                new_picks = [s for s in candidates if s not in keep][:remaining]
++                return keep + new_picks
++            return keep[: self.top_k]
++
++        return candidates[: self.top_k]
++
++    def target_weights(self, view: DataView, held: list[str]) -> dict[str, float]:
++        """输出目标权重。当天没有行情的股票不给权重。"""
++        scores = self.scores(view)
++        if scores.empty:
++            return {}
++
++        selected = self.select(scores, held)
++        if not selected:
++            return {}
++
++        # 当天没有行情的股票不给权重
++        close = view.close(selected)
++        valid = [s for s in selected if pd.notna(close[s])]
++        if not valid:
++            return {}
++
++        if self.weighting == "equal":
++            weight = 1.0 / len(valid)
++            return {s: weight for s in valid}
++
++        # inverse_vol 加权
++        vols = self._volatility(view)
++        valid_vols = {s: vols[s] for s in valid if s in vols and vols[s] > 0}
++        if not valid_vols:
++            # 无法计算波动率时退回等权
++            weight = 1.0 / len(valid)
++            return {s: weight for s in valid}
++
++        inv_vols = {s: 1.0 / v for s, v in valid_vols.items()}
++        total = sum(inv_vols.values())
++        # 无法计算波动率的股票不给权重（资金留作现金）
++        return {s: inv_vols[s] / total for s in valid_vols}
++
++
++TYPES = {StockRotation.kind: StockRotation}
++
++
++def build(symbols: list[str], spec: dict):
++    """按「类型 + 参数」构造策略。spec 里没有 type 时是 rotation。"""
++    params = dict(spec)
++    kind = params.pop("type", StockRotation.kind)
++    if kind not in TYPES:
++        raise ValueError(f"没有 {kind!r} 这种策略。可用的：{list(TYPES)}")
++    cls = TYPES[kind]
++    unknown = sorted(set(params) - set(cls.PARAMS))
++    if unknown:
++        raise ValueError(f"{kind} 策略不认识这些参数：{unknown}。可用的：{list(cls.PARAMS)}")
++    return cls(symbols, **params)
++
++
++def normalise(symbols: list[str], spec: dict) -> dict:
++    """把写法不同、意思相同的参数整理成同一个样子，并把正在生效的调仓频率写明。
++
++    写进账户配置的是整理之后的：`[60, 20]` 与 `[20, 60]` 不会被当成两份不同的配置；
++    没写频率的账户把当时的默认值记下来，日后默认值变了也不影响它（重放同样不受影响）。
++    参数不合法时与 build 一样报 ValueError。
++    """
++    strategy = build(symbols, spec)
++    out = dict(spec)
++    out["frequency"] = strategy.frequency
++    if strategy.kind == StockRotation.kind and "lookback" in out:
++        out["lookback"] = strategy.lookback
++    return out
++
++
++def required(spec: dict) -> list[str]:
++    """这份「类型 + 参数」里还缺哪些必须明确给出的参数（有默认值但不该靠默认值的那几个）。"""
++    kind = spec.get("type", StockRotation.kind)
++    needed = {StockRotation.kind: ("lookback", "top_k")}
++    return [name for name in needed.get(kind, ()) if name not in spec]
+diff --git a/src/quant/web/api/accounts.py b/src/quant/web/api/accounts.py
+index 9a3cab8..a2e2eef 100644
+--- a/src/quant/web/api/accounts.py
++++ b/src/quant/web/api/accounts.py
+@@ -7,7 +7,7 @@ from datetime import date
+ from pathlib import Path
+ 
+ import pandas as pd
+-from fastapi import APIRouter, UploadFile, File
++from fastapi import APIRouter, File, UploadFile
+ 
+ from quant import paths as qpaths
+ 
+@@ -62,9 +62,9 @@ async def get_account(name: str):
+ async def step_account(name: str, date_str: str = None):
+     """推进账户一天。"""
+     try:
+-        from quant.paper.ledger import load_account, DayInputs
+         from quant.market import MarketData
+         from quant.paper.daily import daily_step
++        from quant.paper.ledger import load_account
+ 
+         account, ledger = load_account(name)
+         market = MarketData.load(ledger.config.build_universe())
+@@ -88,9 +88,9 @@ async def step_account(name: str, date_str: str = None):
+ async def get_ticket(name: str):
+     """获取调仓清单。"""
+     try:
+-        from quant.paper.ledger import load_account
+-        from quant.market import MarketData
+         from quant.execution.ticket import build_ticket, load_risk
++        from quant.market import MarketData
++        from quant.paper.ledger import load_account
+ 
+         account, ledger = load_account(name)
+         universe = ledger.config.build_universe()
+@@ -123,16 +123,16 @@ async def get_ticket(name: str):
+             "trade_date": ticket.trade_date,
+             "lines": [
+                 {
+-                    "symbol": l.symbol,
+-                    "name": l.name,
+-                    "side": l.side,
+-                    "quantity": l.quantity,
+-                    "reference_price": l.reference_price,
+-                    "limit_price": l.limit_price,
+-                    "amount": l.amount,
+-                    "note": l.note,
++                    "symbol": line.symbol,
++                    "name": line.name,
++                    "side": line.side,
++                    "quantity": line.quantity,
++                    "reference_price": line.reference_price,
++                    "limit_price": line.limit_price,
++                    "amount": line.amount,
++                    "note": line.note,
+                 }
+-                for l in ticket.lines
++                for line in ticket.lines
+             ],
+             "blocked": ticket.blocked,
+             "warnings": ticket.warnings,
+@@ -147,9 +147,10 @@ async def import_fills(name: str, file: UploadFile = File(...), date_str: str =
+     """导入成交。"""
+     try:
+         import tempfile
+-        from quant.paper.ledger import load_account
++
++        from quant.execution.fills import consolidate, parse_fills
+         from quant.market import MarketData
+-        from quant.execution.fills import parse_fills, consolidate
++        from quant.paper.ledger import load_account
+ 
+         account, ledger = load_account(name)
+         universe = ledger.config.build_universe()
+diff --git a/src/quant/web/api/data.py b/src/quant/web/api/data.py
+index 6c9392c..a990dd4 100644
+--- a/src/quant/web/api/data.py
++++ b/src/quant/web/api/data.py
+@@ -7,7 +7,6 @@ import json
+ import threading
+ import uuid
+ from datetime import date
+-from pathlib import Path
+ 
+ from fastapi import APIRouter
+ from fastapi.responses import StreamingResponse
+@@ -98,7 +97,6 @@ async def _run_update(task_id: str):
+     progress_event = {"done": False}
+ 
+     # 心跳线程：在 update_all 运行期间缓慢推进进度，让用户看到"还活着"
+-    import threading
+ 
+     def _heartbeat():
+         p = 10
+@@ -162,10 +160,11 @@ async def _run_update(task_id: str):
+ async def list_symbols():
+     """标的池列表。"""
+     try:
+-        from quant.web.dependencies import get_universe
+-        from quant.data import update as data_update
+         import pandas as pd
+ 
++        from quant.data import update as data_update
++        from quant.web.dependencies import get_universe
++
+         universe = get_universe()
+ 
+         # 读取证券名称
+@@ -173,7 +172,7 @@ async def list_symbols():
+         sec_path = data_update.securities_path()
+         if sec_path.exists():
+             sec_df = pd.read_parquet(sec_path)
+-            names = dict(zip(sec_df["symbol"], sec_df["name"]))
++            names = dict(zip(sec_df["symbol"], sec_df["name"], strict=False))
+ 
+         # 品种中文名映射
+         kind_names = {
+@@ -233,7 +232,6 @@ async def get_calendar(month: int | None = None, year: int | None = None):
+     try:
+         from quant.data import calendar
+ 
+-        cal = calendar.load()
+         today = date.today()
+         y = year or today.year
+         m = month or today.month
+diff --git a/src/quant/web/api/ops.py b/src/quant/web/api/ops.py
+index a4a1957..2887d45 100644
+--- a/src/quant/web/api/ops.py
++++ b/src/quant/web/api/ops.py
+@@ -130,6 +130,7 @@ async def get_risk_settings():
+ async def get_system_info():
+     """系统信息。"""
+     import sys
++
+     from quant import __version__
+ 
+     return {
+diff --git a/src/quant/web/api/research.py b/src/quant/web/api/research.py
+index bde2db8..64065f9 100644
+--- a/src/quant/web/api/research.py
++++ b/src/quant/web/api/research.py
+@@ -172,16 +172,27 @@ async def _run_backtest_task(task_id: str, params: dict):
+         "started_at": datetime.now().isoformat(timespec="seconds"),
+     }
+ 
++    # 参数提取
++    universe_type = params.get("universe", "etf")
++    protocol_path_str = params.get("protocol")
++    strategy_type = params.get("strategy", "rotation")
++
++    audit["protocol_path"] = protocol_path_str
++    audit["universe_type"] = universe_type
++
+     try:
+         from quant.backtest.runner import run_backtest
+-        from quant.config import load_universe, load_costs
++        from quant.config import load_costs, load_universe
+         from quant.market import MarketData
+-        from quant.strategy.etf_rotation import build
+ 
+         task["stage"] = "加载数据"
+         task["progress"] = 10
+ 
+-        universe = load_universe()
++        # 根据 universe 类型加载对应的标的池
++        if universe_type == "stock":
++            universe = load_universe(paths.config_dir() / "universe_stock.toml")
++        else:
++            universe = load_universe()
+         costs = load_costs()
+ 
+         audit["universe"] = {
+@@ -211,7 +222,14 @@ async def _run_backtest_task(task_id: str, params: dict):
+             "frequency": params.get("frequency", "weekly"),
+             "weighting": params.get("weighting", "equal"),
+         }
+-        strategy = build(universe.symbols, strategy_params)
++
++        # 动态选择策略构建函数
++        if strategy_type == "stock_rotation" or universe_type == "stock":
++            from quant.strategy.stock_rotation import build as strategy_build
++        else:
++            from quant.strategy.etf_rotation import build as strategy_build
++
++        strategy = strategy_build(universe.symbols, strategy_params)
+         audit["strategy"] = strategy_params
+ 
+         task["stage"] = "运行回测"
+@@ -341,11 +359,11 @@ async def list_trials():
+ 
+ 
+ @router.get("/protocol")
+-async def get_protocol():
+-    """研究规程。"""
++async def get_protocol(path: str | None = None):
++    """研究规程。支持 ?path= 查询参数指定规程文件路径。"""
+     try:
+         from quant.research.protocol import load_protocol
+-        protocol = load_protocol()
++        protocol = load_protocol(Path(path) if path else None)
+         return {
+             "periods": {
+                 name: {"start": str(s.date()), "end": str(e.date())}
+@@ -358,3 +376,14 @@ async def get_protocol():
+         }
+     except Exception as e:
+         return {"error": str(e)}
++
++
++@router.get("/universes")
++async def list_universes():
++    """返回可用的标的池列表。"""
++    return {
++        "universes": [
++            {"id": "etf", "name": "ETF"},
++            {"id": "stock", "name": "股票"},
++        ]
++    }
+diff --git a/src/quant/web/api/securities.py b/src/quant/web/api/securities.py
+index 7820970..f331ede 100644
+--- a/src/quant/web/api/securities.py
++++ b/src/quant/web/api/securities.py
+@@ -2,11 +2,10 @@
+ 
+ from __future__ import annotations
+ 
+-import json
+ import tomllib
+ from pathlib import Path
+ 
+-from fastapi import APIRouter, UploadFile, File, Form
++from fastapi import APIRouter, File, Form, Query, UploadFile
+ from fastapi.responses import JSONResponse
+ 
+ from quant import paths
+@@ -16,38 +15,48 @@ logger = get_logger("api.securities")
+ router = APIRouter(prefix="/api/securities", tags=["securities"])
+ 
+ 
+-def _read_universe() -> dict:
++def _universe_path(kind: str = "etf") -> Path:
++    """返回标的池配置文件路径。"""
++    name = "universe_stock.toml" if kind == "stock" else "universe_etf.toml"
++    return paths.config_dir() / name
++
++
++def _universe_key(kind: str = "etf") -> str:
++    """返回标的池在 TOML 中的键名。"""
++    return "stock" if kind == "stock" else "etf"
++
++
++def _read_universe(kind: str = "etf") -> dict:
+     """读取当前标的池配置。"""
+-    config_path = paths.config_dir() / "universe_etf.toml"
++    config_path = _universe_path(kind)
+     if not config_path.exists():
+-        return {"benchmark": {}, "etf": []}
++        return {"benchmark": {}, _universe_key(kind): []}
+     with open(config_path, "rb") as f:
+         return tomllib.load(f)
+ 
+ 
+-def _write_universe(data: dict) -> None:
++def _write_universe(data: dict, kind: str = "etf") -> None:
+     """写入标的池配置。"""
+     try:
+         import tomli_w
+-        config_path = paths.config_dir() / "universe_etf.toml"
++        config_path = _universe_path(kind)
+         config_path.parent.mkdir(parents=True, exist_ok=True)
+         with open(config_path, "wb") as f:
+             tomli_w.dump(data, f)
+     except ImportError:
+         # 简化的 TOML 写入（当 tomli_w 不可用时）
+-        _write_universe_simple(data)
++        _write_universe_simple(data, kind)
+ 
+ 
+-def _write_universe_simple(data: dict) -> None:
++def _write_universe_simple(data: dict, kind: str = "etf") -> None:
+     """简化的 TOML 写入（备用方案）。"""
+     import tomli_w
+-    config_path = paths.config_dir() / "universe_etf.toml"
++    config_path = _universe_path(kind)
+     config_path.parent.mkdir(parents=True, exist_ok=True)
+ 
+     # 使用 tomllib 读取后重新写入（保持格式）
+     try:
+         with open(config_path, "rb") as f:
+-            import tomllib
+             current = tomllib.load(f)
+ 
+         # 合并数据
+@@ -64,10 +73,11 @@ def _write_universe_simple(data: dict) -> None:
+ 
+ 
+ @router.get("")
+-async def list_securities():
++async def list_securities(kind: str = Query("etf")):
+     """获取标的池列表。"""
+     try:
+-        data = _read_universe()
++        data = _read_universe(kind)
++        sec_key = _universe_key(kind)
+         securities = []
+ 
+         # benchmark
+@@ -82,7 +92,7 @@ async def list_securities():
+             })
+ 
+         # other securities
+-        for sec in data.get("etf", []):
++        for sec in data.get(sec_key, []):
+             securities.append({
+                 "symbol": sec.get("symbol", ""),
+                 "name": sec.get("name", ""),
+@@ -103,17 +113,19 @@ async def list_securities():
+ @router.post("")
+ async def add_security(
+     symbol: str = Form(...),
+-    kind: str = Form("stock"),
++    security_kind: str = Form("stock"),
+     asset_class: str = Form(""),
+     t0: bool = Form(False),
+     limit_pct: float = Form(0.10),
++    kind: str = Query("etf"),
+ ):
+     """添加单个证券。"""
+     try:
+-        data = _read_universe()
++        data = _read_universe(kind)
++        sec_key = _universe_key(kind)
+ 
+         # 检查是否已存在
+-        for sec in data.get("etf", []):
++        for sec in data.get(sec_key, []):
+             if sec.get("symbol") == symbol:
+                 return JSONResponse(status_code=400, content={"error": f"{symbol} 已存在"})
+ 
+@@ -134,13 +146,13 @@ async def add_security(
+         new_sec = {
+             "symbol": symbol,
+             "name": name,
+-            "kind": kind,
++            "kind": security_kind,
+             "asset_class": asset_class,
+             "t0": t0,
+             "limit": [{"from": "1990-01-01", "pct": limit_pct}],
+         }
+-        data.setdefault("etf", []).append(new_sec)
+-        _write_universe(data)
++        data.setdefault(sec_key, []).append(new_sec)
++        _write_universe(data, kind)
+ 
+         logger.info(f"添加证券：{symbol} ({name})")
+         return {"status": "ok", "symbol": symbol, "name": name}
+@@ -150,12 +162,13 @@ async def add_security(
+ 
+ 
+ @router.delete("/{symbol}")
+-async def delete_security(symbol: str):
++async def delete_security(symbol: str, kind: str = Query("etf")):
+     """删除证券。"""
+     try:
+-        data = _read_universe()
+-        data["etf"] = [s for s in data.get("etf", []) if s.get("symbol") != symbol]
+-        _write_universe(data)
++        data = _read_universe(kind)
++        sec_key = _universe_key(kind)
++        data[sec_key] = [s for s in data.get(sec_key, []) if s.get("symbol") != symbol]
++        _write_universe(data, kind)
+         logger.info(f"删除证券：{symbol}")
+         return {"status": "ok", "symbol": symbol}
+     except Exception as e:
+@@ -164,7 +177,10 @@ async def delete_security(symbol: str):
+ 
+ 
+ @router.post("/batch")
+-async def batch_import(file: UploadFile = File(...)):
++async def batch_import(
++    file: UploadFile = File(...),
++    kind: str = Query("etf"),
++):
+     """批量导入证券（CSV 格式）。"""
+     try:
+         import pandas as pd
+@@ -180,8 +196,9 @@ async def batch_import(file: UploadFile = File(...)):
+                 content={"error": f"CSV 必须包含列：{required_cols}"}
+             )
+ 
+-        data = _read_universe()
+-        existing = {s.get("symbol") for s in data.get("etf", [])}
++        data = _read_universe(kind)
++        sec_key = _universe_key(kind)
++        existing = {s.get("symbol") for s in data.get(sec_key, [])}
+         added = []
+         skipped = []
+ 
+@@ -194,22 +211,22 @@ async def batch_import(file: UploadFile = File(...)):
+                 skipped.append(symbol)
+                 continue
+ 
+-            kind = row.get("kind", "stock") or "stock"
++            sec_kind = row.get("kind", "stock") or "stock"
+             asset_class = row.get("asset_class", "") or ""
+             t0 = row.get("t0", "false").lower() in ("true", "1", "yes")
+ 
+             new_sec = {
+                 "symbol": symbol,
+-                "kind": kind,
++                "kind": sec_kind,
+                 "asset_class": asset_class,
+                 "t0": t0,
+                 "limit": [{"from": "1990-01-01", "pct": 0.10}],
+             }
+-            data.setdefault("etf", []).append(new_sec)
++            data.setdefault(sec_key, []).append(new_sec)
+             added.append(symbol)
+             existing.add(symbol)
+ 
+-        _write_universe(data)
++        _write_universe(data, kind)
+         logger.info(f"批量导入：{len(added)} 添加，{len(skipped)} 跳过")
+ 
+         return {
+@@ -225,7 +242,7 @@ async def batch_import(file: UploadFile = File(...)):
+ 
+ 
+ @router.post("/update-name/{symbol}")
+-async def update_security_name(symbol: str):
++async def update_security_name(symbol: str, kind: str = Query("etf")):
+     """更新证券名称（从 BaoStock 获取）。"""
+     try:
+         from quant.data.sources import bao
+@@ -239,12 +256,13 @@ async def update_security_name(symbol: str):
+             name = basic.iloc[0]["name"]
+ 
+         # 更新配置文件中的名称
+-        data = _read_universe()
+-        for sec in data.get("etf", []):
++        data = _read_universe(kind)
++        sec_key = _universe_key(kind)
++        for sec in data.get(sec_key, []):
+             if sec.get("symbol") == symbol:
+                 sec["name"] = name
+                 break
+-        _write_universe(data)
++        _write_universe(data, kind)
+ 
+         logger.info(f"更新 {symbol} 名称：{name}")
+         return {"status": "ok", "symbol": symbol, "name": name}
+diff --git a/src/quant/web/dependencies.py b/src/quant/web/dependencies.py
+index a5f234c..916fb8d 100644
+--- a/src/quant/web/dependencies.py
++++ b/src/quant/web/dependencies.py
+@@ -4,7 +4,7 @@ from __future__ import annotations
+ 
+ from functools import lru_cache
+ 
+-from quant.config import load_universe, load_costs
++from quant.config import load_costs, load_universe
+ from quant.market import MarketData
+ 
+ 
+diff --git a/src/quant/web/help_content.py b/src/quant/web/help_content.py
+index 907f605..a47fcbe 100644
+--- a/src/quant/web/help_content.py
++++ b/src/quant/web/help_content.py
+@@ -57,13 +57,14 @@ PAGE_HELP = {
+     },
+     "research_backtest": {
+         "title": "运行回测",
+-        "description": "用历史数据测试策略表现。填写参数后点击运行，实时显示进度和结果。",
++        "description": "用历史数据测试策略表现。选择标的池和策略后点击运行，实时显示进度和结果。",
+         "params": {
++            "标的池": "ETF 或股票。决定从哪个标的池中选取标的",
+             "策略类型": "动量轮动（选过去涨得好的）或固定权重（长期持有比例不变）",
+             "回看天数": "计算动量时看过去多少天。60 天约 3 个月，120 天约半年",
+-            "持有只数": "同时持有几只 ETF。越多越分散，但可能稀释收益",
+-            "调仓频率": "多久重新选一次 ETF。周度最常用，月度换手少",
+-            "最低动量": "得分低于这个值的 ETF 不选。0 表示不限制",
++            "持有只数": "同时持有几只标的。越多越分散，但可能稀释收益",
++            "调仓频率": "多久重新选一次标的。周度最常用，月度换手少",
++            "最低动量": "得分低于这个值的标的不选。0 表示不限制",
+             "加权方式": "等权 = 每只一样多；波动率倒数 = 波动小的多配",
+             "开始/结束日期": "回测的时间范围。建议至少 3 年",
+             "初始资金": "回测起始金额，不影响收益率但影响绝对收益",
+@@ -156,7 +157,7 @@ PAGE_HELP = {
+         "title": "系统设置",
+         "description": "查看和编辑系统配置。包括标的池、费率、风控和研究规程。",
+         "tips": [
+-            "标的池：config/universe_etf.toml",
++            "标的池：config/universe_etf.toml 和 config/universe_stock.toml",
+             "费率：config/costs.toml",
+             "风控：config/risk.toml",
+             "研究规程：config/research.toml",
+diff --git a/src/quant/web/logging_config.py b/src/quant/web/logging_config.py
+index cd76727..2698901 100644
+--- a/src/quant/web/logging_config.py
++++ b/src/quant/web/logging_config.py
+@@ -3,7 +3,6 @@
+ from __future__ import annotations
+ 
+ import logging
+-from pathlib import Path
+ 
+ from quant import paths
+ 
+diff --git a/src/quant/web/main.py b/src/quant/web/main.py
+index 0eb103f..3b9a2ad 100644
+--- a/src/quant/web/main.py
++++ b/src/quant/web/main.py
+@@ -4,7 +4,7 @@ from __future__ import annotations
+ 
+ from pathlib import Path
+ 
+-from fastapi import FastAPI, Request
++from fastapi import FastAPI
+ from fastapi.staticfiles import StaticFiles
+ from fastapi.templating import Jinja2Templates
+ 
+@@ -23,17 +23,17 @@ def create_app() -> FastAPI:
+     templates.env.cache_size = 400
+ 
+     # 注册页面路由（传入共享的 templates 实例）
+-    from quant.web.pages import dashboard, data, research, accounts, ops
++    from quant.web.pages import accounts, dashboard, data, ops, research
+ 
+     for module in (dashboard, data, research, accounts, ops):
+         module.templates = templates
+         app.include_router(module.router)
+ 
+     # 注册 API 路由
+-    from quant.web.api import data as api_data
+-    from quant.web.api import research as api_research
+     from quant.web.api import accounts as api_accounts
++    from quant.web.api import data as api_data
+     from quant.web.api import ops as api_ops
++    from quant.web.api import research as api_research
+     from quant.web.api import securities as api_securities
+ 
+     app.include_router(api_data.router)
+diff --git a/src/quant/web/pages/accounts.py b/src/quant/web/pages/accounts.py
+index bdd48a8..2530dd8 100644
+--- a/src/quant/web/pages/accounts.py
++++ b/src/quant/web/pages/accounts.py
+@@ -21,9 +21,10 @@ async def accounts_list(request: Request):
+     """账户列表。"""
+     accounts = []
+     try:
+-        from quant import paths as qpaths
+         import json
+ 
++        from quant import paths as qpaths
++
+         base = qpaths.accounts_dir()
+         if base.exists():
+             for d in sorted(base.iterdir()):
+diff --git a/src/quant/web/pages/dashboard.py b/src/quant/web/pages/dashboard.py
+index cf200c3..0ac2203 100644
+--- a/src/quant/web/pages/dashboard.py
++++ b/src/quant/web/pages/dashboard.py
+@@ -9,7 +9,7 @@ from pathlib import Path
+ from fastapi import APIRouter, Request
+ from fastapi.templating import Jinja2Templates
+ 
+-from quant.web.help_content import PAGE_HELP, get_page_help
++from quant.web.help_content import PAGE_HELP
+ from quant.web.logging_config import get_logger
+ 
+ logger = get_logger("dashboard")
+@@ -57,8 +57,8 @@ def _get_data_status() -> StatusInfo:
+ def _get_account_status() -> StatusInfo:
+     """获取账户状态。"""
+     try:
++
+         from quant.paper.ledger import account_dir
+-        import json
+ 
+         accounts = []
+         base = account_dir("")
+@@ -97,10 +97,9 @@ def _get_calendar_status() -> StatusInfo:
+     """获取日历状态。"""
+     try:
+         from quant.data import calendar
+-        from quant.strategy.schedule import parse, Schedule
++        from quant.strategy.schedule import parse
+ 
+         today = date.today()
+-        cal = calendar.load()
+         is_td = calendar.is_trading_day(today)
+ 
+         if not is_td:
+diff --git a/src/quant/web/pages/data.py b/src/quant/web/pages/data.py
+index ecad797..313a6c0 100644
+--- a/src/quant/web/pages/data.py
++++ b/src/quant/web/pages/data.py
+@@ -78,10 +78,11 @@ async def data_symbols_page(request: Request):
+     symbols = []
+     kind_names = {"fund": "基金", "stock": "股票", "cbond": "可转债", "index": "指数"}
+     try:
+-        from quant.web.dependencies import get_universe
+-        from quant.data import update as data_update
+         import pandas as pd
+ 
++        from quant.data import update as data_update
++        from quant.web.dependencies import get_universe
++
+         universe = get_universe()
+ 
+         # 读取证券名称
+@@ -89,7 +90,7 @@ async def data_symbols_page(request: Request):
+         sec_path = data_update.securities_path()
+         if sec_path.exists():
+             sec_df = pd.read_parquet(sec_path)
+-            names = dict(zip(sec_df["symbol"], sec_df["name"]))
++            names = dict(zip(sec_df["symbol"], sec_df["name"], strict=False))
+ 
+         for s in universe.symbols:
+             kind = universe.kind_of(s)
+diff --git a/src/quant/web/templates/pages/ops_securities.html b/src/quant/web/templates/pages/ops_securities.html
+index 2655f8d..97cc718 100644
+--- a/src/quant/web/templates/pages/ops_securities.html
++++ b/src/quant/web/templates/pages/ops_securities.html
+@@ -27,7 +27,7 @@
+     </div>
+     <div class="field" style="margin:0;">
+       <label for="kind">品种</label>
+-      <select id="kind" name="kind">
++      <select id="security_kind" name="security_kind">
+         <option value="stock">股票</option>
+         <option value="fund">基金</option>
+         <option value="cbond">可转债</option>
+diff --git a/src/quant/web/templates/pages/ops_settings.html b/src/quant/web/templates/pages/ops_settings.html
+index 228612b..7d6b13a 100644
+--- a/src/quant/web/templates/pages/ops_settings.html
++++ b/src/quant/web/templates/pages/ops_settings.html
+@@ -18,10 +18,10 @@
+   <div class="card">
+     <div class="card-title">标的池</div>
+     <p class="text-muted" style="font-size: var(--t-14); margin-bottom: var(--s-12);">
+-      配置文件：<code>config/universe_etf.toml</code>
++      配置文件：<code>config/universe_etf.toml</code>、<code>config/universe_stock.toml</code>
+     </p>
+     <p style="font-size: var(--t-14);">
+-      当前包含 ETF 标的，每个标的配置了品种、资产类别、T+0 属性、涨跌幅限制。
++      当前包含 ETF 和股票标的，每个标的配置了品种、资产类别、T+0 属性、涨跌幅限制。
+     </p>
+   </div>
+ 
+diff --git a/src/quant/web/templates/pages/research_backtest.html b/src/quant/web/templates/pages/research_backtest.html
+index 5603ff1..e734add 100644
+--- a/src/quant/web/templates/pages/research_backtest.html
++++ b/src/quant/web/templates/pages/research_backtest.html
+@@ -24,6 +24,13 @@
+ 
+   <form id="backtest-form">
+     <div class="grid-2">
++      <div class="field">
++        <label for="universe">标的池</label>
++        <select id="universe" name="universe">
++          <option value="etf">ETF</option>
++          <option value="stock">股票</option>
++        </select>
++      </div>
+       <div class="field">
+         <label for="strategy">策略类型</label>
+         <select id="strategy" name="strategy">
+@@ -96,7 +103,27 @@
+ </div>
+ 
+ <script>
+-// 恢复上次回测状态（切走页面后回来）
++// 恢复上次回测表单值
++(function restoreFormState() {
++  const saved = sessionStorage.getItem('backtest_form');
++  if (saved) {
++    try {
++      const f = JSON.parse(saved);
++      if (f.universe) document.getElementById('universe').value = f.universe;
++      if (f.strategy) document.getElementById('strategy').value = f.strategy;
++      if (f.frequency) document.getElementById('frequency').value = f.frequency;
++      if (f.lookback) document.getElementById('lookback').value = f.lookback;
++      if (f.top_k) document.getElementById('top_k').value = f.top_k;
++      if (f.min_momentum !== undefined) document.getElementById('min_momentum').value = f.min_momentum;
++      if (f.weighting) document.getElementById('weighting').value = f.weighting;
++      if (f.start_date) document.getElementById('start_date').value = f.start_date;
++      if (f.end_date) document.getElementById('end_date').value = f.end_date;
++      if (f.initial_cash) document.getElementById('initial_cash').value = f.initial_cash;
++    } catch (e) { /* ignore */ }
++  }
++})();
++
++// 恢复上次回测任务状态（切走页面后回来）
+ (function restoreState() {
+   const taskId = sessionStorage.getItem('backtest_task_id');
+   if (!taskId) return;
+@@ -137,6 +164,8 @@ document.getElementById('backtest-form').addEventListener('submit', function(e)
+   btn.textContent = '运行中...';
+ 
+   const params = {
++    universe: document.getElementById('universe').value,
++    strategy: document.getElementById('strategy').value,
+     lookback: parseInt(document.getElementById('lookback').value) || 60,
+     top_k: parseInt(document.getElementById('top_k').value) || 2,
+     min_momentum: parseFloat(document.getElementById('min_momentum').value) || 0,
+@@ -147,6 +176,20 @@ document.getElementById('backtest-form').addEventListener('submit', function(e)
+     initial_cash: parseFloat(document.getElementById('initial_cash').value) || 20000,
+   };
+ 
++  // 保存表单状态
++  sessionStorage.setItem('backtest_form', JSON.stringify({
++    universe: params.universe,
++    strategy: params.strategy,
++    frequency: params.frequency,
++    lookback: params.lookback,
++    top_k: params.top_k,
++    min_momentum: params.min_momentum,
++    weighting: params.weighting,
++    start_date: params.start_date,
++    end_date: params.end_date,
++    initial_cash: params.initial_cash,
++  }));
++
+   const resultDiv = document.getElementById('backtest-result');
+   resultDiv.style.display = 'block';
+   resultDiv.innerHTML = '<div class="card"><div class="card-title">回测进度</div><div class="progress-bar" style="margin-bottom:var(--s-8)"><div class="progress-fill" id="bt-progress-fill" style="width:0%"></div></div><div id="bt-progress-text" class="text-muted" style="font-size:var(--t-14)">准备中...</div></div>';
+diff --git a/tests/test_stock_strategy.py b/tests/test_stock_strategy.py
+new file mode 100644
+index 0000000..46fdf16
+--- /dev/null
++++ b/tests/test_stock_strategy.py
+@@ -0,0 +1,322 @@
++"""股票策略与独立研究规程的测试。"""
++
++from __future__ import annotations
++
++from pathlib import Path
++
++import numpy as np
++import pandas as pd
++import pytest
++from conftest import make_market
++
++from quant.research import protocol as rp
++from quant.strategy import stock_rotation as stock_strat
++from quant.strategy.stock_rotation import StockRotation, is_signal_day
++
++# ---------------------------------------------------------------- 规程加载
++
++STOCK_PROTOCOL_PATH = Path(__file__).resolve().parents[1] / "config" / "research_stock.toml"
++
++
++def test_stock_protocol_loads():
++    """股票规程文件可以正常加载。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    assert "design" in proto.periods
++    assert "validation" in proto.periods
++    assert "holdout" in proto.periods
++
++
++def test_stock_protocol_periods_do_not_overlap():
++    """三段时期互不重叠。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    design_end = proto.periods["design"][1]
++    validation_start = proto.periods["validation"][0]
++    validation_end = proto.periods["validation"][1]
++    holdout_start = proto.periods["holdout"][0]
++
++    assert design_end < validation_start, "设计期终点应早于验证期起点"
++    assert validation_end < holdout_start, "验证期终点应早于封存期起点"
++
++
++def test_stock_protocol_holdout_starts_2023():
++    """股票规程的封存期从 2023-01-03 开始。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    expected = pd.Timestamp("2023-01-03")
++    assert proto.holdout_start == expected
++
++
++def test_stock_protocol_periods_are_correct():
++    """股票规程的三段时期值正确。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    assert proto.periods["design"] == (pd.Timestamp("2014-01-02"), pd.Timestamp("2019-12-31"))
++    assert proto.periods["validation"] == (pd.Timestamp("2020-01-02"), pd.Timestamp("2022-12-30"))
++    assert proto.periods["holdout"] == (pd.Timestamp("2023-01-03"), pd.Timestamp("2026-11-20"))
++
++
++def test_stock_protocol_has_no_inference_or_forward():
++    """股票规程不包含 inference 和 forward_tracking 段。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    assert proto.inference is None
++    assert proto.forward is None
++
++
++def test_stock_protocol_grid_exists():
++    """股票规程包含 grid 段。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    assert "lookback" in proto.grid
++    assert "top_k" in proto.grid
++
++
++# ---------------------------------------------------------------- 封存期保护
++
++
++def test_check_sealed_rejects_holdout_without_unseal():
++    """无 --unseal 时拒绝封存期。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    holdout_end = proto.periods["holdout"][1]
++    with pytest.raises(rp.HoldoutSealed):
++        proto.check_sealed(holdout_end, unseal=False)
++
++
++def test_check_sealed_rejects_holdout_with_unseal_but_no_note():
++    """有 --unseal 但无 --note 时拒绝封存期。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    holdout_end = proto.periods["holdout"][1]
++    with pytest.raises(ValueError, match="--note"):
++        proto.check_sealed(holdout_end, unseal=True, note="")
++
++
++def test_check_sealed_allows_holdout_with_unseal_and_note(monkeypatch):
++    """有 --unseal 和 --note 时允许封存期。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    holdout_end = proto.periods["holdout"][1]
++    # Mock forward.read_state 返回空，避免防篡改检查
++    from quant.research import forward
++
++    monkeypatch.setattr(forward, "read_state", lambda: {})
++    # 应该不抛出异常
++    proto.check_sealed(holdout_end, unseal=True, note="测试解除封存")
++
++
++def test_check_sealed_allows_design_period():
++    """设计期不受封存限制。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    design_end = proto.periods["design"][1]
++    # 应该不抛出异常
++    proto.check_sealed(design_end, unseal=False)
++
++
++def test_check_sealed_allows_validation_period():
++    """验证期不受封存限制。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    validation_end = proto.periods["validation"][1]
++    # 应该不抛出异常
++    proto.check_sealed(validation_end, unseal=False)
++
++
++# ---------------------------------------------------------------- 策略构建
++
++
++def test_build_default_rotation():
++    """build 默认构造 StockRotation。"""
++    strategy = stock_strat.build(["A", "B", "C"], {"lookback": 20, "top_k": 3})
++    assert isinstance(strategy, StockRotation)
++    assert strategy.lookback == 20
++    assert strategy.top_k == 3
++
++
++def test_build_with_explicit_type():
++    """build 显式指定 type=rotation。"""
++    strategy = stock_strat.build(["A", "B"], {"type": "rotation", "lookback": 10, "top_k": 2})
++    assert isinstance(strategy, StockRotation)
++
++
++def test_build_unknown_type_raises():
++    """build 不认识的类型时报错。"""
++    with pytest.raises(ValueError, match="没有"):
++        stock_strat.build(["A"], {"type": "unknown"})
++
++
++def test_build_unknown_param_raises():
++    """build 不认识的参数时报错。"""
++    with pytest.raises(ValueError, match="不认识"):
++        stock_strat.build(["A"], {"lookback": 10, "top_k": 2, "bogus": 42})
++
++
++def test_normalise_writes_frequency():
++    """normalise 把频率写明。"""
++    out = stock_strat.normalise(["A", "B"], {"lookback": 20, "top_k": 3, "frequency": "monthly"})
++    # frequency 应该是解析后的原始字符串
++    assert out["frequency"] == "monthly"
++
++
++def test_normalise_sorts_lookback():
++    """normalise 把 lookback 列表从小到大排序。"""
++    out = stock_strat.normalise(["A", "B"], {"lookback": [60, 20], "top_k": 3})
++    assert out["lookback"] == [20, 60]
++
++
++def test_required_returns_missing_params():
++    """required 返回缺少的必要参数。"""
++    assert stock_strat.required({}) == ["lookback", "top_k"]
++    assert stock_strat.required({"lookback": 20}) == ["top_k"]
++    assert stock_strat.required({"lookback": 20, "top_k": 5}) == []
++
++
++def test_is_signal_day_function():
++    """is_signal_day 函数可以正常使用。"""
++    # 使用一个已知是周五的交易日
++    friday = pd.Timestamp("2026-01-09")
++    # 不能保证它是交易日（取决于交易日历），但函数不应该报错
++    result = is_signal_day(friday, "weekly")
++    assert isinstance(result, bool)
++
++
++# ---------------------------------------------------------------- 策略行为
++
++
++def _trend_market(n=60):
++    """构造一个有趋势的合成市场用于测试。"""
++    days = pd.bdate_range("2026-01-05", periods=n)
++    rng = np.random.default_rng(42)
++    bars = {}
++    symbols = ["S01", "S02", "S03", "S04", "S05", "S06"]
++    # 所有股票都有正漂移，只是幅度不同
++    for i, sym in enumerate(symbols):
++        drift = 0.003 - i * 0.0004  # S01: +0.3%, S02: +0.26%, ..., S06: +0.1%
++        close = 10.0 * np.exp(np.cumsum(rng.normal(drift, 0.015, n)))
++        open_ = close * (1 + rng.normal(0, 0.003, n))
++        bars[sym] = pd.DataFrame(
++            {
++                "open": np.round(open_, 3),
++                "high": np.round(np.maximum(open_, close), 3),
++                "low": np.round(np.minimum(open_, close), 3),
++                "close": np.round(close, 3),
++                "volume": 1e9,
++            },
++            index=days,
++        )
++    return make_market(bars, days=days), days
++
++
++def test_stock_rotation_scores_ranked():
++    """动量得分从高到低排序。"""
++    market, days = _trend_market()
++    strategy = StockRotation(["S01", "S02", "S03", "S04", "S05", "S06"], lookback=20)
++    scores = strategy.scores(market.view(days[-1]))
++    assert len(scores) > 0
++    # 得分应该是降序
++    values = list(scores.values)
++    assert values == sorted(values, reverse=True)
++
++
++def test_stock_rotation_selects_top_k():
++    """选出 top_k 只股票。"""
++    market, days = _trend_market()
++    strategy = StockRotation(
++        ["S01", "S02", "S03", "S04", "S05", "S06"], lookback=20, top_k=3
++    )
++    view = market.view(days[-1])
++    weights = strategy.target_weights(view, [])
++    assert len(weights) == 3
++
++
++def test_stock_rotation_equal_weights():
++    """等权分配。"""
++    market, days = _trend_market()
++    strategy = StockRotation(
++        ["S01", "S02", "S03", "S04", "S05", "S06"], lookback=20, top_k=4, weighting="equal"
++    )
++    view = market.view(days[-1])
++    weights = strategy.target_weights(view, [])
++    assert len(weights) == 4
++    # 每个权重应该是 0.25
++    for w in weights.values():
++        assert abs(w - 0.25) < 1e-9
++
++
++def test_stock_rotation_inverse_vol_weights():
++    """波动率倒数加权时权重之和为 1。"""
++    market, days = _trend_market()
++    strategy = StockRotation(
++        ["S01", "S02", "S03", "S04", "S05", "S06"],
++        lookback=20,
++        top_k=3,
++        weighting="inverse_vol",
++        vol_lookback=10,
++    )
++    view = market.view(days[-1])
++    weights = strategy.target_weights(view, [])
++    assert sum(weights.values()) == pytest.approx(1.0, rel=1e-6)
++
++
++def test_stock_rotation_not_enough_history():
++    """历史数据不够时不输出权重。"""
++    market, days = _trend_market(n=15)
++    strategy = StockRotation(["S01", "S02"], lookback=20, top_k=1)
++    # 只有 15 天数据，需要 21 天
++    view = market.view(days[-1])
++    weights = strategy.target_weights(view, [])
++    assert weights == {}
++
++
++def test_stock_rotation_min_momentum_filter():
++    """最低动量阈值过滤负收益股票。"""
++    market, days = _trend_market()
++    # 设很高的阈值，所有股票都不合格
++    strategy = StockRotation(["S01", "S02", "S03"], lookback=20, top_k=1, min_momentum=1.0)
++    view = market.view(days[-1])
++    weights = strategy.target_weights(view, [])
++    assert weights == {}
++
++
++def test_stock_rotation_hold_rank_keeps_holding():
++    """hold_rank 保持已持有的股票。"""
++    market, days = _trend_market()
++    strategy = StockRotation(
++        ["S01", "S02", "S03", "S04", "S05", "S06"],
++        lookback=20,
++        top_k=2,
++        hold_rank=5,  # 放宽到 top 5，确保 S03 在其中
++        min_momentum=-1.0,
++    )
++    view = market.view(days[-1])
++    scores = strategy.scores(view)
++    # 找到得分最高的股票
++    top_stock = scores.index[0] if len(scores) > 0 else "S01"
++    # 测试 hold_rank：如果持有 top_stock，应该被保留
++    weights = strategy.target_weights(view, [top_stock])
++    assert top_stock in weights
++
++
++def test_stock_rotation_params_roundtrip():
++    """params 方法返回完整参数。"""
++    strategy = StockRotation(["A", "B"], lookback=30, top_k=5, frequency="monthly")
++    p = strategy.params()
++    assert p["lookback"] == 30
++    assert p["top_k"] == 5
++    assert p["strategy"] == "stock_rotation"
++
++
++def test_stock_rotation_summary():
++    """summary 方法返回字符串描述。"""
++    strategy = StockRotation(["A", "B"], lookback=20, top_k=3)
++    s = strategy.summary()
++    assert "股票动量轮动" in s
++    assert "20" in s
++    assert "3" in s
++
++
++# ---------------------------------------------------------------- 集成测试
++
++
++def test_stock_protocol_initial_cash():
++    """股票规程的初始资金设置正确。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    assert proto.initial_cash == 100000
++
++
++def test_stock_protocol_acceptance_criteria():
++    """股票规程的验收标准设置正确。"""
++    proto = rp.load_protocol(STOCK_PROTOCOL_PATH)
++    assert proto.min_sharpe_ratio_vs_design == 0.5
+diff --git a/uv.lock b/uv.lock
+index a1e044f..b7e91c7 100644
+--- a/uv.lock
++++ b/uv.lock
+@@ -677,7 +677,6 @@ dependencies = [
+     { name = "pyarrow" },
+     { name = "python-multipart" },
+     { name = "requests" },
+-    { name = "scipy" },
+     { name = "tdxpy" },
+     { name = "typer" },
+     { name = "uvicorn", extra = ["standard"] },
+@@ -702,7 +701,6 @@ requires-dist = [
+     { name = "pyarrow" },
+     { name = "python-multipart", specifier = ">=0.0.6" },
+     { name = "requests" },
+-    { name = "scipy" },
+     { name = "tdxpy" },
+     { name = "typer" },
+     { name = "uvicorn", extras = ["standard"], specifier = ">=0.24" },
+@@ -767,27 +765,6 @@ wheels = [
+     { url = "https://mirrors.aliyun.com/pypi/packages/70/8a/59c33e2a64a4f9672f7f842a0dc522915cfbbaffd13d37d0cec57d1c5c5d/ruff-0.17.6-py3-none-win_arm64.whl", hash = "sha256:d8b14e1473dc86ab9069cf7a2ba5041dc012f59110201844ed04cfddf07055a0" },
+ ]
+ 
+-[[package]]
+-name = "scipy"
+-version = "1.18.1"
+-source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+-dependencies = [
+-    { name = "numpy" },
+-]
+-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/7e/74/66de6258867beb2ef08f35f9f2ac017a52cacd5081714d239ff1a442d458/scipy-1.18.1.tar.gz", hash = "sha256:52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307" }
+-wheels = [
+-    { url = "https://mirrors.aliyun.com/pypi/packages/18/f7/240c110c08693826b4513a52f5717d62ec7c7af72f2920821247c03b17b3/scipy-1.18.1-cp312-cp312-macosx_10_15_x86_64.whl", hash = "sha256:457fd7a2a8edeb044ab6ffbc0aa03ff6cd18491356e5e0c834d76ce621b916d1" },
+-    { url = "https://mirrors.aliyun.com/pypi/packages/05/4a/78c6285577c375e7cf27277ea8ee6961224327f1e1a0c44af5f17f23635c/scipy-1.18.1-cp312-cp312-macosx_12_0_arm64.whl", hash = "sha256:e708533e8b2ae2497d65346538a7dcc92814410b25b81432eac66de0f2af8265" },
+-    { url = "https://mirrors.aliyun.com/pypi/packages/a5/f6/a5b82f8abbe14d134691b8b903696f701d25a081353a29dc655c364d9e62/scipy-1.18.1-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:7bbf207c4453ce1ad2e00b17313852b33310b83090c2311bdaf97f93c0380d12" },
+-    { url = "https://mirrors.aliyun.com/pypi/packages/23/22/0858a0bbd6b3e825ceb8cd9baf9eaf3b2f2b1d77727eb6be40500bcdc92f/scipy-1.18.1-cp312-cp312-macosx_14_0_x86_64.whl", hash = "sha256:78c0665edead396b1abb4897c41a5c1d9bf090c8a637a4c20a61678e0a264e66" },
+-    { url = "https://mirrors.aliyun.com/pypi/packages/75/9a/2e71719f31eaefe0e3a1706c4a1ded94e664bfd95ffca2b219a671faee01/scipy-1.18.1-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:3c085faa2cfa879c5141df483f836f4d691045a078224a670fa570fa01612d89" },
+-    { url = "https://mirrors.aliyun.com/pypi/packages/df/64/ff35eb9e54894cf471ff4716abd3c81eb0a0626869217ce3e6ba4ccf17d7/scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218" },
+-    { url = "https://mirrors.aliyun.com/pypi/packages/d3/af/c5538be1792f7034c12c7db6ee67cace58253c7b87b122d68253eaf5de89/scipy-1.18.1-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:c35d74ce0e193ff740c2f2be2ac913ddc232fe6c1ff40b26cfecb9c670c63314" },
+-    { url = "https://mirrors.aliyun.com/pypi/packages/91/4c/075e4f66471bac101141ac739e9e135549be1bae584571bd03a530c056e1/scipy-1.18.1-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:d2924a03db38dc2e848bca2fe9f077dafb891480b91a00a0963a8cf86dfc31c1" },
+-    { url = "https://mirrors.aliyun.com/pypi/packages/39/e7/979fd14e75008623df31ba70d6bb144700f68feadcea042021c06a05bf82/scipy-1.18.1-cp312-cp312-win_amd64.whl", hash = "sha256:5e4d44984abc0020154ea81b247adeddcc3ac5527b975ff798bd1ba0adc513c2" },
+-    { url = "https://mirrors.aliyun.com/pypi/packages/c7/0b/e1525354ff9d7d5feb6d1b31af6d14072e5c91e9607b421fa1ec889660b3/scipy-1.18.1-cp312-cp312-win_arm64.whl", hash = "sha256:d65d448389b8436493abcf629cc94ad0cf32aecaf06e1acca1de53cc795f2f12" },
+-]
+-
+ [[package]]
+ name = "shellingham"
+ version = "1.5.4"

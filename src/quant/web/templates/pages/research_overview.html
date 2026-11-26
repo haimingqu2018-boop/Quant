@@ -52,6 +52,13 @@
   </div>
 </div>
 
+<div class="card" style="margin-bottom:var(--s-16);">
+  <div class="card-title">调仓日程</div>
+  <div id="schedule-content">
+    <p class="text-muted">加载中...</p>
+  </div>
+</div>
+
 <div class="card">
   <div class="card-title">快速操作</div>
   <div style="display: flex; gap: var(--s-12); flex-wrap: wrap;">
@@ -62,6 +69,28 @@
 </div>
 
 <script>
+// 加载调仓日程
+(async function loadSchedule() {
+  try {
+    const resp = await fetch('/api/research/schedule');
+    const data = await resp.json();
+    const el = document.getElementById('schedule-content');
+    if (data.error) { el.innerHTML = `<p class="text-muted">${data.error}</p>`; return; }
+    const dates = data.dates || [];
+    if (dates.length === 0) { el.innerHTML = '<p class="text-muted">暂无日程数据</p>'; return; }
+    const upcoming = dates.filter(d => d >= new Date().toISOString().split('T')[0]).slice(0, 10);
+    el.innerHTML = `
+      <div style="font-size:var(--t-14);">
+        <div>频率：<strong>${data.frequency || 'weekly'}</strong></div>
+        <div style="margin-top:var(--s-8);">未来调仓日：${upcoming.length > 0 ? upcoming.join('、') : '无'}</div>
+        <div class="text-muted" style="margin-top:var(--s-4);font-size:var(--t-12);">共 ${dates.length} 个调仓日</div>
+      </div>
+    `;
+  } catch (e) {
+    console.error('Failed to load schedule:', e);
+  }
+})();
+
 (function() {
   async function loadStats() {
     try {

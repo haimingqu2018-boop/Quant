@@ -10,131 +10,496 @@
 {% endblock %}
 
 {% block content %}
+<style>
+.tab-nav { display:flex; border-bottom:1px solid var(--border); margin-bottom:var(--s-16); gap:0; }
+.tab-nav button { background:none; border:none; border-bottom:2px solid transparent; padding:var(--s-8) var(--s-16); cursor:pointer; font-size:var(--t-14); color:var(--text-2); transition:all .15s; }
+.tab-nav button:hover { color:var(--text); background:var(--surface-2); }
+.tab-nav button.active { color:var(--primary); border-bottom-color:var(--primary); font-weight:600; }
+.tab-panel { display:none; }
+.tab-panel.active { display:block; }
+.config-grid { display:grid; grid-template-columns:auto 1fr; gap:var(--s-4) var(--s-16); font-size:var(--t-14); }
+.config-grid dt { color:var(--text-2); font-weight:500; }
+.config-grid dd { margin:0; }
+.risk-rule { background:var(--surface-2); padding:var(--s-8) var(--s-12); border-radius:var(--r-6); margin-bottom:var(--s-4); font-size:var(--t-13); font-family:var(--font-mono,monospace); }
+</style>
+
 <div class="page-header">
   <h1>{{ account_name }}</h1>
-  <p class="subtitle">账户详情</p>
+  <p class="subtitle">账户详情与配置</p>
 </div>
 
-<div class="grid-3" style="margin-bottom: var(--s-24);">
-  <div class="card">
-    <div class="card-title">净值</div>
-    <div class="status-card-value" id="card-nav">-</div>
-  </div>
-  <div class="card">
-    <div class="card-title">权益</div>
-    <div class="status-card-value" id="card-equity">-</div>
-  </div>
-  <div class="card">
-    <div class="card-title">持仓</div>
-    <div class="status-card-value" id="card-positions">-</div>
-  </div>
+<!-- Summary cards -->
+<div class="grid-4" style="margin-bottom: var(--s-24);" id="summary-cards">
+  <div class="card"><div class="card-title">净值</div><div class="status-card-value" id="card-nav">-</div></div>
+  <div class="card"><div class="card-title">权益</div><div class="status-card-value" id="card-equity">-</div></div>
+  <div class="card"><div class="card-title">现金</div><div class="status-card-value" id="card-cash">-</div></div>
+  <div class="card"><div class="card-title">持仓</div><div class="status-card-value" id="card-positions">-</div></div>
 </div>
 
-<div class="card" style="margin-bottom: var(--s-24);">
-  <div class="card-title">净值走势</div>
-  <div id="nav-chart" style="width:100%;height:240px;position:relative;">
-    <div class="empty-state" style="padding: var(--s-24);">
+<!-- Tabs -->
+<div class="tab-nav">
+  <button class="active" onclick="switchTab('overview', event)">概览</button>
+  <button onclick="switchTab('config', event)">配置</button>
+  <button onclick="switchTab('risk', event)">风控</button>
+  <button onclick="switchTab('nav', event)">净值走势</button>
+  <button onclick="switchTab('journal', event)">日志</button>
+  <button onclick="switchTab('risk-report', event)">风险报告</button>
+  <button onclick="switchTab('exec-stats', event)">执行统计</button>
+</div>
+
+<!-- Overview tab -->
+<div class="tab-panel active" id="tab-overview">
+  <div class="card" style="margin-bottom:var(--s-16);">
+    <div class="card-title">快速操作</div>
+    <div style="display:flex;gap:var(--s-8);flex-wrap:wrap;">
+      <a href="/accounts/{{ account_name }}/ticket" class="btn btn-primary">调仓清单</a>
+      <a href="/accounts/{{ account_name }}/actions" class="btn btn-secondary">推进 / 导入成交</a>
+      <button class="btn btn-secondary" onclick="doVerify()">核对历史</button>
+      <button class="btn btn-secondary" onclick="switchTab('config', event);showReconfigure()">调整配置</button>
+      <button class="btn btn-danger" onclick="showRebase()">重新定基</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">账户状态</div>
+    <div id="account-status">
       <p class="text-muted">加载中...</p>
     </div>
   </div>
 </div>
 
-<div class="card">
-  <div class="card-title">快速操作</div>
-  <div style="display: flex; gap: var(--s-12); flex-wrap: wrap;">
-    <a href="/accounts/{{ account_name }}/ticket" class="btn btn-primary">查看调仓清单</a>
-    <a href="/accounts/{{ account_name }}/actions" class="btn btn-secondary">账户操作</a>
+<!-- Config tab -->
+<div class="tab-panel" id="tab-config">
+  <div class="card" style="margin-bottom:var(--s-16);">
+    <div class="card-title">当前配置</div>
+    <dl class="config-grid" id="config-display">
+      <p class="text-muted">加载中...</p>
+    </dl>
+  </div>
+  <div class="card">
+    <div class="card-title">调整配置</div>
+    <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">修改策略参数、费率、标的池等。调整从下一个未记账的交易日生效。</p>
+    <form id="reconfigure-form" style="display:none;">
+      <div class="field">
+        <label for="recon-reason">调整原因（必填）</label>
+        <input type="text" id="recon-reason" required placeholder="例如：调整为更短的回看周期">
+      </div>
+      <div class="grid-3">
+        <div class="field">
+          <label for="recon-lookback">回看天数</label>
+          <input type="number" id="recon-lookback" min="1" max="500" placeholder="不修改留空">
+        </div>
+        <div class="field">
+          <label for="recon-topk">持有只数</label>
+          <input type="number" id="recon-topk" min="1" max="10" placeholder="不修改留空">
+        </div>
+        <div class="field">
+          <label for="recon-freq">调仓频率</label>
+          <select id="recon-freq">
+            <option value="">不修改</option>
+            <option value="daily">每日</option>
+            <option value="weekly">每周</option>
+            <option value="biweekly">双周</option>
+            <option value="monthly">每月</option>
+            <option value="quarterly">每季</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label><input type="checkbox" id="recon-global-universe"> 使用当前全局标的池</label>
+        </div>
+        <div class="field">
+          <label><input type="checkbox" id="recon-global-costs"> 使用当前全局费率</label>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">提交调整</button>
+      <div id="recon-message" style="margin-top:var(--s-12);"></div>
+    </form>
+    <button class="btn btn-secondary" id="btn-show-reconfigure" onclick="showReconfigure()">展开调整表单</button>
+  </div>
+  <div class="card" style="margin-top:var(--s-16);">
+    <div class="card-title">配置变更历史</div>
+    <div id="config-history">
+      <p class="text-muted">加载中...</p>
+    </div>
+  </div>
+</div>
+
+<!-- Risk tab -->
+<div class="tab-panel" id="tab-risk">
+  <div class="card">
+    <div class="card-title">风控规则</div>
+    <div id="risk-rules">
+      <p class="text-muted">加载中...</p>
+    </div>
+  </div>
+</div>
+
+<!-- NAV chart tab -->
+<div class="tab-panel" id="tab-nav">
+  <div class="card">
+    <div class="card-title">净值走势</div>
+    <div id="nav-chart" style="width:100%;height:300px;position:relative;">
+      <div class="empty-state" style="padding:var(--s-24);"><p class="text-muted">加载中...</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- Journal tab -->
+<div class="tab-panel" id="tab-journal">
+  <div class="card">
+    <div class="card-title">运行日志</div>
+    <div id="journal-entries" style="max-height:500px;overflow-y:auto;">
+      <p class="text-muted">加载中...</p>
+    </div>
+  </div>
+</div>
+
+<!-- Risk report tab -->
+<div class="tab-panel" id="tab-risk-report">
+  <div class="card">
+    <div class="card-title">风险报告</div>
+    <div id="risk-report-content">
+      <p class="text-muted">加载中...</p>
+    </div>
+  </div>
+</div>
+
+<!-- Execution stats tab -->
+<div class="tab-panel" id="tab-exec-stats">
+  <div class="card">
+    <div class="card-title">执行质量统计</div>
+    <div id="exec-stats-content">
+      <p class="text-muted">加载中...</p>
+    </div>
+  </div>
+</div>
+
+<!-- Rebase Modal -->
+<div id="rebase-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100;align-items:center;justify-content:center;">
+  <div class="card" style="width:500px;max-width:90vw;">
+    <div class="card-title" style="color:var(--bad);">重新定基（危险操作）</div>
+    <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+      声明从最后一个记账日起以日志中的状态为准。之前的记录保留，之后的核对从这一天的状态开始。
+      <strong>仅在查明数据差异原因后使用。</strong>
+    </p>
+    <div class="field">
+      <label for="rebase-reason">原因（必填，会写进日志）</label>
+      <textarea id="rebase-reason" rows="3" placeholder="说明为什么要重新定基"></textarea>
+    </div>
+    <div style="display:flex;gap:var(--s-8);">
+      <button class="btn btn-danger" id="btn-do-rebase">确认重新定基</button>
+      <button class="btn btn-secondary" onclick="hideRebase()">取消</button>
+    </div>
+    <div id="rebase-message" style="margin-top:var(--s-12);"></div>
   </div>
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', async () => {
+const accountName = '{{ account_name }}';
+
+// Tab switching
+function switchTab(name, evt) {
+  document.querySelectorAll('.tab-nav button').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  // Find the button by matching text or use passed event
+  const buttons = document.querySelectorAll('.tab-nav button');
+  const tabMap = {overview: 0, config: 1, risk: 2, nav: 3, journal: 4, 'risk-report': 5, 'exec-stats': 6};
+  const idx = tabMap[name];
+  if (idx !== undefined && buttons[idx]) buttons[idx].classList.add('active');
+  else if (evt && evt.target) evt.target.classList.add('active');
+  else buttons[0]?.classList.add('active');
+  document.getElementById('tab-' + name)?.classList.add('active');
+  // Load data on first view
+  if (name === 'nav') loadNavChart();
+  if (name === 'journal') loadJournal();
+  if (name === 'risk-report') loadRiskReport();
+  if (name === 'exec-stats') loadExecStats();
+}
+
+// Load account data
+async function loadAccountData() {
   try {
-    const resp = await fetch('/api/accounts/{{ account_name }}');
-    if (!resp.ok) throw new Error('Failed to load account data');
+    const resp = await fetch('/api/accounts/' + accountName);
     const data = await resp.json();
-    document.getElementById('card-nav').textContent = data.nav != null ? data.nav.toFixed(4) : '-';
-    document.getElementById('card-equity').textContent = data.equity != null ? data.equity.toLocaleString(undefined, {maximumFractionDigits: 0}) : '-';
-    document.getElementById('card-positions').textContent = data.positions != null ? data.positions : '-';
+    if (data.error) return;
+
+    const state = data.state || {};
+    document.getElementById('card-nav').textContent = state.nav != null ? state.nav.toFixed(4) : '-';
+    document.getElementById('card-equity').textContent = state.equity != null ? state.equity.toLocaleString(undefined, {maximumFractionDigits:0}) : '-';
+    document.getElementById('card-cash').textContent = state.cash != null ? state.cash.toLocaleString(undefined, {maximumFractionDigits:0}) : '-';
+    document.getElementById('card-positions').textContent = state.positions_count || '0';
+
+    // Config display
+    const config = data.config || {};
+    const strategy = config.strategy || {};
+    const freqNames = {daily:'每个交易日',weekly:'每周最后一个交易日',biweekly:'隔周',monthly:'每月',quarterly:'每季'};
+    document.getElementById('config-display').innerHTML = `
+      <dt>账户名</dt><dd>${config.name || accountName}</dd>
+      <dt>模式</dt><dd>${config.mode === 'paper' ? '模拟盘' : '实盘'}</dd>
+      <dt>初始资金</dt><dd>${(config.initial_cash || 0).toLocaleString()}</dd>
+      <dt>起始日期</dt><dd>${config.start || '-'}</dd>
+      <dt>创建时间</dt><dd>${config.created || '-'}</dd>
+      <dt>策略类型</dt><dd>${(strategy.type || 'rotation') === 'rotation' ? '动量轮动' : strategy.type}</dd>
+      <dt>回看天数</dt><dd>${strategy.lookback || '-'}</dd>
+      <dt>持有只数</dt><dd>${strategy.top_k || '-'}</dd>
+      <dt>调仓频率</dt><dd>${freqNames[strategy.frequency] || strategy.frequency || 'weekly'}</dd>
+      <dt>最低动量</dt><dd>${strategy.min_momentum ?? '-'}</dd>
+      <dt>加权方式</dt><dd>${strategy.weighting || 'equal'}</dd>
+    `;
+
+    // Status
+    const statusEl = document.getElementById('account-status');
+    if (state.last_day) {
+      statusEl.innerHTML = `
+        <dl class="config-grid">
+          <dt>最后处理日</dt><dd>${state.last_day}</dd>
+          <dt>净值</dt><dd>${state.nav != null ? state.nav.toFixed(4) : '-'}</dd>
+          <dt>权益</dt><dd>${state.equity != null ? state.equity.toLocaleString(undefined, {maximumFractionDigits:0}) : '-'}</dd>
+          <dt>现金</dt><dd>${state.cash != null ? state.cash.toLocaleString(undefined, {maximumFractionDigits:0}) : '-'}</dd>
+          <dt>持仓数</dt><dd>${state.positions_count || 0}</dd>
+        </dl>
+      `;
+    } else {
+      statusEl.innerHTML = '<p class="text-muted">账户尚未运行任何交易日</p>';
+    }
+
+    // Risk rules
+    const risk = config.risk || {};
+    const riskEl = document.getElementById('risk-rules');
+    if (Object.keys(risk).length === 0 || (!risk.vol_target && !risk.max_drawdown && !risk.rules)) {
+      riskEl.innerHTML = '<p class="text-muted">未启用风控规则</p>';
+    } else {
+      let html = '<div class="config-grid">';
+      for (const [k, v] of Object.entries(risk)) {
+        if (v !== null && v !== undefined) html += `<dt>${k}</dt><dd>${JSON.stringify(v)}</dd>`;
+      }
+      html += '</div>';
+      riskEl.innerHTML = html;
+    }
   } catch (err) {
     console.error('Failed to load account data:', err);
   }
+}
 
-  // 加载净值走势
+// NAV chart
+let navChartLoaded = false;
+async function loadNavChart() {
+  if (navChartLoaded) return;
+  navChartLoaded = true;
   try {
-    const resp = await fetch('/api/accounts/{{ account_name }}/nav-history');
-    if (!resp.ok) throw new Error('Failed to load nav history');
+    const resp = await fetch('/api/accounts/' + accountName + '/nav-history');
     const data = await resp.json();
     const container = document.getElementById('nav-chart');
     if (data.nav && data.nav.length > 1) {
       renderNavChart(data.nav, container);
     } else {
-      container.innerHTML = '<div class="empty-state" style="padding: var(--s-24);"><p class="text-muted">暂无净值数据</p></div>';
+      container.innerHTML = '<div class="empty-state" style="padding:var(--s-24);"><p class="text-muted">暂无净值数据</p></div>';
     }
   } catch (err) {
-    console.error('Failed to load nav history:', err);
-    document.getElementById('nav-chart').innerHTML = '<div class="empty-state" style="padding: var(--s-24);"><p class="text-muted">加载失败</p></div>';
+    document.getElementById('nav-chart').innerHTML = '<div class="empty-state" style="padding:var(--s-24);"><p class="text-muted">加载失败</p></div>';
+  }
+}
+
+// Journal
+let journalLoaded = false;
+async function loadJournal() {
+  if (journalLoaded) return;
+  journalLoaded = true;
+  const el = document.getElementById('journal-entries');
+  try {
+    const resp = await fetch('/api/accounts/' + accountName);
+    const data = await resp.json();
+    // Show config marks and basic journal info
+    el.innerHTML = `
+      <p class="text-muted" style="font-size:var(--t-14);">
+        账户创建于 ${data.config?.created || '-'}，起始日 ${data.config?.start || '-'}。
+      </p>
+      <p style="font-size:var(--t-14);">
+        最后处理日：${data.state?.last_day || '尚未运行'}。
+      </p>
+    `;
+  } catch (err) {
+    el.innerHTML = '<p class="text-muted">加载失败</p>';
+  }
+}
+
+// Risk report
+let riskReportLoaded = false;
+async function loadRiskReport() {
+  if (riskReportLoaded) return;
+  riskReportLoaded = true;
+  const el = document.getElementById('risk-report-content');
+  try {
+    const resp = await fetch('/api/accounts/' + accountName + '/risk');
+    const data = await resp.json();
+    if (data.error) { el.innerHTML = `<p class="text-muted">${data.error}</p>`; return; }
+    if (!data.lines || data.lines.length === 0) {
+      el.innerHTML = '<p class="text-muted">账户尚未运行或无持仓</p>';
+      return;
+    }
+    let html = '<table class="data-table"><caption>风险指标</caption><thead><tr><th>项目</th><th>当前值</th></tr></thead><tbody>';
+    for (const line of data.lines) {
+      html += `<tr><td>${line[0]}</td><td style="font-variant-numeric:tabular-nums">${line[1]}</td></tr>`;
+    }
+    html += '</tbody></table>';
+    el.innerHTML = html;
+  } catch (err) {
+    el.innerHTML = '<p class="text-muted">加载失败</p>';
+  }
+}
+
+// Execution stats
+let execStatsLoaded = false;
+async function loadExecStats() {
+  if (execStatsLoaded) return;
+  execStatsLoaded = true;
+  const el = document.getElementById('exec-stats-content');
+  try {
+    const resp = await fetch('/api/accounts/' + accountName + '/execution-stats');
+    const data = await resp.json();
+    if (data.error) { el.innerHTML = `<p class="text-muted">${data.error}</p>`; return; }
+    if (!data.summary) { el.innerHTML = '<p class="text-muted">暂无成交记录</p>'; return; }
+    const s = data.summary;
+    el.innerHTML = `
+      <dl class="config-grid">
+        <dt>总委托次数</dt><dd>${s.total_orders || 0}</dd>
+        <dt>成交次数</dt><dd>${s.filled_count || 0}</dd>
+        <dt>成交率</dt><dd>${s.fill_rate ? (s.fill_rate * 100).toFixed(1) + '%' : '-'}</dd>
+        <dt>平均滑点</dt><dd>${s.avg_slippage ? (s.avg_slippage * 100).toFixed(3) + '%' : '-'}</dd>
+        <dt>平均费率</dt><dd>${s.avg_fee_rate ? (s.avg_fee_rate * 100).toFixed(3) + '%' : '-'}</dd>
+      </dl>
+    `;
+  } catch (err) {
+    el.innerHTML = '<p class="text-muted">加载失败</p>';
+  }
+}
+
+// Verify account
+async function doVerify() {
+  if (!confirm('核对账户历史：用当前数据重算全部交易日，与日志逐日比对。可能需要一些时间。')) return;
+  try {
+    const resp = await fetch('/api/accounts/' + accountName + '/verify', { method: 'POST' });
+    const data = await resp.json();
+    if (data.ok) {
+      alert('核对通过：' + data.count + ' 个交易日全部一致');
+    } else {
+      alert('发现 ' + data.mismatches.length + ' 处不一致：\n' + data.mismatches.slice(0, 5).join('\n'));
+    }
+  } catch (err) {
+    alert('核对失败：' + err.message);
+  }
+}
+
+// Reconfigure
+function showReconfigure() {
+  document.getElementById('reconfigure-form').style.display = 'block';
+  document.getElementById('btn-show-reconfigure').style.display = 'none';
+}
+
+document.getElementById('reconfigure-form').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const msg = document.getElementById('recon-message');
+  const payload = {
+    reason: document.getElementById('recon-reason').value,
+    use_global_universe: document.getElementById('recon-global-universe').checked,
+    use_global_costs: document.getElementById('recon-global-costs').checked,
+  };
+  const lookback = document.getElementById('recon-lookback').value;
+  if (lookback) payload.lookback = parseInt(lookback);
+  const topk = document.getElementById('recon-topk').value;
+  if (topk) payload.top_k = parseInt(topk);
+  const freq = document.getElementById('recon-freq').value;
+  if (freq) payload.frequency = freq;
+
+  try {
+    const resp = await fetch('/api/accounts/' + accountName + '/reconfigure', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (data.error) {
+      msg.innerHTML = `<div class="alert-banner alert-bad">${data.error}</div>`;
+    } else {
+      msg.innerHTML = `<div class="alert-banner alert-good">调整成功：${(data.diff || []).join('；')}</div>`;
+      setTimeout(() => location.reload(), 2000);
+    }
+  } catch (err) {
+    msg.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`;
   }
 });
 
+// Rebase
+function showRebase() {
+  document.getElementById('rebase-modal').style.display = 'flex';
+}
+function hideRebase() {
+  document.getElementById('rebase-modal').style.display = 'none';
+}
+document.getElementById('btn-do-rebase').addEventListener('click', async function() {
+  const reason = document.getElementById('rebase-reason').value.trim();
+  if (!reason) { alert('请填写原因'); return; }
+  const msg = document.getElementById('rebase-message');
+  try {
+    const resp = await fetch('/api/accounts/' + accountName + '/rebase', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ reason }),
+    });
+    const data = await resp.json();
+    if (data.error) {
+      msg.innerHTML = `<div class="alert-banner alert-bad">${data.error}</div>`;
+    } else {
+      msg.innerHTML = `<div class="alert-banner alert-good">已在 ${data.date} 重新定基</div>`;
+      setTimeout(() => location.reload(), 2000);
+    }
+  } catch (err) {
+    msg.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`;
+  }
+});
+
+// NAV chart renderer
 function renderNavChart(nav, container) {
   if (!nav || !nav.length || !container) return;
   const W = container.clientWidth || 600;
-  const H = 240;
+  const H = 300;
   const pad = { top: 16, right: 16, bottom: 28, left: 48 };
   const cw = W - pad.left - pad.right;
   const ch = H - pad.top - pad.bottom;
-
   const values = nav.map(p => p.value);
-  let minV = Math.min(...values);
-  let maxV = Math.max(...values);
+  let minV = Math.min(...values), maxV = Math.max(...values);
   if (maxV === minV) { maxV += 0.01; minV -= 0.01; }
   const rangeV = maxV - minV;
-  minV -= rangeV * 0.05;
-  maxV += rangeV * 0.05;
+  minV -= rangeV * 0.05; maxV += rangeV * 0.05;
   const totalRange = maxV - minV;
-
   const xScale = (i) => pad.left + (i / (nav.length - 1)) * cw;
   const yScale = (v) => pad.top + (1 - (v - minV) / totalRange) * ch;
 
-  let pathD = '';
-  let areaD = '';
+  let pathD = '', areaD = '';
   for (let i = 0; i < nav.length; i++) {
-    const x = xScale(i);
-    const y = yScale(nav[i].value);
+    const x = xScale(i), y = yScale(nav[i].value);
     pathD += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
     areaD += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
   }
-  areaD += 'L' + xScale(nav.length - 1).toFixed(1) + ',' + (pad.top + ch).toFixed(1);
-  areaD += 'L' + xScale(0).toFixed(1) + ',' + (pad.top + ch).toFixed(1) + 'Z';
+  areaD += 'L' + xScale(nav.length-1).toFixed(1) + ',' + (pad.top+ch).toFixed(1);
+  areaD += 'L' + xScale(0).toFixed(1) + ',' + (pad.top+ch).toFixed(1) + 'Z';
 
   const yTicks = [];
-  for (let i = 0; i <= 4; i++) {
-    const v = minV + (totalRange * i) / 4;
-    yTicks.push({ v, y: yScale(v) });
-  }
-
-  const labelCount = Math.min(6, nav.length);
+  for (let i = 0; i <= 4; i++) { const v = minV + (totalRange*i)/4; yTicks.push({v, y:yScale(v)}); }
   const xLabels = [];
-  for (let i = 0; i < labelCount; i++) {
-    const idx = Math.round((i / (labelCount - 1)) * (nav.length - 1));
-    xLabels.push({ text: nav[idx].date.slice(0, 7), x: xScale(idx) });
-  }
-
+  const lc = Math.min(6, nav.length);
+  for (let i = 0; i < lc; i++) { const idx = Math.round((i/(lc-1))*(nav.length-1)); xLabels.push({text:nav[idx].date.slice(0,7), x:xScale(idx)}); }
   const baseY = yScale(1.0);
   const showBase = baseY >= pad.top && baseY <= pad.top + ch;
 
   let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="font-family:inherit">`;
   for (const t of yTicks) {
-    svg += `<line x1="${pad.left}" y1="${t.y.toFixed(1)}" x2="${W - pad.right}" y2="${t.y.toFixed(1)}" stroke="var(--border,#e5e5e5)" stroke-width="0.5"/>`;
-    svg += `<text x="${pad.left - 6}" y="${(t.y + 4).toFixed(1)}" text-anchor="end" fill="var(--ink-3,#999)" font-size="11">${t.v.toFixed(2)}</text>`;
+    svg += `<line x1="${pad.left}" y1="${t.y.toFixed(1)}" x2="${W-pad.right}" y2="${t.y.toFixed(1)}" stroke="var(--border,#e5e5e5)" stroke-width="0.5"/>`;
+    svg += `<text x="${pad.left-6}" y="${(t.y+4).toFixed(1)}" text-anchor="end" fill="var(--ink-3,#999)" font-size="11">${t.v.toFixed(2)}</text>`;
   }
-  if (showBase) {
-    svg += `<line x1="${pad.left}" y1="${baseY.toFixed(1)}" x2="${W - pad.right}" y2="${baseY.toFixed(1)}" stroke="var(--ink-3,#999)" stroke-width="1" stroke-dasharray="4,3"/>`;
-  }
-  for (const l of xLabels) {
-    svg += `<text x="${l.x.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--ink-3,#999)" font-size="11">${l.text}</text>`;
-  }
+  if (showBase) svg += `<line x1="${pad.left}" y1="${baseY.toFixed(1)}" x2="${W-pad.right}" y2="${baseY.toFixed(1)}" stroke="var(--ink-3,#999)" stroke-width="1" stroke-dasharray="4,3"/>`;
+  for (const l of xLabels) svg += `<text x="${l.x.toFixed(1)}" y="${H-6}" text-anchor="middle" fill="var(--ink-3,#999)" font-size="11">${l.text}</text>`;
   svg += `<path d="${areaD}" fill="var(--accent,#3b82f6)" fill-opacity="0.08"/>`;
   svg += `<path d="${pathD}" fill="none" stroke="var(--accent,#3b82f6)" stroke-width="1.5" stroke-linejoin="round"/>`;
   svg += `<rect x="${pad.left}" y="${pad.top}" width="${cw}" height="${ch}" fill="transparent" class="chart-overlay" data-nav='${JSON.stringify(nav)}'/>`;
@@ -147,10 +512,8 @@ function renderNavChart(nav, container) {
     tooltip.style.cssText = 'position:absolute;pointer-events:none;background:var(--card,#fff);border:1px solid var(--border,#ddd);border-radius:4px;padding:4px 8px;font-size:12px;display:none;z-index:10;box-shadow:0 1px 4px rgba(0,0,0,.08)';
     container.appendChild(tooltip);
   }
-
   container.innerHTML = svg;
   container.appendChild(tooltip);
-
   const overlay = container.querySelector('.chart-overlay');
   if (overlay) {
     const navData = JSON.parse(overlay.getAttribute('data-nav'));
@@ -162,14 +525,14 @@ function renderNavChart(nav, container) {
       const pt = navData[idx];
       tooltip.innerHTML = `<div style="font-weight:600">${pt.date}</div><div>净值: ${pt.value.toFixed(4)}</div>`;
       tooltip.style.display = 'block';
-      const tx = xScale(idx);
-      tooltip.style.left = Math.min(tx + 8, W - 120) + 'px';
+      tooltip.style.left = Math.min(xScale(idx)+8, W-120) + 'px';
       tooltip.style.top = '8px';
     });
-    overlay.addEventListener('mouseleave', function() {
-      tooltip.style.display = 'none';
-    });
+    overlay.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
   }
 }
+
+// Init
+loadAccountData();
 </script>
 {% endblock %}

@@ -1,5 +1,3 @@
-# ETF/股票/可转债/指数标的池配置
-
 [benchmark]
 symbol = "000300.SH"
 kind = "index"
@@ -8,60 +6,91 @@ kind = "index"
 symbol = "510300.SH"
 asset_class = "A 股大盘"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.1 }]
+limit = [
+    { from = "1990-01-01", pct = 0.1 },
+]
 
 [[etf]]
 symbol = "510500.SH"
 asset_class = "A 股中盘"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.1 }]
+limit = [
+    { from = "1990-01-01", pct = 0.1 },
+]
 
 [[etf]]
 symbol = "512100.SH"
 asset_class = "A 股小盘"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.1 }]
+limit = [
+    { from = "1990-01-01", pct = 0.1 },
+]
 
 [[etf]]
 symbol = "159915.SZ"
 asset_class = "创业板"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.1 }, { from = "2020-08-24", pct = 0.2 }]
+limit = [
+    { from = "1990-01-01", pct = 0.1 },
+    { from = "2020-08-24", pct = 0.2 },
+]
 
 [[etf]]
 symbol = "588000.SH"
 asset_class = "科创板"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.2 }]
+limit = [
+    { from = "1990-01-01", pct = 0.2 },
+]
 
 [[etf]]
 symbol = "510880.SH"
 asset_class = "A 股红利"
 t0 = false
-limit = [{ from = "1990-01-01", pct = 0.1 }]
+limit = [
+    { from = "1990-01-01", pct = 0.1 },
+]
 
 [[etf]]
 symbol = "513100.SH"
 asset_class = "美股"
 t0 = true
 t0_from = "2015-01-19"
-limit = [{ from = "1990-01-01", pct = 0.1 }]
+limit = [
+    { from = "1990-01-01", pct = 0.1 },
+]
 
 [[etf]]
 symbol = "159920.SZ"
 asset_class = "港股"
 t0 = true
 t0_from = "2015-01-19"
-limit = [{ from = "1990-01-01", pct = 0.1 }]
+limit = [
+    { from = "1990-01-01", pct = 0.1 },
+]
 
 [[etf]]
 symbol = "518880.SH"
 asset_class = "黄金"
 t0 = true
-limit = [{ from = "1990-01-01", pct = 0.1 }]
+limit = [
+    { from = "1990-01-01", pct = 0.1 },
+]
 
 [[etf]]
 symbol = "511010.SH"
 asset_class = "国债"
 t0 = true
-limit = [{ from = "1990-01-01", pct = 0.1 }]
+limit = [
+    { from = "1990-01-01", pct = 0.1 },
+]
+
+[[etf]]
+symbol = "600519.SH"
+name = ""
+kind = "stock"
+asset_class = "白酒"
+t0 = false
+limit = [
+    { from = "1990-01-01", pct = 0.1 },
+]

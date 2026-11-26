@@ -152,32 +152,43 @@ def parse_domain_results(output: str) -> dict[str, dict]:
         "ops": {"ui": 0, "api": 0, "integration": 0},
         "performance": {"ui": 0, "api": 0, "integration": 0},
         "exploratory": {"ui": 0, "api": 0, "integration": 0},
+        "legacy": {"ui": 0, "api": 0, "integration": 0},
     }
 
-    # Match lines like: tests/web/dashboard/ui/test_dashboard_ui.py::TestX::test_y PASSED
+    # Match lines like: tests\web\dashboard\ui\test_dashboard_ui.py::TestX::test_y PASSED
     # Handle both forward slashes (POSIX) and backslashes (Windows)
     pattern = re.compile(
-        r"tests[\\/]web[\\/](\w+)[\\/](ui|api|integration)[\\/].*?::.*?\s+(PASSED|FAILED|ERROR|SKIPPED)"
+        r"tests[\\/]web[\\/](\w+)[\\/](ui|api|integration)[\\/].*?::.*?\s+(PASSED|FAILED|SKIPPED)"
     )
     for m in pattern.finditer(output):
         domain, layer, status = m.group(1), m.group(2), m.group(3)
-        if domain in domains and status == "PASSED":
+        if domain in domains and status in ("PASSED", "FAILED"):
             domains[domain][layer] = domains[domain].get(layer, 0) + 1
 
-    # Also count performance tests
+    # Count performance tests (they don't have ui/api/integration subdirs)
     perf_pattern = re.compile(
-        r"tests[\\/]web[\\/]performance[\\/].*?::.*?\s+(PASSED|FAILED|ERROR|SKIPPED)"
+        r"tests[\\/]web[\\/]performance[\\/].*?::.*?\s+(PASSED|FAILED)"
     )
     for m in perf_pattern.finditer(output):
-        if m.group(1) == "PASSED":
-            domains["performance"]["api"] += 1
+        domains["performance"]["api"] += 1
 
+    # Count exploratory tests
     expl_pattern = re.compile(
-        r"tests[\\/]web[\\/]exploratory[\\/].*?::.*?\s+(PASSED|FAILED|ERROR|SKIPPED)"
+        r"tests[\\/]web[\\/]exploratory[\\/].*?::.*?\s+(PASSED|FAILED)"
     )
     for m in expl_pattern.finditer(output):
-        if m.group(1) == "PASSED":
-            domains["exploratory"]["ui"] += 1
+        domains["exploratory"]["api"] += 1
+
+    # Count legacy tests (test_api.py, test_web_ui.py)
+    legacy_pattern = re.compile(
+        r"tests[\\/]web[\\/](test_api|test_web_ui)\.py::.*?\s+(PASSED|FAILED)"
+    )
+    for m in legacy_pattern.finditer(output):
+        test_file = m.group(1)
+        if test_file == "test_api":
+            domains["legacy"]["api"] += 1
+        else:
+            domains["legacy"]["ui"] += 1
 
     return domains
 

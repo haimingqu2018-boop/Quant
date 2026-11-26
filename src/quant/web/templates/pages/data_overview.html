@@ -12,7 +12,7 @@
 {% block content %}
 <div class="page-header">
   <h1>数据概览</h1>
-  <p class="subtitle">各来源状态与完整率</p>
+  <p class="subtitle">各来源状态、校验与人工裁决</p>
 </div>
 
 <div id="health-cards" class="grid-4" style="margin-bottom: var(--s-24);">
@@ -20,6 +20,71 @@
   <div class="card"><div class="card-title">加载中...</div></div>
   <div class="card"><div class="card-title">加载中...</div></div>
   <div class="card"><div class="card-title">加载中...</div></div>
+</div>
+
+<!-- Data operations -->
+<div class="grid-2" style="margin-bottom: var(--s-24);">
+  <div class="card">
+    <div class="card-title">数据校验</div>
+    <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+      检查标的池数据的完整性和一致性。
+    </p>
+    <div style="display:flex;gap:var(--s-8);align-items:end;">
+      <div class="field" style="margin:0;">
+        <label for="validate-date">校验日期</label>
+        <input type="date" id="validate-date">
+      </div>
+      <button class="btn btn-secondary" onclick="doValidate()">校验</button>
+    </div>
+    <div id="validate-result" style="margin-top:var(--s-12);"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">盘前检查</div>
+    <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+      检查今天是否可以运行：日历是否覆盖、数据是否新鲜。
+    </p>
+    <button class="btn btn-primary" onclick="doPreMarket()">盘前检查</button>
+    <div id="premarket-result" style="margin-top:var(--s-12);"></div>
+  </div>
+</div>
+
+<!-- Adjudication -->
+<div class="card" style="margin-bottom: var(--s-24);">
+  <div class="card-title">人工裁决（复权/停牌）</div>
+  <p class="text-muted" style="font-size:var(--t-14);margin-bottom:var(--s-12);">
+    对行情数据做人工修正（复权因子、停牌标记等），裁决会留痕并参与计算。
+  </p>
+  <form id="adjudicate-form" style="display:flex;gap:var(--s-8);align-items:end;flex-wrap:wrap;">
+    <div class="field" style="margin:0;">
+      <label for="adj-symbol">证券代码</label>
+      <input type="text" id="adj-symbol" placeholder="510300.SH" required>
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="adj-date">除权日期</label>
+      <input type="date" id="adj-date" required>
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="adj-factor">折算因子</label>
+      <input type="number" id="adj-factor" step="0.0001" placeholder="例如 0.95" required>
+    </div>
+    <div class="field" style="margin:0;flex:2;min-width:150px;">
+      <label for="adj-reason">原因</label>
+      <input type="text" id="adj-reason" placeholder="例如：分红派息" required>
+    </div>
+    <button type="submit" class="btn btn-secondary">提交裁决</button>
+  </form>
+  <div id="adj-message" style="margin-top:var(--s-12);"></div>
+  <div id="adj-list" style="margin-top:var(--s-16);">
+    <p class="text-muted" style="font-size:var(--t-13);">加载裁决记录...</p>
+  </div>
+</div>
+
+<!-- Data versions -->
+<div class="card" style="margin-bottom: var(--s-24);">
+  <div class="card-title">数据版本</div>
+  <div id="versions-content">
+    <p class="text-muted">加载中...</p>
+  </div>
 </div>
 
 <div class="card">
@@ -32,6 +97,11 @@
 </div>
 
 <script>
+const today = new Date().toISOString().split('T')[0];
+document.getElementById('validate-date').value = today;
+document.getElementById('adj-date').value = today;
+
+// Health cards
 fetch('/api/data/health')
   .then(r => r.json())
   .then(data => {
@@ -58,5 +128,109 @@ fetch('/api/data/health')
       </div>
     `).join('');
   });
+
+// Validate
+async function doValidate() {
+  const dateStr = document.getElementById('validate-date').value;
+  const el = document.getElementById('validate-result');
+  el.innerHTML = '<p class="text-muted">校验中...</p>';
+  try {
+    const resp = await fetch('/api/data/validate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ date: dateStr }),
+    });
+    const data = await resp.json();
+    if (data.error) { el.innerHTML = `<div class="alert-banner alert-bad">${data.error}</div>`; return; }
+    if (data.has_errors) {
+      const errs = (data.problems || []).filter(p => p.severity === 'error');
+      el.innerHTML = `<div class="alert-banner alert-bad">发现 ${errs.length} 个错误：${errs.slice(0,5).map(e => e.message || e.symbol).join('、')}</div>`;
+    } else {
+      const count = (data.problems || []).length;
+      el.innerHTML = `<div class="alert-banner alert-good">校验通过${count > 0 ? '（' + count + ' 个警告）' : ''}</div>`;
+    }
+  } catch (err) { el.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`; }
+}
+
+// Pre-market check
+async function doPreMarket() {
+  const el = document.getElementById('premarket-result');
+  el.innerHTML = '<p class="text-muted">检查中...</p>';
+  try {
+    const resp = await fetch('/api/ops/pre-market', { method: 'POST' });
+    const data = await resp.json();
+    if (data.error) { el.innerHTML = `<div class="alert-banner alert-bad">${data.error}</div>`; return; }
+    const checks = data.checks || [];
+    const allOk = checks.every(c => c.ok);
+    let html = `<div class="alert-banner ${allOk ? 'alert-good' : 'alert-warn'}">`;
+    html += allOk ? '盘前检查通过，可以运行' : '盘前检查发现问题：';
+    html += '</div><ul style="font-size:var(--t-13);margin-top:var(--s-8);">';
+    for (const c of checks) {
+      html += `<li style="color:${c.ok ? 'var(--good)' : 'var(--bad)'}">${c.ok ? '✓' : '✗'} ${c.message || c.name}</li>`;
+    }
+    html += '</ul>';
+    el.innerHTML = html;
+  } catch (err) { el.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`; }
+}
+
+// Adjudication form
+document.getElementById('adjudicate-form').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const msg = document.getElementById('adj-message');
+  const payload = {
+    symbol: document.getElementById('adj-symbol').value,
+    date: document.getElementById('adj-date').value,
+    factor: parseFloat(document.getElementById('adj-factor').value),
+    reason: document.getElementById('adj-reason').value,
+  };
+  try {
+    const resp = await fetch('/api/data/adjudicate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (data.error) msg.innerHTML = `<div class="alert-banner alert-bad">${data.error}</div>`;
+    else { msg.innerHTML = `<div class="alert-banner alert-good">裁决已提交</div>`; loadAdjudications(); this.reset(); document.getElementById('adj-date').value = today; }
+  } catch (err) { msg.innerHTML = `<div class="alert-banner alert-bad">请求失败：${err.message}</div>`; }
+});
+
+// Load adjudications
+async function loadAdjudications() {
+  try {
+    const resp = await fetch('/api/data/adjudications');
+    const data = await resp.json();
+    const el = document.getElementById('adj-list');
+    if (!data.adjudications || data.adjudications.length === 0) {
+      el.innerHTML = '<p class="text-muted" style="font-size:var(--t-13);">暂无裁决记录</p>';
+      return;
+    }
+    let html = '<table class="data-table"><caption>裁决记录</caption><thead><tr><th>证券</th><th>日期</th><th>因子</th><th>原因</th></tr></thead><tbody>';
+    for (const a of data.adjudications) {
+      html += `<tr><td>${a.symbol}</td><td>${a.date}</td><td>${a.factor}</td><td>${a.reason || '-'}</td></tr>`;
+    }
+    html += '</tbody></table>';
+    el.innerHTML = html;
+  } catch (e) { console.error(e); }
+}
+loadAdjudications();
+
+// Data versions
+(async function loadVersions() {
+  try {
+    const resp = await fetch('/api/data/versions');
+    const data = await resp.json();
+    const el = document.getElementById('versions-content');
+    if (data.error) { el.innerHTML = `<p class="text-muted">${data.error}</p>`; return; }
+    const versions = data.versions || {};
+    if (Object.keys(versions).length === 0) { el.innerHTML = '<p class="text-muted">暂无版本信息</p>'; return; }
+    let html = '<dl class="config-grid">';
+    for (const [name, info] of Object.entries(versions)) {
+      html += `<dt>${name}</dt><dd>${typeof info === 'string' ? info : (info.date || '-') + ' ' + (info.rows || '') + ' 行'}</dd>`;
+    }
+    html += '</dl>';
+    el.innerHTML = html;
+  } catch (e) { console.error(e); }
+})();
 </script>
 {% endblock %}
